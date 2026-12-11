@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Casa Shroot Lab</string>
+    <string name="run_probe">Check Shroot runtime</string>
+    <string name="running">Checking Shroot…</string>
+</resources>
