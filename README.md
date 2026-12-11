@@ -6,7 +6,7 @@ Casa is a native Android client for phones, tablets, and Google TV. It connects 
 
 1. Download **casa-cliente-favoritos.apk** from [Releases](https://github.com/cpsaul-dev/home-assistant-tv/releases).
 2. Open the APK on your device and allow that source to install apps when Android prompts you.
-3. Open Casa, choose the option to connect to an existing Home Assistant, and use the server address from your local network. For example, use `http://homeassistant.local:8123` if that is how you already reach Home Assistant.
+3. Open Casa, choose the option to connect to an existing Home Assistant, and use the server address from your local network. For plain HTTP, enter the server’s private IPv4 address and port, for example `http://192.168.1.50:8123`, and allow local HTTP when prompted. Use the actual port from your installation.
 4. Sign in using the pairing flow or supply a Home Assistant access token in the connection settings. The client also offers QR pairing so you can authorize from a browser on your phone.
 
 The client uses Android 8 (API 26) or later. These preview APKs are signed with a development key. The Android TV client has been tested on a Google TV Streamer. Physical phone and tablet testing is still in progress.
