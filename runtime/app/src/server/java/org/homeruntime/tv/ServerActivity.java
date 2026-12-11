@@ -61,7 +61,8 @@ public final class ServerActivity extends ComponentActivity {
     private String requestedCamera;
     private boolean returningFromInstallSettings;
     private boolean returningFromCompanionInstall;
-    private boolean returningFromActivation;
+    private int activationAction;
+    private int companionInstallAction;
     private int loggedStage;
     private long stageStarted;
     private final Shizuku.OnBinderReceivedListener activationListener = () -> {
@@ -98,7 +99,9 @@ public final class ServerActivity extends ComponentActivity {
         if (state != null) {
             returningFromInstallSettings = state.getBoolean("install_settings");
             returningFromCompanionInstall = state.getBoolean("companion_install");
-            returningFromActivation = state.getBoolean("activation");
+            activationAction = state.getInt("activation_action");
+            companionInstallAction = state.getInt("companion_install_action");
+            requestedPort = state.getInt("requested_port");
         }
         serviceArgs = new Shizuku.UserServiceArgs(new ComponentName(this, RuntimeService.class))
                 .processNameSuffix("runtime").version(21).daemon(true);
@@ -283,16 +286,18 @@ public final class ServerActivity extends ComponentActivity {
 
     private void request(int action) {
         if (pending != 0) return;
+        activationAction = 0;
         if (!Shizuku.pingBinder()) {
             message.setText(R.string.server_shizuku_required);
             Intent shizuku = getPackageManager().getLaunchIntentForPackage(ShizukuSetup.PACKAGE);
             if (shizuku != null) {
                 confirm(R.string.server_shizuku_title, R.string.server_shizuku_steps,
                         R.string.server_shizuku_open, () -> {
-                            returningFromActivation = true;
+                            activationAction = action;
                             startActivity(shizuku);
                         });
             } else {
+                companionInstallAction = action;
                 installBundledShizuku();
             }
             return;
@@ -322,6 +327,8 @@ public final class ServerActivity extends ComponentActivity {
                 return;
             }
         } catch (android.content.ActivityNotFoundException exception) {
+            returningFromInstallSettings = false;
+            companionInstallAction = 0;
             message.setText(R.string.server_install_permission_error);
             return;
         }
@@ -339,6 +346,7 @@ public final class ServerActivity extends ComponentActivity {
                         startActivity(install);
                     } catch (android.content.ActivityNotFoundException exception) {
                         returningFromCompanionInstall = false;
+                        companionInstallAction = 0;
                         message.setText(R.string.server_install_permission_error);
                     }
                 });
@@ -346,6 +354,7 @@ public final class ServerActivity extends ComponentActivity {
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     setBusy(false);
+                    companionInstallAction = 0;
                     message.setText(R.string.server_bundled_permission_error);
                 });
             }
@@ -377,18 +386,24 @@ public final class ServerActivity extends ComponentActivity {
         if (returningFromInstallSettings) {
             returningFromInstallSettings = false;
             if (getPackageManager().canRequestPackageInstalls()) installBundledShizuku();
+            else companionInstallAction = 0;
         } else if (returningFromCompanionInstall) {
             returningFromCompanionInstall = false;
-            if (getPackageManager().getLaunchIntentForPackage(ShizukuSetup.PACKAGE) != null) request(START);
+            int action = companionInstallAction;
+            companionInstallAction = 0;
+            if (action != 0 && getPackageManager().getLaunchIntentForPackage(ShizukuSetup.PACKAGE) != null) {
+                request(action);
+            }
         } else {
             resumeActivation();
         }
     }
 
     private void resumeActivation() {
-        if (returningFromActivation && Shizuku.pingBinder()) {
-            returningFromActivation = false;
-            request(START);
+        if (activationAction != 0 && Shizuku.pingBinder()) {
+            int action = activationAction;
+            activationAction = 0;
+            request(action);
         }
     }
 
@@ -405,7 +420,9 @@ public final class ServerActivity extends ComponentActivity {
     @Override protected void onSaveInstanceState(Bundle state) {
         state.putBoolean("install_settings", returningFromInstallSettings);
         state.putBoolean("companion_install", returningFromCompanionInstall);
-        state.putBoolean("activation", returningFromActivation);
+        state.putInt("activation_action", activationAction);
+        state.putInt("companion_install_action", companionInstallAction);
+        state.putInt("requested_port", requestedPort);
         super.onSaveInstanceState(state);
     }
 
