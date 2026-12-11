@@ -64,3 +64,20 @@ No production data was used by the temporary app. ADB installed and observed
 the diagnostic APK. The probe itself opened no ADB connection, and wireless
 debugging was left enabled for the running production installation. Home
 Assistant and Matter responded after the temporary tests.
+
+## Static image worker result
+
+Building the Android worker against static Bionic removed the requirement for
+`linker64`. In a temporary APK under its ordinary app UID, the Streamer
+passed Shroot's host probe, imported the offline Alpine test rootfs, and ran
+`/bin/true` in the guest with exit status zero. This demonstrates that Shroot
+can run a minimal guest on this firmware without opening a Shizuku or ADB
+session from the app.
+
+The separate Home Assistant fixture imported the 813 MiB archive into its
+private storage. The archive contained 182,075 entries and 2.28 GiB of file
+payload. The five-minute trial timed out while importing. The longer trial
+wrote approximately 2.3 GiB but also reached its configured import timeout
+before Shroot reported success. Neither trial reached the isolated HTTP
+listener. The next investigation is to instrument import phases and compare
+a verified, prebuilt library image with the current tarball importer.
