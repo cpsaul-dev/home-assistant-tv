@@ -53,3 +53,8 @@ The app streams the archive into its private directory through Android's
 tar utility. This skips reconstruction from a distribution tarball on the
 target, but still requires validating that the imported environment opens
 and can run under the target Android UID.
+
+For diagnosis, apply `job-errors.patch` to the upstream source and build
+`shroot-cli` as well. Stage that CLI in place of `libshroot_cli.so` in the
+diagnostic native files. The planned checks resolve the catalog entry,
+run a guest program, and ask Python for its version before starting Core.

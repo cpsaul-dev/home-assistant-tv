@@ -51,6 +51,10 @@ public final class CoreLab extends Service {
             } else {
                 if (!importRootfs(command, root, log)) return;
             }
+            if (!check(command, List.of("path", "corelab"), root, log, "library_lookup")) return;
+            if (!check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check")) return;
+            if (!check(command, List.of("exec", "corelab", "--", "/usr/local/bin/python3", "--version"),
+                    root, log, "python_check")) return;
             var config = new File(root, "config");
             Files.createDirectories(config.toPath());
             Files.write(new File(config, "configuration.yaml").toPath(),
@@ -110,6 +114,18 @@ public final class CoreLab extends Service {
         report(log, "import_exit=" + importer.exitValue());
         Files.deleteIfExists(image.toPath());
         return importer.exitValue() == 0;
+    }
+
+    private static boolean check(List<String> command, List<String> args, File root, File log, String name)
+            throws IOException, InterruptedException {
+        var child = run(command, args, root, log);
+        if (!child.waitFor(30, TimeUnit.SECONDS)) {
+            child.destroyForcibly();
+            report(log, name + "_timeout");
+            return false;
+        }
+        report(log, name + "_exit=" + child.exitValue());
+        return child.exitValue() == 0;
     }
 
     private static java.lang.Process run(List<String> base, List<String> args, File root, File log)
