@@ -2,8 +2,13 @@
 # Build the isolated diagnostic APK. This script never uses ADB.
 set -euo pipefail
 
+asset=core.tar.gz
+if [[ ${1:-} == --prepared-library ]]; then
+    asset=prepared-library.tar.gz
+    shift
+fi
 if [[ $# != 4 ]]; then
-    echo "Usage: $0 STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER ROOTFS_ARCHIVE OUTPUT_APK" >&2
+    echo "Usage: $0 [--prepared-library] STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER ARCHIVE OUTPUT_APK" >&2
     exit 2
 fi
 project=$(cd "$(dirname "$0")" && pwd)
@@ -14,7 +19,7 @@ output=$(cd "$(dirname "$4")" && pwd)/$(basename "$4")
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
-scratch=$(mktemp -d)
+scratch=$(mktemp -d "$(dirname "$output")/.casa-apk-build.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 mkdir -p classes assets lib/armeabi-v7a
@@ -23,12 +28,12 @@ for part in cli guest_bootstrap guest_image guest_run guest_service guest_superv
     cp "$native/libshroot_$part.so" lib/armeabi-v7a/
 done
 cp "$worker" lib/armeabi-v7a/libshroot_guest_image.so
-ln "$rootfs" assets/core.tar.gz 2>/dev/null || cp "$rootfs" assets/core.tar.gz
+ln "$rootfs" "assets/$asset" 2>/dev/null || cp "$rootfs" "assets/$asset"
 
 javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java"
 "$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/CoreLab.class
 "$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk
-zip -q -0 unsigned.apk classes.dex lib/armeabi-v7a/*.so assets/core.tar.gz
+zip -q -0 unsigned.apk classes.dex lib/armeabi-v7a/*.so "assets/$asset"
 "$tools/zipalign" -f 4 unsigned.apk aligned.apk
 rm unsigned.apk
 "$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$output" aligned.apk

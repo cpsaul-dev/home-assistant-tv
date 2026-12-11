@@ -35,3 +35,21 @@ bash build-fixture.sh ../build/runtime/jniLibs/arm64-v8a \
 
 The rootfs archive used for the initial experiment had SHA-256
 `6759935626e9d14a54f12099a520faf4b82252b29dc369d99d9576f0e4c46f6e`.
+
+## Prepared library path
+
+Build the same Shroot 1.2.0 library on a Linux ARM64 host using the verified
+clean input archive. Keep the environment name `corelab`. Stop all operations
+on the library before archiving it, and archive the complete `library`
+directory without flattening links. Package the archive into the diagnostic
+APK with the optional flag:
+
+```sh
+bash build-fixture.sh --prepared-library ../build/runtime/jniLibs/arm64-v8a \
+  /path/to/ndk-build/libshroot_guest_image.so /path/to/prepared-library.tar.gz /tmp/casa-core-lab.apk
+```
+
+The app streams the archive into its private directory through Android's
+tar utility. This skips reconstruction from a distribution tarball on the
+target, but still requires validating that the imported environment opens
+and can run under the target Android UID.

@@ -46,22 +46,11 @@ public final class CoreLab extends Service {
                 "--library", new File(root, "library").getAbsolutePath());
         try {
             report(log, "app_uid=" + android.os.Process.myUid());
-            File image = new File(root, "core.tar.gz");
-            report(log, "copying_image");
-            try (var source = getAssets().open("core.tar.gz")) {
-                Files.copy(source, image.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            if (Arrays.asList(getAssets().list("")).contains("prepared-library.tar.gz")) {
+                if (!unpackPreparedLibrary(root, log)) return;
+            } else {
+                if (!importRootfs(command, root, log)) return;
             }
-            report(log, "importing_core");
-            var importer = run(command, List.of("install", image.getAbsolutePath(),
-                    "--rootfs", "--name", "corelab"), root, log);
-            if (!importer.waitFor(25, TimeUnit.MINUTES)) {
-                importer.destroyForcibly();
-                report(log, "import_timeout");
-                return;
-            }
-            report(log, "import_exit=" + importer.exitValue());
-            Files.deleteIfExists(image.toPath());
-            if (importer.exitValue() != 0) return;
             var config = new File(root, "config");
             Files.createDirectories(config.toPath());
             Files.write(new File(config, "configuration.yaml").toPath(),
@@ -81,6 +70,46 @@ public final class CoreLab extends Service {
             try { report(log, "error=" + error.getClass().getSimpleName()); }
             catch (IOException ignored) { }
         }
+    }
+
+    private boolean unpackPreparedLibrary(File root, File log) throws IOException, InterruptedException {
+        report(log, "unpacking_prepared_library");
+        var unpack = new ProcessBuilder("/system/bin/tar", "-xz", "-f", "-", "-C", root.getAbsolutePath())
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start();
+        try {
+            try (var source = getAssets().open("prepared-library.tar.gz");
+                 var sink = unpack.getOutputStream()) {
+                source.transferTo(sink);
+            }
+            if (!unpack.waitFor(10, TimeUnit.MINUTES)) {
+                report(log, "unpack_timeout");
+                return false;
+            }
+            report(log, "unpack_exit=" + unpack.exitValue());
+            return unpack.exitValue() == 0;
+        } finally {
+            if (unpack.isAlive()) unpack.destroyForcibly();
+        }
+    }
+
+    private boolean importRootfs(List<String> command, File root, File log)
+            throws IOException, InterruptedException {
+        File image = new File(root, "core.tar.gz");
+        report(log, "copying_image");
+        try (var source = getAssets().open("core.tar.gz")) {
+            Files.copy(source, image.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        report(log, "importing_core");
+        var importer = run(command, List.of("install", image.getAbsolutePath(),
+                "--rootfs", "--name", "corelab"), root, log);
+        if (!importer.waitFor(25, TimeUnit.MINUTES)) {
+            importer.destroyForcibly();
+            report(log, "import_timeout");
+            return false;
+        }
+        report(log, "import_exit=" + importer.exitValue());
+        Files.deleteIfExists(image.toPath());
+        return importer.exitValue() == 0;
     }
 
     private static java.lang.Process run(List<String> base, List<String> args, File root, File log)
