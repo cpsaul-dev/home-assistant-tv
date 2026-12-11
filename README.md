@@ -24,6 +24,8 @@ The server and Matter have run on the Streamer. A complete clean installation us
 
 The matching Clean Your TV test build opens the quick favorites panel from its Casa entry. The full dashboard is available from the quick panel. Server controls remain in launcher settings. See [the intent contract](docs/casa-launcher.md).
 
+See [preview validation](docs/release-validation.md) for what has been tested and what remains.
+
 ## Build
 
 The Android source is in [runtime](runtime). Use Android SDK 36, JDK 17 or newer, and Gradle 9.4.1. From `runtime`, run `./gradlew :app:lintRelease :app:assembleRelease` for the client. To prepare the optional server runtime bundle, see `runtime/deploy/prepare-android-runtime.py --help` and set `HOMERUNTIME_SERVER_ASSETS` before running `./gradlew :app:lintServer :app:verifyServerApk`.
