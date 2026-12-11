@@ -131,7 +131,11 @@ public final class WirelessActivity extends Activity {
             try {
                 result = check.call();
             } catch (Exception exception) {
-                result = "Android no completó la operación. Comprueba el puerto y la autorización.";
+                Throwable failure = exception;
+                while (failure.getCause() != null && failure.getCause() != failure) failure = failure.getCause();
+                result = "Android no completó la operación. Comprueba el puerto y la autorización. ("
+                        + failure.getClass().getSimpleName()
+                        + (failure instanceof android.system.ErrnoException ? " " + ((android.system.ErrnoException) failure).errno : "") + ")";
             }
             String message = result;
             runOnUiThread(() -> {

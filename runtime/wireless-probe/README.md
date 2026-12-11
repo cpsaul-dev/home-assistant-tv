@@ -12,3 +12,16 @@ Build with Android SDK 36 using `../gradlew assembleDebug lintDebug`. Install on
 This check is an intermediate milestone. It does not prove a separate Shroot environment or automated recovery after reboot.
 
 [Android wireless debugging](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi) · [LibADB Android 3.1.1](https://github.com/MuntashirAkon/libadb-android/tree/3.1.1)
+
+## Kirkwood result
+
+The signed ARMv7-compatible lab installed and opened on Kirkwood. Android
+started its temporary pairing listener with the pairing prompt in the
+foreground. When the lab came to the foreground, the same port stopped
+listening. Entering both fields and attempting the local connection returned
+`ECONNREFUSED` (errno 111). Pairing and the Shroot version check were not
+completed. Home Assistant and Matter continued to respond.
+
+The next interaction to test must keep the system pairing prompt active. An
+Android-supported notification reply is a candidate if this TV firmware
+exposes it to the remote. Do not retain or log the pairing code.
