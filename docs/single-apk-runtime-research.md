@@ -98,3 +98,26 @@ instrumentation of the save, seal, snapshot and catalog steps, rather than a
 new run with the same preparation path. The probe used loopback port 39127;
 the production service ports were unchanged. Android removed the lab package
 and the production Home Assistant and Matter endpoints continued responding.
+
+## Prepared library from a separate Linux host
+
+A temporary ARM64 Linux VM built a clean Shroot 1.2.0 library from the
+verified Home Assistant rootfs. The archive was 871 MiB and was bundled
+in a signed, isolated fixture. On the Streamer, the app unpacked it into
+private storage with status zero and Shroot resolved the named environment.
+
+The first guest command failed with `ESTALE` (Shroot job error -116) before
+Python. The instance database contains a source identity and per-object inode
+identities referring to the originating filesystem. Shroot validates the
+stored device and inode of its backing sources in `mdi_sources_open`. An
+archive restores the files at a different filesystem identity. Copying the
+raw library is therefore not a supported way to seed this device. The
+diagnostic did not alter or weaken Shroot's identity validation.
+
+The upstream portable backup exporter was tried with output on both the
+shared SSD mount and the Linux VM filesystem. It reported `EIO` on both,
+so no portable restore artifact was available to test. The next viable
+experiment is to isolate that exporter failure or optimize installation from
+a supported image format on the target. Neither prepared-library attempt
+opened the isolated HTTP port. The test APK was removed and the production
+Home Assistant and Matter services were verified again.
