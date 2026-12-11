@@ -10,7 +10,7 @@ library. Do not copy it into a release package.
 Use the upstream Shroot 1.2.0 Android bundle. In a separate Shroot source
 checkout, apply `static-image-worker.patch`, configure the Android NDK
 toolchain for `arm64-v8a` with `ANDROID_PLATFORM=android-34` and
-`SHROOT_BUILD_TESTS=OFF`, then build the `image` target. This builds the
+`SHROOT_BUILD_TESTS=OFF`, then build the `image` target. Apply `import-progress.patch` as well when collecting phase progress. This builds the
 image worker with static Bionic and removes its dependency on the absent
 system linker. Static Bionic does not have the same Android DNS integration
 as upstream's dynamic worker. This fixture uses an offline image.
@@ -21,7 +21,10 @@ Matter fabric, or real credentials. The app copies the fixture image into
 its private storage, imports it under its Android UID, and reports stages
 to its private `lab.log`. It uses no Shizuku IPC or ADB connection. ADB can
 install, observe, and remove this debuggable fixture without interrupting
-the production app.
+the production app. The shell can start the bounded, permission-protected
+foreground service without bringing an activity to the foreground. The
+instrumented worker reports the archive pass and entry count in the lab
+log without printing any filenames for successful entries.
 
 After staging the original archive with the parent project's `prepare.py`:
 

@@ -1,24 +1,41 @@
 package org.casa.runtimecore;
-import android.app.Activity;
-import android.os.Bundle;
-import android.widget.TextView;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.Service;
+import android.content.Intent;
+import android.os.IBinder;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.nio.charset.StandardCharsets;
 
-public final class CoreLab extends Activity {
-    private static volatile boolean started;
+public final class CoreLab extends Service {
+    private static final String CHANNEL = "casa-core-lab";
+    private boolean started;
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        var label = new TextView(this);
-        label.setText("Casa Core UID Lab – isolated loopback test");
-        setContentView(label);
-        if (started) return;
-        started = true;
-        new Thread(this::testCore, "casa-core-uid-lab").start();
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        var manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Casa Core Lab",
+                NotificationManager.IMPORTANCE_LOW));
+        startForeground(1, new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setContentTitle("Casa Core Lab")
+                .setContentText("Testing a separate Home Assistant installation")
+                .build());
+        if (!started) {
+            started = true;
+            new Thread(() -> {
+                try { testCore(); }
+                finally { stopSelf(); }
+            }, "casa-core-uid-lab").start();
+        }
+        return START_NOT_STICKY;
+    }
+
+    @Override public IBinder onBind(Intent intent) {
+        return null;
     }
 
     private void testCore() {
@@ -37,7 +54,7 @@ public final class CoreLab extends Activity {
             report(log, "importing_core");
             var importer = run(command, List.of("install", image.getAbsolutePath(),
                     "--rootfs", "--name", "corelab"), root, log);
-            if (!importer.waitFor(12, TimeUnit.MINUTES)) {
+            if (!importer.waitFor(25, TimeUnit.MINUTES)) {
                 importer.destroyForcibly();
                 report(log, "import_timeout");
                 return;

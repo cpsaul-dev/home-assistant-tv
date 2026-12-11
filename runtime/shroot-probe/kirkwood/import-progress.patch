@@ -1,0 +1,33 @@
+--- a/src/image_layer.c
++++ b/src/image_layer.c
+@@ -396,6 +396,7 @@
+         "CREATE TEMP TABLE layer_paths(path TEXT PRIMARY KEY);");
+     /* OCI whiteouts only remove lower entries, regardless of tar ordering. */
+     for (unsigned pass = 0; pass < 2 && !r; ++pass) {
++        fprintf(stderr, "LAB_IMPORT pass=%u start\n", pass + 1);
+         struct archive *ar = archive_read_new();
+         if (!ar) { r = -ENOMEM; break; }
+         struct md_image_xz *xz;
+@@ -408,6 +409,8 @@
+             if (rc == ARCHIVE_EOF) break;
+             if (rc != ARCHIVE_OK) { r = -EBADMSG; break; }
+             ++index;
++            if (index % 10000 == 0) fprintf(stderr, "LAB_IMPORT pass=%u entries=%llu\n",
++                pass + 1, (unsigned long long)index);
+             if (!pass && ++*entries > MD_IMAGE_MAX_ENTRIES) { r = -EFBIG; break; }
+             char path[PATH_MAX];
+             const char *name_in = archive_entry_pathname(entry);
+@@ -434,11 +437,13 @@
+         int close_result = md_image_tar_close(ar, xz, !r && !pass);
+         if (!r) r = close_result;
+     }
++    fprintf(stderr, "LAB_IMPORT finalizing_tree\n");
+     if (!r) r = links(s);
+     if (!r) r = md_image_acls_finish(s);
+     if (!r) r = mdi_sql(s, "DROP TABLE temp.layer_links; DROP TABLE temp.layer_paths; DROP TABLE temp.layer_acls");
+     if (!r) r=mdi_sync(s,s->objects);
+     if (batching) r=mdi_sync_batch_end(s,r);
++    fprintf(stderr, "LAB_IMPORT committing_tree\n");
+     return mdi_commit(s, r);
+ }
+ int md_image_layer(struct md_inode_store *s, int fd, uint64_t *bytes, uint64_t *entries) {
