@@ -148,23 +148,27 @@ final class NordicPanel {
 
     TextView homeConnectionLabel() {
         var header = new LinearLayout(activity);
-        header.setGravity(Gravity.CENTER_VERTICAL);
+        int width = activity.getResources().getConfiguration().screenWidthDp;
+        boolean compact = width < 600;
+        header.setOrientation(compact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        header.setGravity(compact ? Gravity.START : Gravity.CENTER_VERTICAL);
         content.removeView(heading);
         heading.setMaxLines(2);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        if (compact) header.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        else header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         var label = new TextView(activity);
         label.setText(R.string.home_assistant_connected);
         label.setTextSize(15);
-        label.setGravity(Gravity.END);
+        label.setGravity(compact ? Gravity.START : Gravity.END);
         label.setMaxLines(2);
         foregroundText(label);
         var position = new LinearLayout.LayoutParams(-2, -2);
-        position.setMarginStart(dp(14));
+        if (!compact) position.setMarginStart(dp(14));
         header.addView(label, position);
         label.setVisibility(View.GONE);
         content.addView(header, 0);
-        if (activity.getResources().getConfiguration().screenWidthDp < 920) {
+        if (width < 920) {
             header.setPaddingRelative(0, 0, dp(96), 0);
         }
         return label;
