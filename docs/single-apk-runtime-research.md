@@ -81,3 +81,20 @@ wrote approximately 2.3 GiB but also reached its configured import timeout
 before Shroot reported success. Neither trial reached the isolated HTTP
 listener. The next investigation is to instrument import phases and compare
 a verified, prebuilt library image with the current tarball importer.
+
+## Background import with phase instrumentation
+
+A 25-minute test ran as a permission-protected foreground service without
+opening a lab screen. The first pass validated the complete archive. The
+second pass processed all entries and reported tree finalization and commit.
+The worker still had no published instance or name when the import timed out.
+Approximately 4 GiB remained free near the timeout. The evidence narrows the
+blocker to final storage work after processing archive entries, before
+the Home Assistant process is started. It does not isolate a particular
+database operation or filesystem call within that final phase.
+
+The next useful comparison is a verified prebuilt Shroot library or
+instrumentation of the save, seal, snapshot and catalog steps, rather than a
+new run with the same preparation path. The probe used loopback port 39127;
+the production service ports were unchanged. Android removed the lab package
+and the production Home Assistant and Matter endpoints continued responding.
