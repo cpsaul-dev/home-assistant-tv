@@ -37,7 +37,7 @@ public final class CoreLab extends Activity {
             report(log, "importing_core");
             var importer = run(command, List.of("install", image.getAbsolutePath(),
                     "--rootfs", "--name", "corelab"), root, log);
-            if (!importer.waitFor(5, TimeUnit.MINUTES)) {
+            if (!importer.waitFor(12, TimeUnit.MINUTES)) {
                 importer.destroyForcibly();
                 report(log, "import_timeout");
                 return;
