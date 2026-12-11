@@ -1,0 +1,11 @@
+.gradle/
+**/build/
+local.properties
+.env
+deploy/.env
+deploy/data/
+*.jks
+
+**/.cxx/
+
+/backup-local/

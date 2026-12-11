@@ -1,0 +1,480 @@
+package org.homeruntime.tv;
+
+import android.app.Activity;
+import android.animation.ValueAnimator;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ImageView;
+import android.widget.FrameLayout;
+import android.widget.ScrollView;
+import android.view.ContextThemeWrapper;
+import android.view.LayoutInflater;
+import com.google.android.material.progressindicator.LinearProgressIndicator;
+import android.widget.TextView;
+
+final class NordicPanel {
+    private static final String SETUP_LAYERS = "home-setup-layers";
+    private static final int PAPER = Color.rgb(247, 241, 232);
+    private static final int INK = Color.rgb(38, 40, 50);
+    private static final int INK_BLUE = Color.rgb(35, 57, 91);
+    private final Activity activity;
+    final LinearLayout content;
+    final TextView heading;
+    private final boolean centered;
+    private LinearLayout homeActions;
+
+    NordicPanel(Activity activity, int title) {
+        this(activity, title, false);
+    }
+
+    NordicPanel(Activity activity, int title, boolean centered) {
+        this.activity = activity;
+        this.centered = centered;
+        content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int inset = dp(activity.getResources().getConfiguration().screenWidthDp >= 720 ? 48 : 24);
+        content.setPadding(inset, dp(32), inset, dp(32));
+        heading = new TextView(activity);
+        heading.setText(title);
+        heading.setTextSize(centered ? 36 : 40);
+        heading.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        heading.setTextColor(INK);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        if (centered) heading.setGravity(Gravity.CENTER);
+        content.addView(heading);
+    }
+
+    void welcomeSpacing() {
+        content.addView(new View(activity), new LinearLayout.LayoutParams(1, dp(16)));
+    }
+
+    void foregroundText(TextView view) {
+        view.setTextColor(Color.WHITE);
+        view.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
+    }
+
+    Button category(LinearLayout row, int label, View.OnClickListener listener) {
+        Button button = control(label, listener);
+        button.setMinHeight(dp(42));
+        button.setPadding(dp(13), 0, dp(13), 0);
+        var placement = new LinearLayout.LayoutParams(-2, -2);
+        if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
+        row.addView(button, placement);
+        return button;
+    }
+
+    void categoryRow(LinearLayout parent, String label, View.OnClickListener listener) {
+        Button button = control(0, listener);
+        button.setText(label);
+        add(parent, button);
+    }
+
+    TextView status() {
+        TextView view = new TextView(activity);
+        view.setTextColor(INK);
+        view.setTextSize(17);
+        if (centered) view.setGravity(Gravity.CENTER);
+        view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        view.setPadding(0, dp(6), 0, dp(6));
+        add(content, view);
+        return view;
+    }
+
+    LinearProgressIndicator progress() {
+        var themed = new ContextThemeWrapper(activity,
+                com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        var bar = (LinearProgressIndicator) LayoutInflater.from(themed)
+                .inflate(R.layout.setup_progress, content, false);
+        bar.setIndicatorColor(INK_BLUE);
+        bar.setTrackColor(0xffddd0c2);
+        LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.setMarginStart(dp(12));
+        placement.setMarginEnd(dp(12));
+        placement.topMargin = dp(16);
+        placement.bottomMargin = dp(12);
+        content.addView(bar, placement);
+        return bar;
+    }
+
+    TextView section(int label) {
+        TextView view = new TextView(activity);
+        view.setText(label);
+        view.setTextColor(INK);
+        view.setTextSize(19);
+        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        view.setPadding(0, dp(16), 0, 0);
+        add(content, view);
+        return view;
+    }
+
+    void description(int label, int detail) {
+        TextView heading = new TextView(activity);
+        heading.setText(label);
+        heading.setTextSize(16);
+        heading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        heading.setTextColor(INK);
+        if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
+        add(content, heading);
+
+        TextView text = new TextView(activity);
+        text.setText(detail);
+        text.setTextColor(INK);
+        text.setTextSize(15);
+        LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.topMargin = dp(2);
+        content.addView(text, placement);
+    }
+
+    Button action(int label, View.OnClickListener listener) {
+        Button button = control(label, listener);
+        add(content, button);
+        return button;
+    }
+
+    void homeActions(View.OnClickListener add, View.OnClickListener settings) {
+        homeActions = new LinearLayout(activity);
+        addCornerAction(R.string.home_add_device, R.drawable.ic_home_add, add, 0);
+        addCornerAction(R.string.home_settings, R.drawable.ic_home_more, settings, dp(8));
+    }
+
+    TextView homeConnectionLabel() {
+        var header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        content.removeView(heading);
+        heading.setMaxLines(2);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
+        var label = new TextView(activity);
+        label.setText(R.string.home_assistant_connected);
+        label.setTextSize(15);
+        label.setGravity(Gravity.END);
+        label.setMaxLines(2);
+        foregroundText(label);
+        var position = new LinearLayout.LayoutParams(-2, -2);
+        position.setMarginStart(dp(14));
+        header.addView(label, position);
+        label.setVisibility(View.GONE);
+        content.addView(header, 0);
+        if (activity.getResources().getConfiguration().screenWidthDp < 920) {
+            header.setPaddingRelative(0, 0, dp(96), 0);
+        }
+        return label;
+    }
+
+    private void addCornerAction(int label, int image, View.OnClickListener listener, int gap) {
+        var button = new android.widget.ImageButton(activity);
+        button.setOnClickListener(listener);
+        button.setContentDescription(activity.getString(label));
+        button.setTooltipText(activity.getString(label));
+        button.setBackground(buttonBackground());
+        button.setImageDrawable(actionIcon(image, 24));
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setElevation(dp(2));
+        var placement = new LinearLayout.LayoutParams(dp(50), dp(50));
+        placement.setMarginStart(gap);
+        homeActions.addView(button, placement);
+    }
+
+    private Drawable actionIcon(int resource, int size) {
+        Drawable icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(activity, resource).mutate();
+        icon.setBounds(0, 0, dp(size), dp(size));
+        icon.setTintList(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{Color.WHITE, INK}));
+        return icon;
+    }
+
+    void showEntityTiles(LinearLayout grid, java.util.List<HomeAssistant.Device> devices,
+                         java.util.function.Consumer<HomeAssistant.Device> selected,
+                         java.util.function.Consumer<HomeAssistant.Device> held) {
+        grid.removeAllViews();
+        int columns = activity.getResources().getConfiguration().screenWidthDp >= 520 ? 2 : 1;
+        LinearLayout row = null;
+        for (int i = 0; i < devices.size(); i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(activity);
+                add(grid, row);
+            }
+            HomeAssistant.Device device = devices.get(i);
+            Button tile = control(0, view -> selected.accept(device));
+            if (held != null) tile.setOnLongClickListener(view -> {
+                held.accept(device);
+                return true;
+            });
+            tile.setFocusableInTouchMode(isTelevision());
+            tile.setTag(device.id());
+            boolean lock = device.id().startsWith("lock.");
+            int type = lock ? R.string.home_device_lock : R.string.home_device_mobile;
+            String detail = activity.getString(HomeActivity.deviceState(device.state()));
+            var label = new android.text.SpannableString(device.label() + "\n" + detail);
+            label.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, device.label().length(),
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            tile.setText(label);
+            tile.setContentDescription(activity.getString(R.string.home_tile_description,
+                    activity.getString(type), device.label(), detail));
+            tile.setCompoundDrawablesRelative(actionIcon(lock ? R.drawable.ic_home_lock : R.drawable.ic_home_phone,
+                    30), null, null, null);
+            tile.setCompoundDrawablePadding(dp(14));
+            tile.setMinHeight(dp(68));
+            tile.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            tile.setPadding(dp(16), dp(10), dp(16), dp(10));
+            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
+            if (i % columns != 0) placement.setMarginStart(dp(10));
+            row.addView(tile, placement);
+        }
+    }
+
+    void showQuickHome() {
+        var scroll = new ScrollView(activity);
+        scroll.setBackground(shape(PAPER));
+        content.setPadding(dp(24), dp(20), dp(24), dp(20));
+        heading.setTextSize(28);
+        scroll.addView(content);
+        activity.setContentView(scroll);
+        var window = activity.getWindow();
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        window.setDimAmount(.22f);
+        window.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        var attributes = window.getAttributes();
+        attributes.x = dp(24);
+        window.setAttributes(attributes);
+        int width = activity.getResources().getConfiguration().screenWidthDp;
+        window.setLayout(dp(Math.min(520, width - 48)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    void showSensorTiles(LinearLayout grid, java.util.List<HomeAssistant.Sensor> sensors) {
+        grid.removeAllViews();
+        int width = activity.getResources().getConfiguration().screenWidthDp;
+        int columns = width >= 800 ? 3 : width >= 480 ? 2 : 1;
+        var number = java.text.NumberFormat.getNumberInstance(activity.getResources()
+                .getConfiguration().getLocales().get(0));
+        number.setMaximumFractionDigits(2);
+        LinearLayout row = null;
+        for (int i = 0; i < sensors.size(); i++) {
+            if (i % columns == 0) {
+                row = new LinearLayout(activity);
+                add(grid, row);
+            }
+            var sensor = sensors.get(i);
+            TextView tile = new TextView(activity);
+            String reading = number.format(sensor.value());
+            if (!sensor.unit().trim().isEmpty()) reading += " " + sensor.unit();
+            tile.setText(activity.getString(R.string.home_sensor_tile, sensor.label(), reading));
+            tile.setTextColor(INK);
+            tile.setTextSize(15);
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setMinHeight(dp(58));
+            tile.setPadding(dp(12), dp(8), dp(12), dp(8));
+            tile.setBackground(shape(0xfffffbf4));
+            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
+            if (i % columns > 0) placement.setMarginStart(dp(8));
+            row.addView(tile, placement);
+        }
+    }
+
+    void showCameraTiles(LinearLayout grid, java.util.List<HomeAssistant.Camera> cameras,
+                         java.util.function.Consumer<HomeAssistant.Camera> onOpen) {
+        grid.removeAllViews();
+        for (HomeAssistant.Camera camera : cameras) {
+            Button tile = control(0, view -> onOpen.accept(camera));
+            tile.setFocusableInTouchMode(isTelevision());
+            tile.setTag(camera.id());
+            tile.setText(camera.label());
+            add(grid, tile);
+        }
+    }
+
+    private boolean isTelevision() {
+        int mode = activity.getResources().getConfiguration().uiMode;
+        return (mode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    void networkResult(int mark, String description) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        ImageView image = new ImageView(activity);
+        image.setImageResource(mark);
+        image.setImageTintList(ColorStateList.valueOf(INK));
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(dp(82), dp(28));
+        placement.setMarginEnd(dp(18));
+        row.addView(image, placement);
+
+        TextView text = new TextView(activity);
+        text.setText(description);
+        text.setTextColor(INK);
+        text.setTextSize(17);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        int available = activity.getResources().getConfiguration().screenWidthDp - 80;
+        LinearLayout.LayoutParams block = new LinearLayout.LayoutParams(dp(Math.min(390, available)), -2);
+        block.gravity = Gravity.CENTER_HORIZONTAL;
+        block.topMargin = dp(8);
+        content.addView(row, block);
+    }
+
+    void formInput(View field) {
+        add(content, field);
+        if (field instanceof TextView text) {
+            text.setTextColor(INK);
+            text.setHintTextColor(0xff58515c);
+        }
+        field.setBackgroundTintList(ColorStateList.valueOf(INK_BLUE));
+    }
+
+    private Button control(int label, View.OnClickListener listener) {
+        Button button = new Button(activity);
+        if (label != 0) button.setText(label);
+        button.setAllCaps(false);
+        button.setStateListAnimator(null);
+        button.setTextSize(17);
+        button.setGravity(centered ? Gravity.CENTER : Gravity.START | Gravity.CENTER_VERTICAL);
+        button.setMinHeight(dp(56));
+        button.setPadding(dp(18), dp(10), dp(18), dp(10));
+        int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
+        button.setBackground(buttonBackground());
+        button.setTextColor(new ColorStateList(states, new int[]{0xff625a56, Color.WHITE, INK}));
+        button.setOnClickListener(listener);
+        return button;
+    }
+
+    private RippleDrawable buttonBackground() {
+        int[] fills = {0xffe6ded5, INK_BLUE, 0xfffffbf4};
+        int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
+        StateListDrawable background = new StateListDrawable();
+        for (int i = 0; i < states.length; i++) background.addState(states[i], shape(fills[i]));
+        return new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null);
+    }
+
+    void showDialog(android.app.Dialog dialog) {
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setBackground(shape(PAPER));
+        scroll.addView(content);
+        dialog.setContentView(scroll);
+        dialog.show();
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            var screen = activity.getResources().getConfiguration();
+            window.setLayout(dp(Math.min(550, screen.screenWidthDp - 48)),
+                    Math.min(contentHeight(scroll), dp(screen.screenHeightDp - 64)));
+        }
+    }
+
+    private int contentHeight(ScrollView scroll) {
+        scroll.measure(View.MeasureSpec.makeMeasureSpec(dp(550), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return scroll.getMeasuredHeight();
+    }
+
+    void show() {
+        show(activity instanceof HomeActivity home ? home.savedBackdrop() : 0);
+    }
+
+    void show(int landscape) {
+        ScrollView scroll = new ScrollView(activity);
+        scroll.setBackgroundColor(PAPER);
+        scroll.setFillViewport(true);
+        FrameLayout frame = new FrameLayout(activity);
+        int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
+        int maximumWidth = centered ? 550 : 760;
+        int gutter = screenWidth >= 800 ? 96 : 32;
+        int width = dp(Math.min(maximumWidth, screenWidth - gutter));
+        if (centered) {
+            int panelInset = dp(screenWidth >= 720 ? 32 : 24);
+            content.setPadding(panelInset, dp(32), panelInset, dp(32));
+            content.setBackground(shape(PAPER));
+            frame.setPadding(0, dp(28), 0, dp(28));
+        }
+        FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(width, -2,
+                centered ? Gravity.CENTER : Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        if (landscape != 0 && homeActions != null) {
+            content.setPaddingRelative(content.getPaddingStart(), 0, content.getPaddingEnd(),
+                    content.getPaddingBottom());
+            placement.topMargin = dp(26);
+            if (screenWidth >= 800) {
+                placement.gravity = Gravity.TOP | Gravity.START;
+                placement.setMarginStart(dp(40));
+            }
+        }
+        if (content.getParent() instanceof android.view.ViewGroup previousFrame) {
+            previousFrame.removeView(content);
+        }
+        frame.addView(content, placement);
+        if (homeActions != null) {
+            if (homeActions.getParent() instanceof android.view.ViewGroup previousFrame) {
+                previousFrame.removeView(homeActions);
+            }
+            int margin = dp(screenWidth >= 800 ? 40 : 24);
+            FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2,
+                    Gravity.TOP | Gravity.END);
+            corner.setMarginEnd(margin);
+            corner.topMargin = dp(26);
+            frame.addView(homeActions, corner);
+        }
+        scroll.addView(frame);
+        if (landscape != 0) {
+            scroll.setBackgroundColor(Color.TRANSPARENT);
+            if (!centered) foregroundText(heading);
+            if (screenWidth < 800 && homeActions == null) {
+                placement.topMargin = dp(16);
+            }
+            showBackdrop(scroll, landscape);
+            return;
+        }
+        if (!centered) {
+            activity.setContentView(scroll);
+            return;
+        }
+        scroll.setBackgroundColor(Color.TRANSPARENT);
+        showBackdrop(scroll, 0);
+    }
+
+    private void showBackdrop(ScrollView scroll, int landscape) {
+        FrameLayout existing = activity.findViewById(android.R.id.content);
+        Object key = landscape == 0 ? SETUP_LAYERS : landscape;
+        FrameLayout layers = existing.findViewWithTag(key);
+        if (layers == null) {
+            layers = new FrameLayout(activity);
+            layers.setTag(key);
+            var backdrop = landscape == 0 ? new WinterBackdrop(activity) : new WinterBackdrop(activity, landscape);
+            layers.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+            layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+            activity.setContentView(layers);
+        } else {
+            layers.removeViewAt(1);
+            layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+            if (ValueAnimator.areAnimatorsEnabled()) {
+                scroll.setAlpha(0f);
+                scroll.animate().alpha(1f).setDuration(150).start();
+            }
+        }
+    }
+
+    private void add(LinearLayout parent, View view) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        parent.addView(view, params);
+    }
+
+    private GradientDrawable shape(int color) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(18));
+        return shape;
+    }
+
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+}

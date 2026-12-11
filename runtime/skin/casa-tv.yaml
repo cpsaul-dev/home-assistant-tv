@@ -1,0 +1,23 @@
+title: Casa TV
+views:
+  - title: Casa
+    path: casa
+    icon: mdi:home-outline
+    theme: Casa nórdica
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: En casa
+            icon: mdi:home-outline
+          - type: markdown
+            content: Añade tus luces, enchufes y escenas como tarjetas en el archivo de este panel.
+      - type: grid
+        cards:
+          - type: heading
+            heading: Seguridad
+            icon: mdi:shield-home-outline
+          - type: markdown
+            content: Añade aquí los sensores que quieras consultar en el televisor.

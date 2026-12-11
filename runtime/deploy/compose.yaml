@@ -1,0 +1,17 @@
+services:
+  home-assistant:
+    image: ${HA_IMAGE:?Configure a Home Assistant image digest}
+    network_mode: host
+    volumes:
+      - ./data/home-assistant:/config
+    restart: unless-stopped
+  matter:
+    image: ${MATTER_IMAGE:?Configure a Matter.js Server image digest}
+    network_mode: host
+    read_only: true
+    environment:
+      STORAGE_PATH: /data
+      LISTEN_ADDRESS: 127.0.0.1
+    volumes:
+      - ./data/matter:/data
+    restart: unless-stopped

@@ -1,0 +1,326 @@
+package org.homeruntime.tv;
+
+import org.json.JSONObject;
+import org.json.JSONArray;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+
+final class HomeAssistant {
+    record Device(String id, String label, String state) {}
+    record LockDetails(String state, boolean canOpen) {}
+    record Weather(double temperature, String unit) {}
+    record Sensor(String label, double value, String unit) {}
+    record Camera(String id, String label) {}
+    record Integration(String domain, String title, String state) {}
+    record RegisteredDevice(String name, String manufacturer, String model) {}
+    record HomeSnapshot(java.util.List<Device> devices, java.util.List<Sensor> sensors,
+                        java.util.List<Camera> cameras, Weather weather, java.util.List<Device> automations) {}
+    static final String DEVICES_PATH = "/config/devices/dashboard";
+    private static final java.util.Set<String> ENVIRONMENT_CLASSES = java.util.Set.of(
+            "temperature", "humidity", "carbon_dioxide", "carbon_monoxide", "aqi", "pm1", "pm25", "pm10",
+            "volatile_organic_compounds", "volatile_organic_compounds_parts", "nitrogen_dioxide", "radon");
+    private final URI server;
+    interface Credential { String access() throws IOException; }
+    private final Credential credential;
+
+    HomeAssistant(String address, String credential, boolean allowHttp) {
+        this(address, fixed(credential), allowHttp);
+    }
+
+    HomeAssistant(String address, Credential credential, boolean allowHttp) {
+        server = URI.create(address.trim());
+        boolean secure = "https".equals(server.getScheme());
+        if ((!secure && !(allowHttp && "http".equals(server.getScheme()) && privateIpv4(server.getHost())))
+                || server.getHost() == null || server.getRawUserInfo() != null
+                || server.getRawQuery() != null || server.getRawFragment() != null
+                || !("".equals(server.getRawPath()) || "/".equals(server.getRawPath()))) {
+            throw new IllegalArgumentException("Introduce la URL del servidor sin ruta. Usa HTTPS o autoriza HTTP hacia una IPv4 de tu red local.");
+        }
+        this.credential = credential;
+    }
+
+    private static Credential fixed(String token) {
+        if (!validToken(token)) throw new IllegalArgumentException("Invalid access token");
+        return () -> token;
+    }
+
+    private static boolean validToken(String token) {
+        return token != null && !token.isEmpty() && !token.contains("\n") && !token.contains("\r");
+    }
+
+    static boolean privateIpv4(String host) {
+        if (host == null || !host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) return false;
+        String[] parts = host.split("\\.");
+        int[] octets = new int[4];
+        for (int i = 0; i < parts.length; i++) {
+            octets[i] = Integer.parseInt(parts[i]);
+            if (octets[i] > 255 || !parts[i].equals(Integer.toString(octets[i]))) return false;
+        }
+        return octets[0] == 10 || octets[0] == 127
+                || (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
+                || (octets[0] == 192 && octets[1] == 168);
+    }
+
+    static String entity(String input) {
+        String id = input.trim();
+        if (!id.matches("(light|switch|fan|input_boolean|binary_sensor)\\.[a-z0-9_]+")) {
+            throw new IllegalArgumentException("Usa una entidad light, switch, fan, input_boolean o binary_sensor.");
+        }
+        return id;
+    }
+
+    static boolean readOnly(String id) {
+        return entity(id).startsWith("binary_sensor.");
+    }
+
+    void checkConnection() throws IOException {
+        request("/api/", null);
+    }
+
+    String homeName() throws IOException, org.json.JSONException {
+        return new JSONObject(request("/api/config", null, 256 * 1024)).optString("location_name", "").trim();
+    }
+
+    void renameHome(String name) throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "config/core/update").put("location_name", name));
+    }
+
+    java.util.List<Integration> integrations() throws IOException, org.json.JSONException {
+        var installed = new JSONArray(request("/api/config/config_entries/entry", null, 4 * 1024 * 1024));
+        var result = new java.util.ArrayList<Integration>();
+        for (int i = 0; i < installed.length(); i++) {
+            JSONObject item = installed.getJSONObject(i);
+            String domain = item.optString("domain");
+            if (!domain.isEmpty()) result.add(new Integration(domain, item.optString("title", domain), item.optString("state")));
+        }
+        result.sort(java.util.Comparator.comparing(Integration::title, String.CASE_INSENSITIVE_ORDER));
+        return result;
+    }
+
+    java.util.List<RegisteredDevice> registeredDevices() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.list(server.resolve("/api/websocket").toString(), token);
+    }
+
+    java.util.List<String> integrationCatalog() throws IOException, org.json.JSONException {
+        var catalog = new JSONArray(request("/api/config/config_entries/flow_handlers?type=integration", null,
+                256 * 1024));
+        var domains = new java.util.TreeSet<String>();
+        for (int i = 0; i < catalog.length(); i++) {
+            String domain = catalog.optString(i);
+            if (domain.matches("[a-z0-9_]+")) domains.add(domain);
+        }
+        return new java.util.ArrayList<>(domains);
+    }
+
+    JSONObject beginIntegration(String domain) throws IOException, org.json.JSONException {
+        if (!domain.matches("[a-z0-9_]+")) throw new IllegalArgumentException("Invalid integration domain");
+        return new JSONObject(request("/api/config/config_entries/flow",
+                new JSONObject().put("handler", domain).toString()));
+    }
+
+    JSONObject continueIntegration(String flow, JSONObject input) throws IOException, org.json.JSONException {
+        return new JSONObject(request(integrationFlowPath(flow), input == null ? null : input.toString()));
+    }
+
+    void cancelIntegration(String flow) throws IOException {
+        request(integrationFlowPath(flow), null, 65536, "DELETE");
+    }
+
+    private static String integrationFlowPath(String flow) {
+        if (!flow.matches("[a-zA-Z0-9_-]+")) throw new IllegalArgumentException("Invalid integration flow");
+        return "/api/config/config_entries/flow/" + flow;
+    }
+
+    boolean canPairZigbee() throws IOException, org.json.JSONException {
+        JSONArray domains = new JSONArray(request("/api/services", null, 4 * 1024 * 1024));
+        for (int i = 0; i < domains.length(); i++) {
+            JSONObject group = domains.getJSONObject(i);
+            if (!"zha".equals(group.optString("domain"))) continue;
+            JSONObject services = group.optJSONObject("services");
+            return services != null && services.has("permit");
+        }
+        return false;
+    }
+
+    void startZigbeePairing() throws IOException, org.json.JSONException {
+        request("/api/services/zha/permit", new JSONObject().put("duration", 60).toString());
+    }
+
+    String state(String id) throws Exception {
+        return new JSONObject(request("/api/states/" + entity(id), null)).getString("state");
+    }
+
+    LockDetails lockDetails(String id) throws IOException, org.json.JSONException {
+        if (!isLock(id)) throw new IllegalArgumentException("Invalid lock entity");
+        var entity = new JSONObject(request("/api/states/" + id, null));
+        var attributes = entity.optJSONObject("attributes");
+        return new LockDetails(entity.getString("state"),
+                attributes != null && (attributes.optInt("supported_features") & 1) != 0);
+    }
+
+    HomeSnapshot snapshot() throws Exception {
+        JSONArray values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        var result = new java.util.ArrayList<Device>();
+        var sensors = new java.util.ArrayList<Sensor>();
+        var cameras = new java.util.ArrayList<Camera>();
+        var automations = new java.util.ArrayList<Device>();
+        Weather homeWeather = null;
+        Weather forecastHome = null;
+        Weather firstWeather = null;
+        int weatherSources = 0;
+        for (int i = 0; i < values.length(); i++) {
+            JSONObject item = values.getJSONObject(i);
+            String id = item.getString("entity_id");
+            String state = item.optString("state");
+            JSONObject attributes = item.optJSONObject("attributes");
+            if (isAutomation(id) && "on".equals(item.getString("state"))) {
+                automations.add(new Device(id, attributes == null ? id : attributes.optString("friendly_name", id), "on"));
+            }
+            if (isCamera(id) && !item.getString("state").equals("unavailable")) {
+                cameras.add(new Camera(id, attributes == null ? id : attributes.optString("friendly_name", id)));
+            }
+            if (id.startsWith("sensor.") && attributes != null
+                    && ENVIRONMENT_CLASSES.contains(attributes.optString("device_class"))
+                    && !"diagnostic".equals(attributes.optString("entity_category"))) {
+                double value = item.optDouble("state");
+                if (Double.isFinite(value)) {
+                    sensors.add(new Sensor(attributes.optString("friendly_name", id), value,
+                            attributes.optString("unit_of_measurement")));
+                }
+            }
+            if (id.startsWith("weather.") && attributes != null
+                    && !"unknown".equals(state) && !"unavailable".equals(state)) {
+                double temperature = attributes.optDouble("temperature");
+                String unit = attributes.optString("temperature_unit");
+                if (Double.isFinite(temperature) && ("°C".equals(unit) || "°F".equals(unit))) {
+                    Weather observation = new Weather(temperature, unit);
+                    if (id.equals("weather.home")) homeWeather = observation;
+                    if (id.equals("weather.forecast_home")) forecastHome = observation;
+                    if (weatherSources++ == 0) firstWeather = observation;
+                }
+            }
+            boolean mobile = id.startsWith("device_tracker.") && attributes != null
+                    && "gps".equals(attributes.optString("source_type"));
+            if (!id.startsWith("lock.") && !mobile) continue;
+            String label = attributes == null ? id : attributes.optString("friendly_name", id);
+            result.add(new Device(id, label, item.getString("state")));
+        }
+        result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
+        sensors.sort(java.util.Comparator.comparing(Sensor::label, String.CASE_INSENSITIVE_ORDER));
+        cameras.sort(java.util.Comparator.comparing(Camera::label, String.CASE_INSENSITIVE_ORDER));
+        automations.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
+        if (homeWeather == null) homeWeather = forecastHome;
+        if (homeWeather == null && weatherSources == 1) homeWeather = firstWeather;
+        return new HomeSnapshot(result, sensors, cameras, homeWeather, automations);
+    }
+
+    static boolean isCamera(String entityId) {
+        return entityId != null && entityId.matches("camera\\.[a-z0-9_]+");
+    }
+
+    static String cameraPath(String entityId) {
+        if (!isCamera(entityId)) throw new IllegalArgumentException("Invalid camera entity");
+        return "/?more-info-entity-id=" + entityId;
+    }
+
+    void unlock(String entityId) throws IOException, org.json.JSONException {
+        if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
+        request("/api/services/lock/unlock", new JSONObject().put("entity_id", entityId).toString());
+    }
+
+    void lock(String entityId) throws IOException, org.json.JSONException {
+        if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
+        request("/api/services/lock/lock", new JSONObject().put("entity_id", entityId).toString());
+    }
+
+    void openLock(String entityId) throws IOException, org.json.JSONException {
+        if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
+        request("/api/services/lock/open", new JSONObject().put("entity_id", entityId).toString());
+    }
+
+    static boolean isLock(String entityId) {
+        return entityId != null && entityId.matches("lock\\.[a-z0-9_]+");
+    }
+
+    static boolean isAutomation(String entityId) {
+        return entityId != null && entityId.matches("automation\\.[a-z0-9_]+");
+    }
+
+    void triggerAutomation(String entityId) throws IOException, org.json.JSONException {
+        if (!isAutomation(entityId)) throw new IllegalArgumentException("Invalid automation entity");
+        var state = new JSONObject(request("/api/states/" + entityId, null));
+        if (!"on".equals(state.optString("state"))) throw new IOException("Automation disabled");
+        request("/api/services/automation/trigger",
+                new JSONObject().put("entity_id", entityId).put("skip_condition", false).toString());
+    }
+
+    String toggle(String id) throws Exception {
+        if (readOnly(id)) throw new IllegalArgumentException("Esta entidad es de solo lectura.");
+        String current = state(id);
+        if (!current.equals("on") && !current.equals("off")) {
+            throw new IOException("La entidad no está disponible para control.");
+        }
+        String domain = id.substring(0, id.indexOf('.'));
+        request("/api/services/" + domain + (current.equals("on") ? "/turn_off" : "/turn_on"),
+                new JSONObject().put("entity_id", id).toString());
+        return state(id);
+    }
+
+    private String request(String path, String body) throws IOException {
+        return request(path, body, 65536);
+    }
+
+    private String request(String path, String body, int maxBytes) throws IOException {
+        return request(path, body, maxBytes, body == null ? "GET" : "POST");
+    }
+
+    private String request(String path, String body, int maxBytes, String method) throws IOException {
+        HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
+        try {
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(5000);
+            connection.setRequestMethod(method);
+            if (path.startsWith("/api/config/config_entries/flow")) {
+                connection.setRequestProperty("HA-Frontend-Base", server.resolve("/").toString().replaceFirst("/$", ""));
+            }
+            String token = credential.access();
+            if (!validToken(token)) throw new IOException("Invalid access token");
+            connection.setRequestProperty("Authorization", "Bearer " + token);
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json");
+                try (var stream = connection.getOutputStream()) {
+                    stream.write(body.getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            int status = connection.getResponseCode();
+            if (status < 200 || status >= 300) {
+                throw new IOException("Home Assistant respondió HTTP " + status + ".");
+            }
+            try (var stream = connection.getInputStream()) {
+                ByteArrayOutputStream output = new ByteArrayOutputStream();
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    if (output.size() + count > maxBytes) {
+                        throw new IOException("Respuesta demasiado grande.");
+                    }
+                    output.write(buffer, 0, count);
+                }
+                return new String(output.toByteArray(), StandardCharsets.UTF_8);
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+}

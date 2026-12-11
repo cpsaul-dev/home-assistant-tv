@@ -1,0 +1,75 @@
+package org.homeruntime.tv;
+
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.os.SystemClock;
+import android.view.View;
+
+import java.util.Random;
+
+final class WinterBackdrop extends View {
+    private static final int PARTICLES = 28;
+    private final Bitmap photo;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+    private final RectF photoBounds = new RectF();
+    private final float[] positions = new float[PARTICLES * 3];
+    private long previousFrame;
+    private double elapsed;
+
+    WinterBackdrop(Context context) {
+        this(context, R.drawable.nordic_house);
+    }
+
+    WinterBackdrop(Context context, int image) {
+        super(context);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        photo = BitmapFactory.decodeResource(getResources(), image);
+        Random random = new Random(58);
+        for (int i = 0; i < positions.length; i++) positions[i] = random.nextFloat();
+    }
+
+    @Override protected void onDraw(Canvas canvas) {
+        super.onDraw(canvas);
+        float width = getWidth();
+        float height = getHeight();
+        boolean animated = isShown() && hasWindowFocus() && ValueAnimator.areAnimatorsEnabled();
+        long now = SystemClock.uptimeMillis();
+        if (animated && previousFrame != 0) elapsed += Math.min(now - previousFrame, 64L) / 1000.0;
+        previousFrame = animated ? now : 0;
+        double time = elapsed;
+        float drift = (float) Math.sin(time / 15);
+        float scale = Math.max(width / photo.getWidth(), height / photo.getHeight()) * 1.035f;
+        float bitmapWidth = photo.getWidth() * scale;
+        float bitmapHeight = photo.getHeight() * scale;
+        float left = (width - bitmapWidth) * 0.5f + width * drift * 0.012f;
+        float top = (height - bitmapHeight) * 0.5f;
+        photoBounds.set(left, top, left + bitmapWidth, top + bitmapHeight);
+        paint.setAlpha(255);
+        canvas.drawBitmap(photo, null, photoBounds, paint);
+        canvas.drawColor(0x26202b40);
+
+        if (animated) {
+            paint.setColor(Color.WHITE);
+            for (int i = 0; i < positions.length; i += 3) {
+                float depth = positions[i + 2];
+                double fall = (positions[i + 1] + time * (0.008 + depth * 0.015)) % 1;
+                float breeze = (float) Math.sin(time / 4 + i) * width * 0.025f;
+                paint.setAlpha(60 + Math.round(115 * depth));
+                canvas.drawCircle(positions[i] * width + breeze, (float) fall * height, 1 + 3 * depth, paint);
+            }
+            postInvalidateDelayed(33);
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasWindowFocus) {
+        super.onWindowFocusChanged(hasWindowFocus);
+        previousFrame = 0;
+        invalidate();
+    }
+}

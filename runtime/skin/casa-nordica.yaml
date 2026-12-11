@@ -1,0 +1,21 @@
+Casa nórdica:
+  ha-card-border-radius: 22px
+  modes:
+    light:
+      primary-color: "#23395b"
+      accent-color: "#995842"
+      primary-background-color: "#f7f1e8"
+      secondary-background-color: "#ede0d3"
+      card-background-color: "#fffbf4"
+      primary-text-color: "#262832"
+      secondary-text-color: "#575462"
+      divider-color: "#d7c7b9"
+    dark:
+      primary-color: "#bfd4f4"
+      accent-color: "#efad90"
+      primary-background-color: "#191e2b"
+      secondary-background-color: "#252b3a"
+      card-background-color: "#30384a"
+      primary-text-color: "#f7f1e8"
+      secondary-text-color: "#ded2c9"
+      divider-color: "#626b80"

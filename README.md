@@ -1,13 +1,29 @@
-# Home Assistant TV
+# Casa for Home Assistant
 
-Experimental native Android TV frontend and rootless Home Assistant runtime for Google TV Streamer. Home Assistant upstream remains the source of truth.
+Casa is a native Android client for phones, tablets, and Google TV. It connects to Home Assistant on your home network. Casa Server is an experimental second app that runs upstream Home Assistant Core on a compatible ARM64 Android device.
 
-## Goals
-- Apple Home-inspired remote-friendly UI, rooms, scenes, cameras and launcher integration.
-- Connect to existing Home Assistant servers independently of local runtime.
-- Unattended local installation where supported, Rust process management, verified artifacts and rollback.
-- Preserve upstream Core, HACS and, only if validated, Supervisor and add-ons.
-- No root, firmware modifications or WAN exposure by default.
+## Try the Android client
 
-## Status
-Initial repository; no APK or device compatibility verified. PRoot, KVM, USB, Thread and Supervisor require physical validation. PRoot is not a security boundary.
+1. Download **casa-cliente-favoritos.apk** from [Releases](https://github.com/cpsaul-dev/home-assistant-tv/releases).
+2. Open the APK on your device and allow that source to install apps when Android prompts you.
+3. Open Casa, choose the option to connect to an existing Home Assistant, and use the server address from your local network. For example, use `http://homeassistant.local:8123` if that is how you already reach Home Assistant.
+4. Sign in using the pairing flow or supply a Home Assistant access token in the connection settings. The client also offers QR pairing so you can authorize from a browser on your phone.
+
+The client uses Android 8 (API 26) or later. These preview APKs are signed with a development key. The Android TV client has been tested on a Google TV Streamer. Physical phone and tablet testing is still in progress.
+
+## Run the Android server
+
+- **casa-servidor-reanudacion-pruebas.apk** downloads the pinned upstream ARM64 image.
+- **casa-servidor-offline-candidato.apk** includes the image for offline installation.
+- Allow at least 5 GB of free storage before installing. The server requires a compatible ARM64 runtime and Shizuku authorization. It is experimental and may need intervention after Android restarts.
+- Keep the server on your local network. Use a Thread border router for Matter over Thread and a separate Zigbee coordinator for Zigbee devices.
+
+The server and Matter have run on the Streamer. A complete clean installation using the latest download build, autonomous recovery, and physical Zigbee commissioning still need verification.
+
+## Launcher integration
+
+The matching Clean Your TV test build opens the quick favorites panel from its Casa entry. The full dashboard is available from the quick panel. Server controls remain in launcher settings. See [the intent contract](docs/casa-launcher.md).
+
+## Build
+
+The Android source is in [runtime](runtime). Use Android SDK 36, JDK 17 or newer, and Gradle 9.4.1. From `runtime`, run `./gradlew :app:lintRelease :app:assembleRelease` for the client. To prepare the optional server runtime bundle, see `runtime/deploy/prepare-android-runtime.py --help` and set `HOMERUNTIME_SERVER_ASSETS` before running `./gradlew :app:lintServer :app:verifyServerApk`.

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- These signed APK assets execute under Shizuku or the GNU guest.
+         Android's native library directory belongs to the APK sandbox. -->
+    <issue id="UnsafeNativeCodeLocation">
+        <ignore regexp="(^|/)(matter-ifindex-arm|matter-ifindex-arm64|matter-interface-map\.so|oci-utf8\.so)$" />
+    </issue>
+</lint>

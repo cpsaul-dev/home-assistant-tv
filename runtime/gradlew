@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+version=9.4.1
+if [ -n "${HOME_RUNTIME_GRADLE:-}" ]; then
+    exec "$HOME_RUNTIME_GRADLE" "$@"
+fi
+for gradle in "${GRADLE_USER_HOME:-$HOME/.gradle}"/wrapper/dists/gradle-"$version"-bin/*/gradle-"$version"/bin/gradle; do
+    if [ -x "$gradle" ]; then
+        exec "$gradle" "$@"
+    fi
+done
+printf 'Install Gradle %s and set HOME_RUNTIME_GRADLE to its executable.\n' "$version" >&2
+exit 1

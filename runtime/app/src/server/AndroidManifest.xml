@@ -1,0 +1,46 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="MissingLeanbackLauncher">
+    <!-- Companion package opened from Launcher settings or client onboarding. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.NFC" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="org.homeruntime.tv.permission.OPEN_LOCAL_HOME" />
+    <permission android:name="org.homeruntime.tv.permission.OPEN_LOCAL_HOME" tools:node="remove" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.nfc" android:required="false" tools:node="remove" />
+    <queries>
+        <package android:name="org.homeruntime.tv" />
+        <package android:name="moe.shizuku.privileged.api" />
+    </queries>
+    <application android:label="@string/app_name" android:banner="@drawable/tv_banner">
+        <activity android:name=".HomeActivity" android:exported="false" tools:replace="android:exported">
+            <intent-filter tools:node="removeAll" />
+        </activity>
+        <activity android:name=".ServerWebActivity" android:exported="false" />
+        <activity android:name=".QuickHomeActivity" tools:node="remove" />
+        <activity-alias android:name=".LocalHomeEntry" tools:node="remove" />
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+        <provider
+            android:name=".InstallerFiles"
+            android:authorities="${applicationId}.packages"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/installer_paths" />
+        </provider>
+        <activity android:name=".ServerActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.homeruntime.tv.OPEN_SERVER_SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
