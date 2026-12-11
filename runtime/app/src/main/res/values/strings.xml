@@ -1,5 +1,7 @@
 <resources>
-    <string name="app_name">Casa · Client</string>
+    <string name="app_name">Home</string>
+    <string name="about">About</string>
+    <string name="about_version">Version %1$s</string>
     <string name="home">Home</string>
     <string name="welcome_home">Welcome to your smart home</string>
     <string name="home_favorites">Favorite devices</string>
@@ -13,7 +15,6 @@
     <string name="home_favorite_added">Added to favorites.</string>
     <string name="home_favorite_removed">Removed from favorites.</string>
     <string name="home_favorites_limit">You can add up to four favorites.</string>
-    <string name="begin_home_setup">Start setup</string>
     <string name="setup_guide_title">Before you begin</string>
     <string name="setup_guide_accept">I understand and accept</string>
     <string name="setup_guide_back">Back</string>
@@ -27,17 +28,6 @@
     <string name="setup_pair_software">You use the Home client. Your server stays where it is.</string>
     <string name="setup_pair_data">Home looks for your server on the network. Connection details and diagnostics stay on this device.</string>
     <string name="setup_discover">Your network</string>
-    <string name="setup_network_searching">Searching your network…</string>
-    <string name="setup_network_unavailable">Could not search the network.</string>
-    <plurals name="setup_routers">
-        <item quantity="one">%d Thread router found</item>
-        <item quantity="other">%d Thread routers found</item>
-    </plurals>
-    <plurals name="setup_coordinators">
-        <item quantity="one">%d Zigbee coordinator on the network</item>
-        <item quantity="other">%d Zigbee coordinators on the network</item>
-    </plurals>
-    <string name="setup_local">Install Home Assistant here</string>
     <string name="pair_existing">Connect to an existing Home Assistant</string>
     <string name="setup_final">Your home is ready</string>
     <string name="setup_open_home">Open Home</string>
@@ -170,4 +160,15 @@
     <string name="integration_fill">Review the settings and continue.</string>
     <string name="integration_continue">Continue</string>
     <string name="integration_choice_unset">Select an option</string>
+    <string name="device_edit">Edit device</string>
+    <string name="device_name">Device name</string>
+    <string name="device_remove">Remove device</string>
+    <string name="device_remove_confirm">Remove %1$s from Home Assistant? You may need to pair it again.</string>
+    <string name="device_update_failed">Home Assistant could not apply the change. Check your permissions and whether the integration supports this action.</string>
+    <string name="home_lock_confirm_remote">Confirm the action on %1$s. Casa cannot verify that you are nearby.</string>
+    <string name="device_history">History</string>
+    <string name="device_history_day">Last 24 hours</string>
+    <string name="device_history_empty">No state changes recorded in the last 24 hours.</string>
+    <string name="device_history_failed">Home Assistant history is unavailable.</string>
+    <string name="device_history_row">%1$s · %2$s</string>
 </resources>

@@ -15,11 +15,11 @@ Casa Server runs upstream Home Assistant Core directly on a compatible ARM64 And
 | Zigbee | A compatible Zigbee coordinator, such as a network-connected adapter. Casa Server does not use the Google TV Streamer’s internal radio as a Zigbee coordinator. |
 | Matter over Thread | A Thread border router. If you have a Google TV Streamer, you can use its built-in Thread border router. Otherwise, use a compatible border router you already have or add one. |
 
-## Try the Android client
+## Install Home for Android
 
-1. Download **casa-cliente-favoritos.apk** from [Releases](https://github.com/cpsaul-dev/home-assistant-tv/releases).
+1. Download [hogar.apk](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/v0.2.0-preview.1/hogar.apk). The app appears as **Home** in English and **Hogar** in Spanish.
 2. Open the APK on your device and allow that source to install apps when Android prompts you.
-3. Open Casa, choose the option to connect to an existing Home Assistant, and use the server address from your local network. For plain HTTP, enter the server’s private IPv4 address and port, for example `http://192.168.1.50:8123`, and allow local HTTP when prompted. Use the actual port from your installation.
+3. Open Home, choose the option to connect to an existing Home Assistant, and use the server address from your local network. For plain HTTP, enter the server’s private IPv4 address and port, for example `http://192.168.1.50:8123`, and allow local HTTP when prompted. Use the actual port from your installation.
 4. Sign in using the pairing flow or supply a Home Assistant access token in the connection settings. The client also offers QR pairing so you can authorize from a browser on your phone.
 
 The client uses Android 8 (API 26) or later. These preview APKs are signed with a development key. The Android TV client has been tested on a Google TV Streamer. Physical phone and tablet testing is still in progress.
@@ -36,6 +36,19 @@ You need a compatible ARM64 Android tablet or Google TV device, at least **5 GB 
 6. **Connect other devices if you want to use Casa from another screen.** Enable local network access in Casa Server settings. Open the separate Casa client on your phone, tablet, or TV, choose **Connect to an existing Home Assistant**, and use the local address displayed by Casa Server. Configure Matter separately if you use it.
 
 If Home Assistant stops after Android restarts, make sure wireless debugging and Shizuku are running, then choose **Resume server** in Casa Server. A complete clean installation of the latest download build using only the TV remote, recovery without a computer, and physical Zigbee commissioning still need verification.
+
+## What Shroot and Shizuku do
+
+These components are part of **Casa Server**. The lightweight **Home** app (shown as **Hogar** in Spanish) connects to an existing Home Assistant server and needs neither component.
+
+- **Shroot** provides the Linux environment that runs the official ARM64 Home Assistant Core image on Android's existing kernel, without a virtual machine. Casa Server uses it to install and launch Core and the Matter runtime. Android compatibility, storage space, and the health of the host device affect whether the server stays available. [Shroot project](https://github.com/mekhontsev/shroot/tree/v1.2.0)
+- **Shizuku** lets Casa Server start and manage its runtime with Android's ADB shell privileges. Android still controls access, and Casa Server does not need root. The current build requires wireless debugging and user approval. If Android stops Shizuku or wireless debugging is disabled, Casa Server may need you to re-enable it and resume the server. [Shizuku setup guide](https://shizuku.rikka.app/guide/setup/)
+
+### Permissions and risks
+
+- **Wireless debugging grants elevated access.** An approved ADB peer can run commands with Android shell privileges. Enable it on a trusted network, pair only clients you recognize, and grant Shizuku access only to apps you trust. If you stop using Casa Server, revoke its Shizuku permission, forget unneeded paired devices, and disable wireless debugging in Android settings. [Android wireless debugging](https://developer.android.com/tools/adb#connect-to-a-device-over-wi-fi)
+- **Installing the APK grants permission to an installation source.** Allow it for the app that opens the downloaded APK when Android prompts. You can turn that permission off again after setup. Download packages from [the project's release page](https://github.com/cpsaul-dev/home-assistant-tv/releases).
+- **Home Assistant can control real devices and holds integration credentials.** Use a strong owner password and keep the server on your local network unless you have configured secure remote access. The server runs on the same Android device you use for TV or tablet tasks, so a reboot, sleep policy, or loss of network can interrupt automations. Keep a backup before updating or removing the server.
 
 ## Launcher integration
 

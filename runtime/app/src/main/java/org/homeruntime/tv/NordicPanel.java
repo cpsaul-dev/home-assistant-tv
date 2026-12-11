@@ -64,10 +64,14 @@ final class NordicPanel {
 
     Button category(LinearLayout row, int label, View.OnClickListener listener) {
         Button button = control(label, listener);
-        button.setMinHeight(dp(42));
-        button.setPadding(dp(13), 0, dp(13), 0);
+        button.setTextSize(14);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(40));
+        button.setMinimumHeight(0);
+        button.setPadding(dp(10), 0, dp(10), 0);
         var placement = new LinearLayout.LayoutParams(-2, -2);
-        if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
+        if (row.getChildCount() != 0) placement.setMarginStart(dp(6));
         row.addView(button, placement);
         return button;
     }
@@ -302,30 +306,6 @@ final class NordicPanel {
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
-    void networkResult(int mark, String description) {
-        LinearLayout row = new LinearLayout(activity);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        ImageView image = new ImageView(activity);
-        image.setImageResource(mark);
-        image.setImageTintList(ColorStateList.valueOf(INK));
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(dp(82), dp(28));
-        placement.setMarginEnd(dp(18));
-        row.addView(image, placement);
-
-        TextView text = new TextView(activity);
-        text.setText(description);
-        text.setTextColor(INK);
-        text.setTextSize(17);
-        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
-        int available = activity.getResources().getConfiguration().screenWidthDp - 80;
-        LinearLayout.LayoutParams block = new LinearLayout.LayoutParams(dp(Math.min(390, available)), -2);
-        block.gravity = Gravity.CENTER_HORIZONTAL;
-        block.topMargin = dp(8);
-        content.addView(row, block);
-    }
 
     void formInput(View field) {
         add(content, field);

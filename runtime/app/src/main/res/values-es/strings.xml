@@ -1,5 +1,7 @@
 <resources>
-    <string name="app_name">Casa · Cliente</string>
+    <string name="app_name">Hogar</string>
+    <string name="about">Acerca de</string>
+    <string name="about_version">Versión %1$s</string>
     <string name="home">Casa</string>
     <string name="welcome_home">Bienvenido a tu casa inteligente</string>
     <string name="home_favorites">Dispositivos favoritos</string>
@@ -13,7 +15,6 @@
     <string name="home_favorite_added">Añadido a favoritos.</string>
     <string name="home_favorite_removed">Quitado de favoritos.</string>
     <string name="home_favorites_limit">Puedes añadir hasta cuatro favoritos.</string>
-    <string name="begin_home_setup">Iniciar configuración</string>
     <string name="setup_guide_title">Antes de empezar</string>
     <string name="setup_guide_accept">Lo entiendo y acepto</string>
     <string name="setup_guide_back">Volver</string>
@@ -27,19 +28,6 @@
     <string name="setup_pair_software">Usas el cliente Casa. El servidor sigue donde está.</string>
     <string name="setup_pair_data">Busca el servidor en tu red. La conexión y el diagnóstico se guardan en este dispositivo.</string>
     <string name="setup_discover">Tu red</string>
-    <string name="setup_network_searching">Buscando en tu red…</string>
-    <string name="setup_network_unavailable">No se pudo buscar en la red.</string>
-    <plurals name="setup_routers">
-        <item quantity="one">%d router Thread detectado</item>
-        <item quantity="many">%d routers Thread detectados</item>
-        <item quantity="other">%d routers Thread detectados</item>
-    </plurals>
-    <plurals name="setup_coordinators">
-        <item quantity="one">%d coordinador Zigbee en red</item>
-        <item quantity="many">%d coordinadores Zigbee en red</item>
-        <item quantity="other">%d coordinadores Zigbee en red</item>
-    </plurals>
-    <string name="setup_local">Instalar Home Assistant aquí</string>
     <string name="pair_existing">Emparejar con Home Assistant existente</string>
     <string name="setup_final">Tu casa está lista</string>
     <string name="setup_open_home">Abrir Casa</string>
@@ -168,4 +156,15 @@
     <string name="integration_fill">Revisa los ajustes y continúa.</string>
     <string name="integration_continue">Continuar</string>
     <string name="integration_choice_unset">Selecciona una opción</string>
+    <string name="device_edit">Editar dispositivo</string>
+    <string name="device_name">Nombre del dispositivo</string>
+    <string name="device_remove">Quitar dispositivo</string>
+    <string name="device_remove_confirm">¿Quitar %1$s de Home Assistant? Puede que tengas que emparejarlo de nuevo.</string>
+    <string name="device_update_failed">Home Assistant no pudo aplicar el cambio. Comprueba tus permisos y si la integración admite esta acción.</string>
+    <string name="home_lock_confirm_remote">Confirma la acción en %1$s. Casa no puede comprobar si estás cerca.</string>
+    <string name="device_history">Historial</string>
+    <string name="device_history_day">Últimas 24 horas</string>
+    <string name="device_history_empty">No hay cambios de estado registrados en las últimas 24 horas.</string>
+    <string name="device_history_failed">El historial de Home Assistant no está disponible.</string>
+    <string name="device_history_row">%1$s · %2$s</string>
 </resources>

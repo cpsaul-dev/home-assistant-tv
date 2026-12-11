@@ -64,19 +64,19 @@ final class NfcActions {
                 if (!message.isAttachedToWindow()) return;
                 message.setText(targets.isEmpty() ? R.string.nfc_no_targets : R.string.nfc_choose_target);
                 for (HomeAssistant.Device target : targets) {
-                    var option = panel.action(R.string.nfc_create, view -> chooseBehavior(required ->
+                    var option = panel.action(R.string.nfc_create, view -> chooseBehavior(HomeAssistant.isLock(target.id()), required ->
                             write(new Action(origin, target.id(), target.label(), required), back)));
                     option.setText(activity.getString(R.string.nfc_create_for, target.label()));
                 }
                 for (String id : actions.getAll().keySet()) {
                     Action stored = lookup(id);
                     if (stored != null && stored.server().equals(origin)) {
-                        var behavior = panel.action(R.string.nfc_behavior, view -> chooseBehavior(required -> {
+                        var behavior = panel.action(R.string.nfc_behavior, view -> chooseBehavior(HomeAssistant.isLock(stored.entity()), required -> {
                             if (!save(id, stored.withConfirmation(required))) toast(R.string.nfc_write_failed);
                             show(back);
                         }));
                         behavior.setText(activity.getString(R.string.nfc_behavior_for, stored.label(),
-                                activity.getString(stored.confirm() ? R.string.nfc_ask : R.string.nfc_direct)));
+                                activity.getString((stored.confirm() || HomeAssistant.isLock(stored.entity())) ? R.string.nfc_ask : R.string.nfc_direct)));
                         var remove = panel.action(R.string.nfc_remove, view -> {
                             actions.edit().remove(id).apply();
                             show(back);
@@ -88,7 +88,11 @@ final class NfcActions {
         });
     }
 
-    private void chooseBehavior(java.util.function.Consumer<Boolean> choice) {
+    private void chooseBehavior(boolean door, java.util.function.Consumer<Boolean> choice) {
+        if (door) {
+            choice.accept(true);
+            return;
+        }
         var dialog = new android.app.Dialog(activity);
         var panel = new NordicPanel(activity, R.string.nfc_behavior, true);
         panel.action(R.string.nfc_direct, view -> {
@@ -179,7 +183,7 @@ final class NfcActions {
             toast(R.string.nfc_unknown);
             return;
         }
-        if (!action.confirm()) {
+        if (!action.confirm() && !HomeAssistant.isLock(action.entity())) {
             execute(action);
             return;
         }

@@ -87,7 +87,13 @@ final class HomeSocket {
             String manufacturer = value(device, "manufacturer");
             String model = value(device, "model");
             if (name.isEmpty()) name = model;
-            if (!name.isEmpty()) devices.add(new HomeAssistant.RegisteredDevice(name, manufacturer, model));
+            String id = value(device, "id");
+            String entry = value(device, "config_entry_id");
+            JSONArray entries = device.optJSONArray("config_entries");
+            if (entries != null) entry = entries.length() == 1 ? entries.optString(0) : "";
+            if (!id.isEmpty() && !name.isEmpty()) {
+                devices.add(new HomeAssistant.RegisteredDevice(id, name, manufacturer, model, entry));
+            }
         }
         devices.sort(Comparator.comparing(HomeAssistant.RegisteredDevice::name, String.CASE_INSENSITIVE_ORDER));
         return devices;

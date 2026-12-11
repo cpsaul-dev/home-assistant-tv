@@ -16,7 +16,7 @@ final class HomeAssistant {
     record Sensor(String label, double value, String unit) {}
     record Camera(String id, String label) {}
     record Integration(String domain, String title, String state) {}
-    record RegisteredDevice(String name, String manufacturer, String model) {}
+    record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
     record HomeSnapshot(java.util.List<Device> devices, java.util.List<Sensor> sensors,
                         java.util.List<Camera> cameras, Weather weather, java.util.List<Device> automations) {}
     static final String DEVICES_PATH = "/config/devices/dashboard";
@@ -108,6 +108,44 @@ final class HomeAssistant {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
         return HomeSocket.list(server.resolve("/api/websocket").toString(), token);
+    }
+
+    record StateChange(String state, java.time.Instant at) {}
+
+    java.util.List<StateChange> lockHistory(String entityId) throws IOException, org.json.JSONException {
+        if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
+        var series = new JSONArray(request("/api/history/period?filter_entity_id=" + entityId
+                + "&minimal_response&no_attributes&skip_initial_state", null, 1024 * 1024));
+        var changes = new java.util.ArrayList<StateChange>();
+        JSONArray states = series.optJSONArray(0);
+        if (states == null) return changes;
+        for (int i = states.length() - 1; i >= 0 && changes.size() < 30; i--) {
+            JSONObject item = states.getJSONObject(i);
+            String at = item.optString("last_changed", item.optString("last_updated"));
+            try {
+                changes.add(new StateChange(item.getString("state"), java.time.OffsetDateTime.parse(at).toInstant()));
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // Leave out rows without a valid date from the recorder.
+            }
+        }
+        return changes;
+    }
+
+    void renameDevice(RegisteredDevice device, String name) throws IOException, org.json.JSONException {
+        deviceCommand("update", device, new JSONObject().put("name_by_user", name));
+    }
+
+    void removeDevice(RegisteredDevice device) throws IOException, org.json.JSONException {
+        if (device.configEntry().isEmpty()) throw new IOException("Device has no single integration");
+        deviceCommand("remove_config_entry", device, new JSONObject().put("config_entry_id", device.configEntry()));
+    }
+
+    private void deviceCommand(String action, RegisteredDevice device, JSONObject command)
+            throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                command.put("type", "config/device_registry/" + action).put("device_id", device.id()));
     }
 
     java.util.List<String> integrationCatalog() throws IOException, org.json.JSONException {

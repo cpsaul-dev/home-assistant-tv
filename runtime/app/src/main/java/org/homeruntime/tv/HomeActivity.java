@@ -214,24 +214,11 @@ public class HomeActivity extends ComponentActivity {
         }
         NordicPanel panel = new NordicPanel(this, R.string.welcome_home, true);
         panel.welcomeSpacing();
-        Button begin = panel.action(R.string.begin_home_setup,
-                view -> SetupGuide.confirm(this, true, this::showWelcome, this::discoverForSetup));
-        panel.action(R.string.pair_existing,
+        Button connect = panel.action(R.string.pair_existing,
                 view -> SetupGuide.confirm(this, false, this::showWelcome, this::discoverExisting));
+        panel.action(R.string.about, view -> showAbout(this::showWelcome));
         panel.show();
-        begin.requestFocus();
-    }
-
-    private void discoverForSetup() {
-        discoveryScreen(R.string.setup_network_searching);
-        stopDiscovery = scanNetwork(false, result -> {
-            stopDiscovery = null;
-            NordicPanel found = new NordicPanel(this, R.string.setup_discover, true);
-            showNetworkResults(found, result);
-            Button next = found.action(R.string.setup_local, view -> openServerSetup());
-            found.show();
-            next.requestFocus();
-        });
+        connect.requestFocus();
     }
 
     private void discoverExisting() {
@@ -250,19 +237,6 @@ public class HomeActivity extends ComponentActivity {
         panel.status().setText(description);
         panel.progress().setIndeterminate(true);
         panel.show();
-    }
-
-    private void showNetworkResults(NordicPanel panel, NetworkResult result) {
-        if (!result.scanned()) {
-            panel.status().setText(R.string.setup_network_unavailable);
-            return;
-        }
-        int routers = result.routers().size();
-        int coordinators = result.coordinators().size();
-        panel.networkResult(R.drawable.protocol_thread, getResources().getQuantityString(
-                R.plurals.setup_routers, routers, routers));
-        panel.networkResult(R.drawable.protocol_zigbee, getResources().getQuantityString(
-                R.plurals.setup_coordinators, coordinators, coordinators));
     }
 
     private void showNetworkChoices(List<NsdServiceInfo> servers) {
@@ -285,15 +259,6 @@ public class HomeActivity extends ComponentActivity {
             throw new ActivityNotFoundException();
         }
         return new Intent("org.homeruntime.tv.OPEN_SERVER_SETTINGS").setPackage(SERVER_PACKAGE);
-    }
-
-    private void openServerSetup() {
-        try {
-            serverEntry.launch(serverIntent());
-        } catch (ActivityNotFoundException exception) {
-            new AlertDialog.Builder(this).setMessage(R.string.server_app_missing)
-                    .setPositiveButton(R.string.close, null).show();
-        }
     }
 
     private void showLocalHome() {
@@ -471,9 +436,25 @@ public class HomeActivity extends ComponentActivity {
                         status.setText(R.string.diagnostics_export_error);
                     }
                 }).show());
+        panel.action(R.string.about, view -> showAbout(() -> showSettings(back)));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         first.requestFocus();
+    }
+
+    private void showAbout(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.about, true);
+        panel.status().setText(R.string.app_name);
+        try {
+            String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            if (version != null) panel.status().setText(getString(R.string.about_version, version));
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            // The installed package normally provides its version through PackageManager.
+        }
+        var close = panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        close.requestFocus();
     }
 
     private void showHomeNameSettings(Runnable back) {
@@ -737,15 +718,73 @@ public class HomeActivity extends ComponentActivity {
                 message.setVisibility(devices.isEmpty() ? View.VISIBLE : View.GONE);
                 message.setText(R.string.home_registry_empty);
                 for (var device : devices) {
-                    var row = new TextView(this);
                     String details = (device.manufacturer() + " " + device.model()).trim();
-                    row.setText(details.isEmpty() || details.equalsIgnoreCase(device.name())
-                            ? device.name() : getString(R.string.home_registry_row, device.name(), details));
-                    row.setTextSize(16);
-                    int gap = Math.round(8 * getResources().getDisplayMetrics().density);
-                    row.setPadding(0, gap, 0, gap);
-                    entries.addView(row);
+                    String label = details.isEmpty() || details.equalsIgnoreCase(device.name())
+                            ? device.name() : getString(R.string.home_registry_row, device.name(), details);
+                    panel.categoryRow(entries, label,
+                            view -> editRegisteredDevice(connection, device, () -> showDeviceRegistry(back)));
                 }
+            });
+        });
+    }
+
+    private void editRegisteredDevice(HomeAssistant connection, HomeAssistant.RegisteredDevice device, Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.device_edit, true);
+        var name = field(panel, R.string.device_name, device.name(), InputType.TYPE_CLASS_TEXT);
+        var message = panel.status();
+        Button save = panel.action(R.string.save, view -> {
+            String value = name.getText().toString().trim();
+            if (value.isEmpty()) {
+                name.setError(getText(R.string.home_name_required));
+                return;
+            }
+            updateRegisteredDevice(connection, device, value, panel, message, back);
+        });
+        if (!device.configEntry().isEmpty()) {
+            panel.action(R.string.device_remove, view -> {
+                var dialog = new android.app.Dialog(this);
+                var confirmation = new NordicPanel(this, R.string.device_remove, true);
+                confirmation.status().setText(getString(R.string.device_remove_confirm, device.name()));
+                var cancel = confirmation.action(R.string.setup_guide_back, button -> dialog.dismiss());
+                confirmation.action(R.string.device_remove, button -> {
+                    dialog.dismiss();
+                    updateRegisteredDevice(connection, device, null, panel, message, back);
+                });
+                confirmation.showDialog(dialog);
+                cancel.requestFocus();
+            });
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        save.requestFocus();
+    }
+
+    private void updateRegisteredDevice(HomeAssistant connection, HomeAssistant.RegisteredDevice device, String name,
+                                        NordicPanel panel, TextView message, Runnable back) {
+        if (assistant != connection) return;
+        panel.content.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        for (int i = 0; i < panel.content.getChildCount(); i++) panel.content.getChildAt(i).setEnabled(false);
+        message.setText(R.string.checking);
+        worker.execute(() -> {
+            boolean success = false;
+            try {
+                if (name == null) connection.removeDevice(device);
+                else connection.renameDevice(device, name);
+                success = true;
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                // Leave the device visible when Home Assistant rejects the operation.
+            }
+            boolean saved = success;
+            runOnUiThread(() -> {
+                if (isDestroyed() || !message.isAttachedToWindow() || assistant != connection) return;
+                if (saved) {
+                    back.run();
+                    return;
+                }
+                panel.content.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
+                for (int i = 0; i < panel.content.getChildCount(); i++) panel.content.getChildAt(i).setEnabled(true);
+                message.setText(R.string.device_update_failed);
             });
         });
     }
@@ -1332,17 +1371,77 @@ public class HomeActivity extends ComponentActivity {
         panel.heading.setText(device.label());
         panel.status().setText(deviceState(state));
         panel.action(R.string.setup_guide_back, view -> dialog.dismiss()).requestFocus();
+        panel.action(R.string.device_history, view -> {
+            dialog.dismiss();
+            showLockHistory(device);
+        });
         panel.action(action.label, view -> {
             dialog.dismiss();
-            changeLock(device, action);
+            requestLockChange(device, action);
         });
         if (details.canOpen() && !"open".equals(state)) {
             panel.action(R.string.home_open_door, view -> {
                 dialog.dismiss();
-                changeLock(device, LockAction.OPEN);
+                requestLockChange(device, LockAction.OPEN);
             });
         }
         panel.showDialog(dialog);
+    }
+
+    private void showLockHistory(HomeAssistant.Device device) {
+        HomeAssistant connection = assistant;
+        if (connection == null) return;
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.device_history, true);
+        panel.heading.setText(device.label());
+        var message = panel.status();
+        message.setText(R.string.checking);
+        var entries = new LinearLayout(this);
+        entries.setOrientation(LinearLayout.VERTICAL);
+        panel.content.addView(entries);
+        var back = panel.action(R.string.setup_guide_back, view -> dialog.dismiss());
+        panel.showDialog(dialog);
+        back.requestFocus();
+        worker.execute(() -> {
+            try {
+                var history = connection.lockHistory(device.id());
+                runOnUiThread(() -> {
+                    if (isDestroyed() || !dialog.isShowing() || assistant != connection) return;
+                    message.setText(history.isEmpty() ? R.string.device_history_empty : R.string.device_history_day);
+                    var format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
+                            java.text.DateFormat.SHORT);
+                    for (var change : history) {
+                        var row = new TextView(this);
+                        row.setText(getString(R.string.device_history_row,
+                                format.format(java.util.Date.from(change.at())), getString(deviceState(change.state()))));
+                        panel.foregroundText(row);
+                        entries.addView(row);
+                    }
+                });
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && dialog.isShowing()) message.setText(R.string.device_history_failed);
+                });
+            }
+        });
+    }
+
+    private void requestLockChange(HomeAssistant.Device device, LockAction action) {
+        if (action == LockAction.LOCK || usesLocalRuntime()) {
+            changeLock(device, action);
+            return;
+        }
+        HomeAssistant connection = assistant;
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, action.label, true);
+        panel.status().setText(getString(R.string.home_lock_confirm_remote, device.label()));
+        var back = panel.action(R.string.setup_guide_back, view -> dialog.dismiss());
+        panel.action(action.label, view -> {
+            dialog.dismiss();
+            if (assistant == connection) changeLock(device, action);
+        }).setFilterTouchesWhenObscured(true);
+        panel.showDialog(dialog);
+        back.requestFocus();
     }
 
     private void changeLock(HomeAssistant.Device device, LockAction action) {
