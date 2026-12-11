@@ -24,14 +24,18 @@ Casa Server runs upstream Home Assistant Core directly on a compatible ARM64 And
 
 The client uses Android 8 (API 26) or later. These preview APKs are signed with a development key. The Android TV client has been tested on a Google TV Streamer. Physical phone and tablet testing is still in progress.
 
-## Run the Android server
+## Install Casa Server
 
-- **casa-servidor-reanudacion-pruebas.apk** downloads the pinned upstream ARM64 image.
-- **casa-servidor-offline-candidato.apk** includes the image for offline installation.
-- Allow at least 5 GB of free storage before installing. The server requires a compatible ARM64 runtime and Shizuku authorization. It is experimental and may need intervention after Android restarts.
-- Keep the server on your local network.
+You need a compatible ARM64 Android tablet or Google TV device, at least **5 GB of free storage**, and a local network connection. The download build also needs internet access to fetch the pinned official Home Assistant image. Casa Server bundles Shizuku, Shroot, and the Matter runtime. Android still requires you to approve installation and authorize Shizuku.
 
-The server and Matter have run on the Streamer. A complete clean installation using the latest download build, autonomous recovery, and physical Zigbee commissioning still need verification.
+1. **Download and open the server APK on the device that will host Home Assistant.** Use [the 137 MiB download build](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/v0.2.0-preview.1/casa-servidor-recuperacion.apk). The [offline candidate](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/v0.2.0-preview.1/casa-servidor-offline-candidato.apk) includes the Home Assistant image in the APK and is about 947 MiB.
+2. **Allow the APK installation.** If prompted, allow installs from the app that opened the APK. Open Casa Server, start setup, and accept the introductory screen.
+3. **Authorize Shizuku.** If it is missing, let Casa install its bundled copy and approve the Android prompt. In Android developer options, enable wireless debugging. Follow the pairing and start prompts in Shizuku, return to Casa Server, and grant its Shizuku permission when asked.
+4. **Wait for installation and startup.** Casa prepares the runtime, obtains and verifies the image, and starts Home Assistant. The setup progress appears on screen.
+5. **Create your Home Assistant account.** When the setup screen opens, create the owner account and complete the initial Home Assistant setup. If the screen does not open automatically, choose **Set up Home Assistant** in Casa Server.
+6. **Connect other devices if you want to use Casa from another screen.** Enable local network access in Casa Server settings. Open the separate Casa client on your phone, tablet, or TV, choose **Connect to an existing Home Assistant**, and use the local address displayed by Casa Server. Configure Matter separately if you use it.
+
+If Home Assistant stops after Android restarts, make sure wireless debugging and Shizuku are running, then choose **Resume server** in Casa Server. A complete clean installation of the latest download build using only the TV remote, recovery without a computer, and physical Zigbee commissioning still need verification.
 
 ## Launcher integration
 
