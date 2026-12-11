@@ -42,3 +42,25 @@ For continuous operation on Android TV, evaluate the documented foreground-servi
 - [Android foreground service restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)
 - [CPython on Android](https://docs.python.org/3.14/using/android.html)
 - [Android 15 foreground service changes](https://developer.android.com/about/versions/15/changes/foreground-service-types)
+
+## Kirkwood app-identity test
+
+A temporary package launched the Linux and Android Shroot 1.2.0 executables
+under its normal Android app UID. The Linux executable exited with 159. The
+Android executable returned zero for both `--version` and `--probe`. Separate
+minimal AArch64 probes also exited with 159 when making `set_robust_list` or
+`rseq` calls. This identifies calls restricted in that execution context but
+does not establish which one the Linux executable attempted first.
+
+The Android image worker is an AArch64 PIE with an ELF interpreter of
+`/system/bin/linker64`. The app confirmed that this interpreter is absent and
+a direct launch of the existing worker returned `ENOENT`. Importing a test
+Alpine rootfs failed before a guest could start. The next candidate is an
+Android-native image worker build that does not require the system linker.
+Upstream uses dynamic Bionic to obtain Android's DNS resolver, so an offline
+import test and registry networking are separate gates.
+
+No production data was used by the temporary app. ADB installed and observed
+the diagnostic APK. The probe itself opened no ADB connection, and wireless
+debugging was left enabled for the running production installation. Home
+Assistant and Matter responded after the temporary tests.
