@@ -1,6 +1,19 @@
 # Casa for Home Assistant
 
-Casa is a native Android client for phones, tablets, and Google TV. It connects to Home Assistant on your home network. Casa Server is an experimental second app that runs upstream Home Assistant Core on a compatible ARM64 Android device.
+Casa Server runs upstream Home Assistant Core directly on a compatible ARM64 Android device without root. Casa is the companion app for controlling Home Assistant from Android phones, tablets, and Google TV.
+
+## What guides Casa Server
+
+- **Use what you already have.** A compatible Android tablet or Google TV device can host Home Assistant. If you already own one, you can get started without buying a dedicated server.
+- **Run fewer devices and use less electricity.** Hosting Home Assistant on a device you already keep powered can replace a separate always-on computer or hub. The savings depend on your setup.
+- **Privacy by default.** Home Assistant runs on your device, and local integrations can control devices over your home network without a cloud subscription or a separate vendor hub when the devices support direct local control. Some integrations still require a manufacturer account, cloud service, or bridge.
+
+## What Zigbee and Thread require
+
+| Devices | What you need |
+| --- | --- |
+| Zigbee | A compatible Zigbee coordinator, such as a network-connected adapter. Casa Server does not use the Google TV Streamer’s internal radio as a Zigbee coordinator. |
+| Matter over Thread | A Thread border router. If you have a Google TV Streamer, you can use its built-in Thread border router. Otherwise, use a compatible border router you already have or add one. |
 
 ## Try the Android client
 
@@ -16,7 +29,7 @@ The client uses Android 8 (API 26) or later. These preview APKs are signed with 
 - **casa-servidor-reanudacion-pruebas.apk** downloads the pinned upstream ARM64 image.
 - **casa-servidor-offline-candidato.apk** includes the image for offline installation.
 - Allow at least 5 GB of free storage before installing. The server requires a compatible ARM64 runtime and Shizuku authorization. It is experimental and may need intervention after Android restarts.
-- Keep the server on your local network. Use a Thread border router for Matter over Thread and a separate Zigbee coordinator for Zigbee devices.
+- Keep the server on your local network.
 
 The server and Matter have run on the Streamer. A complete clean installation using the latest download build, autonomous recovery, and physical Zigbee commissioning still need verification.
 
