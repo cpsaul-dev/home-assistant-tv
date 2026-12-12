@@ -215,3 +215,12 @@ and returned status 100. The first continuous build treated this as exit,
 so the 330-second HTTP probe failed. The follow-up build relaunches Core
 on that status in continuous mode and is being tested with the restored
 library.
+
+The restart was triggered by Home Assistant's five-minute HTTP
+configuration rollback. The fixture now uses the same confirmation
+pattern as Casa Server. It confirms the initial YAML migration only when
+the pending listener matches the lab's loopback address and port and Core
+reports successful startup. On Kirkwood, the updated lab APK served
+onboarding beyond 330 seconds and its HTTP store contained the stable
+loopback listener with no pending configuration. The update reused the
+freshly restored library. Production Core and Matter remained healthy.
