@@ -20,7 +20,7 @@ public final class LabActivity extends Activity {
         var launch = new Button(this);
         launch.setText("Start local Home Assistant test");
         launch.setOnClickListener(view -> {
-            startForegroundService(new Intent(this, CoreLab.class));
+            startForegroundService(new Intent(this, CoreLab.class).setAction(CoreLab.RUN_CONTINUOUSLY));
             launch.setEnabled(false);
             description.setText("Home Assistant is preparing or starting on port 39127.");
         });

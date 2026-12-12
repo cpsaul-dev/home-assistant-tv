@@ -15,6 +15,9 @@ public final class CoreLab extends Service {
     private static final String CHANNEL = "casa-core-lab";
     private boolean started;
 
+    static final String RUN_CONTINUOUSLY = "org.casa.runtimecore.RUN_CONTINUOUSLY";
+    private volatile Process coreProcess;
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         var manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Casa Core Lab",
@@ -26,8 +29,9 @@ public final class CoreLab extends Service {
                 .build());
         if (!started) {
             started = true;
+            boolean continuous = intent != null && RUN_CONTINUOUSLY.equals(intent.getAction());
             new Thread(() -> {
-                try { testCore(); }
+                try { testCore(continuous); }
                 finally { stopSelf(); }
             }, "casa-core-uid-lab").start();
         }
@@ -38,7 +42,13 @@ public final class CoreLab extends Service {
         return null;
     }
 
-    private void testCore() {
+    @Override public void onDestroy() {
+        var core = coreProcess;
+        if (core != null) core.destroy();
+        super.onDestroy();
+    }
+
+    private void testCore(boolean continuous) {
         File root = getFilesDir();
         File log = new File(root, "lab.log");
         String nativeDir = getApplicationInfo().nativeLibraryDir;
@@ -68,10 +78,11 @@ public final class CoreLab extends Service {
                     root, log, "python_check")) return;
             var config = new File(root, "config");
             Files.createDirectories(config.toPath());
-            Files.write(new File(config, "configuration.yaml").toPath(),
+            var configuration = new File(config, "configuration.yaml").toPath();
+            if (Files.notExists(configuration)) Files.write(configuration,
                     ("homeassistant:\n  name: Casa UID Lab\nhttp:\n  server_host: 127.0.0.1\n"
                     + "  server_port: 39127\nonboarding:\napi:\nconfig:\nfrontend:\n")
-                    .getBytes(StandardCharsets.UTF_8));
+                    .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
             report(log, "starting_core");
             String bootstrap;
             try (var source = getAssets().open("loopback-homeassistant.py")) {
@@ -80,7 +91,9 @@ public final class CoreLab extends Service {
             var core = run(command, List.of("exec", "corelab", "--network", "host", "--bind-create",
                     config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
                     bootstrap, "--config", "/config"), root, log);
-            if (core.waitFor(5, TimeUnit.MINUTES)) report(log, "core_exit=" + core.exitValue());
+            coreProcess = core;
+            if (continuous) report(log, "core_exit=" + core.waitFor());
+            else if (core.waitFor(5, TimeUnit.MINUTES)) report(log, "core_exit=" + core.exitValue());
             else {
                 report(log, "core_timeout");
                 core.destroyForcibly();
@@ -88,6 +101,8 @@ public final class CoreLab extends Service {
         } catch (Exception | LinkageError error) {
             try { report(log, "error=" + error.getClass().getSimpleName()); }
             catch (IOException ignored) { }
+        } finally {
+            coreProcess = null;
         }
     }
 
