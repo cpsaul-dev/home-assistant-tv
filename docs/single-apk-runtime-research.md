@@ -159,3 +159,26 @@ SQLite transaction successfully in 35 seconds and then entered
 `md_image_layers_finish`. That phase writes restored ownership, mode and
 timestamps and performs a file-level synchronization before final
 publication. The previous timeouts did not establish a corrupt image.
+
+## Isolated Home Assistant on the physical Streamer
+
+The portable restore finished on Kirkwood. Archive import, library lookup,
+guest startup, and the Python check all returned zero. Home Assistant then
+failed while enumerating interfaces through `ifaddr`, which returned a
+permission error under the Android app UID. The lab now falls back to the
+loopback interface only on that error. The test data and listener on
+`127.0.0.1:39127` are dedicated to the lab.
+
+Under the regular app UID, Home Assistant returned HTTP 302 at `/`,
+HTTP 200 at `/onboarding.html`, HTTP 401 at `/api/`, and switched protocols
+at `/api/websocket` (HTTP 101). After stopping the app, the listener
+closed. On the second start, the onboarding and API endpoints again
+returned HTTP 200 and 401. The production Core and Matter endpoints
+remained healthy. ADB was used for package installation and observation.
+The isolated runtime used neither Shizuku nor an ADB connection, and
+wireless debugging stayed enabled for the production installation.
+
+The successful device sequence comprised a fresh portable restore and an
+in-place update of the lab APK to test the corrected startup. This
+demonstrates local Core startup only. The lab uses a bounded run and does
+not validate LAN discovery, Matter in the lab, or startup after a reboot.

@@ -41,8 +41,8 @@ if [[ -n "$asset" ]]; then
     files+=("assets/$asset")
 fi
 
-javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java"
-"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/CoreLab.class
+javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java"
+"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/CoreLab.class classes/org/casa/runtimecore/LabActivity.class
 "$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk
 zip -q -0 unsigned.apk "${files[@]}"
 "$tools/zipalign" -f 4 unsigned.apk aligned.apk
