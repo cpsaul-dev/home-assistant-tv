@@ -182,3 +182,10 @@ The successful device sequence comprised a fresh portable restore and an
 in-place update of the lab APK to test the corrected startup. This
 demonstrates local Core startup only. The lab uses a bounded run and does
 not validate LAN discovery, Matter in the lab, or startup after a reboot.
+
+On the physical Streamer, a D-pad center event on the lab's launcher button
+started its foreground service. Home Assistant then returned HTTP 200 on
+the onboarding page and HTTP 401 on the API. Hogar regained window focus
+while the lab finished starting in the background.
+After the test, removal of the lab package was verified. Hogar held window
+focus and the existing Core and Matter endpoints returned 200 and 101.
