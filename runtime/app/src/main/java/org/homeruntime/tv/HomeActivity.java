@@ -56,6 +56,7 @@ public class HomeActivity extends ComponentActivity {
     private boolean loadingDevices;
     private boolean homeResumed;
     private boolean focusFirstDevice;
+    private boolean dashboardDragMode;
     private HomeAssistant.HomeSnapshot displayedSnapshot;
     private final Handler refreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshVisibleHome = this::refreshDevices;
@@ -374,6 +375,13 @@ public class HomeActivity extends ComponentActivity {
                 }
             });
         }
+        if (dashboardDragMode && !isQuickHome()) {
+            var editHint = panel.status();
+            panel.foregroundText(editHint);
+            int type = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+            editHint.setText(type == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+                    ? R.string.home_edit_remote_hint : R.string.home_edit_drag_hint);
+        }
         favoriteHeading = panel.section(R.string.home_favorites);
         panel.foregroundText(favoriteHeading);
         favoriteHeading.setVisibility(View.GONE);
@@ -414,7 +422,7 @@ public class HomeActivity extends ComponentActivity {
             panel.showQuickHome();
         } else {
             configure = panel.action(R.string.client_controls, view -> configureLocal());
-            panel.homeActions(view -> addDevice(), view -> showSettings(this::showHome));
+            panel.homeActions(this::showHomeAddMenu, this::showHomeActionsMenu);
             panel.show(background().image);
         }
         try {
@@ -450,6 +458,39 @@ public class HomeActivity extends ComponentActivity {
         } else {
             configure();
         }
+    }
+
+    private void showHomeAddMenu(View anchor) {
+        var menu = new android.widget.PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, R.string.home_add_device);
+        menu.getMenu().add(0, 2, 1, R.string.home_integrations);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) addDevice();
+            else if (item.getItemId() == 2) showIntegrations(this::showHome);
+            else return false;
+            return true;
+        });
+        menu.show();
+    }
+
+    private void showHomeActionsMenu(View anchor) {
+        var menu = new android.widget.PopupMenu(this, anchor);
+        menu.getMenu().add(0, 1, 0, R.string.home_settings);
+        menu.getMenu().add(0, 2, 1, dashboardDragMode ? R.string.home_finish_editing : R.string.home_edit_tiles);
+        menu.getMenu().add(0, 3, 2, R.string.home_hidden_tiles);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1 -> showSettings(this::showHome);
+                case 2 -> {
+                    dashboardDragMode = !dashboardDragMode;
+                    showHome();
+                }
+                case 3 -> showHiddenTiles(this::showHome);
+                default -> { return false; }
+            }
+            return true;
+        });
+        menu.show();
     }
 
     private void showSettings(Runnable back) {
@@ -1306,7 +1347,7 @@ public class HomeActivity extends ComponentActivity {
         Object focusedEntity = focus == null ? null : focus.getTag();
         var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
-            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null);
+            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null, false);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement != null) replacement.requestFocus();
             return;
@@ -1343,7 +1384,7 @@ public class HomeActivity extends ComponentActivity {
         favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
         favoriteGrid.setVisibility(favoriteHeading.getVisibility());
         devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice,
-                (anchor, device) -> showDashboardTileMenu(anchor, device, favorites), this::reorderDashboardTile);
+                (anchor, device) -> showDashboardTileMenu(anchor, device, favorites), this::reorderDashboardTile, dashboardDragMode);
         if (!favorites.isEmpty()) {
             devices = devices.stream().filter(device -> !favorites.contains(device))
                     .collect(java.util.stream.Collectors.toList());
@@ -1355,7 +1396,7 @@ public class HomeActivity extends ComponentActivity {
         entityGrid.setVisibility(deviceHeading.getVisibility());
         var remaining = devices;
         devicePanel.showEntityTiles(entityGrid, remaining, this::selectDevice,
-                (anchor, device) -> showDashboardTileMenu(anchor, device, remaining), this::reorderDashboardTile);
+                (anchor, device) -> showDashboardTileMenu(anchor, device, remaining), this::reorderDashboardTile, dashboardDragMode);
         cameraHeading.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
         cameraGrid.setVisibility(cameraHeading.getVisibility());
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera);

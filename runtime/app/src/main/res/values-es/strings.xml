@@ -167,7 +167,6 @@
     <string name="device_history_empty">No hay cambios de estado registrados en las últimas 24 horas.</string>
     <string name="device_history_failed">El historial de Home Assistant no está disponible.</string>
     <string name="device_history_row">%1$s · %2$s</string>
-    <string name="home_tile_options">Opciones de %1$s</string>
     <string name="home_tile_favorite">Añadir a favoritos</string>
     <string name="home_tile_unfavorite">Quitar de favoritos</string>
     <string name="home_tile_hide">Ocultar de Casa</string>
@@ -177,4 +176,8 @@
     <string name="home_hidden_tiles_empty">No hay tarjetas ocultas.</string>
     <string name="home_tile_restore">Mostrar en Casa</string>
     <string name="home_tile_restore_named">Mostrar %1$s en Casa</string>
+    <string name="home_edit_tiles">Editar tarjetas</string>
+    <string name="home_finish_editing">Terminar edición</string>
+    <string name="home_edit_drag_hint">Mantén pulsada una tarjeta y arrástrala para moverla.</string>
+    <string name="home_edit_remote_hint">Mantén pulsada una tarjeta para abrir sus opciones.</string>
 </resources>
