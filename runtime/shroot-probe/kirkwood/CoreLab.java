@@ -29,14 +29,16 @@ public final class CoreLab extends Service {
                 android.util.Log.i(TAG, "boot_start_disabled");
                 return;
             }
-            if (!new File(context.getFilesDir(), "library/names/corelab.json").isFile()) {
-                android.util.Log.i(TAG, "boot_library_not_ready");
-                return;
-            }
             try {
+                var files = context.getFilesDir();
+                var library = libraryDirectory(files, layout(files));
+                if (!new File(library, "names/corelab.json").isFile()) {
+                    android.util.Log.i(TAG, "boot_library_not_ready");
+                    return;
+                }
                 context.startForegroundService(new Intent(context, CoreLab.class).setAction(RUN_CONTINUOUSLY));
                 android.util.Log.i(TAG, "boot_start_requested");
-            } catch (IllegalStateException | SecurityException error) {
+            } catch (IOException | IllegalStateException | SecurityException error) {
                 android.util.Log.w(TAG, "boot_start_rejected=" + error.getClass().getSimpleName());
             }
         }
@@ -84,13 +86,15 @@ public final class CoreLab extends Service {
         File root = getFilesDir();
         File log = new File(root, "lab.log");
         String nativeDir = getApplicationInfo().nativeLibraryDir;
-        var command = List.of(nativeDir + "/libshroot_cli.so", "--runtime", nativeDir,
-                "--library", new File(root, "library").getAbsolutePath());
         try {
+            String selectedLayout = layout(root);
+            File library = libraryDirectory(root, selectedLayout);
+            var command = List.of(nativeDir + "/libshroot_cli.so", "--runtime", nativeDir,
+                    "--library", library.getAbsolutePath());
             Files.deleteIfExists(log.toPath());
             report(log, "network_loopback_retest");
             report(log, "app_uid=" + android.os.Process.myUid());
-            if (new File(root, "library/names/corelab.json").isFile()) {
+            if (new File(library, "names/corelab.json").isFile()) {
                 report(log, "reusing_restored_library");
             } else {
                 List<String> assets = Arrays.asList(getAssets().list(""));
@@ -108,7 +112,7 @@ public final class CoreLab extends Service {
             if (!check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check")) return;
             if (!check(command, List.of("exec", "corelab", "--", "/usr/local/bin/python3", "--version"),
                     root, log, "python_check")) return;
-            var config = new File(root, "config");
+            var config = configDirectory(root, selectedLayout);
             Files.createDirectories(config.toPath());
             var configuration = new File(config, "configuration.yaml").toPath();
             if (Files.notExists(configuration)) Files.write(configuration,
@@ -184,8 +188,24 @@ public final class CoreLab extends Service {
         }
     }
 
+    private static String layout(File root) throws IOException {
+        var marker = new File(root, "active-layout").toPath();
+        if (Files.notExists(marker)) return "default";
+        String selected = new String(Files.readAllBytes(marker), StandardCharsets.UTF_8).trim();
+        if (!selected.equals("next") && !selected.equals("migrated")) throw new IOException("Invalid runtime layout");
+        return selected;
+    }
+
+    private static File libraryDirectory(File root, String layout) {
+        return new File(root, layout.equals("default") ? "library" : "core-next-library");
+    }
+
+    private static File configDirectory(File root, String layout) {
+        return new File(root, layout.equals("migrated") ? "migration-config" : "config");
+    }
+
     static int configuredPort(File root) throws IOException, org.json.JSONException {
-        var storage = new File(root, "config/.storage/http").toPath();
+        var storage = new File(configDirectory(root, layout(root)), ".storage/http").toPath();
         if (Files.notExists(storage)) return 39127;
         var document = new org.json.JSONObject(new String(Files.readAllBytes(storage), StandardCharsets.UTF_8));
         var data = document.getJSONObject("data");
