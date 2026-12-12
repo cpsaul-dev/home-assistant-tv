@@ -1,3 +1,26 @@
 <resources>
     <string name="app_name">Casa Server</string>
+    <string name="server">Server</string>
+    <string name="checking">Checking…</string>
+    <string name="running">Home Assistant and Matter running</string>
+    <string name="matter_starting">Home Assistant running · Matter unavailable</string>
+    <string name="offline">Home Assistant unavailable</string>
+    <string name="start">Start server</string>
+    <string name="stop">Stop server</string>
+    <string name="open">Open Home Assistant</string>
+    <string name="boot">Start when the device starts</string>
+    <string name="lan">Allow access from the local network</string>
+    <string name="update">Update</string>
+    <string name="view_updates">View Home Assistant updates</string>
+    <string name="cloudflare">Cloudflare Tunnel</string>
+    <string name="configured">Configured</string>
+    <string name="not_configured">Not configured</string>
+    <string name="connector_missing">This APK does not contain the Cloudflare connector.</string>
+    <string name="tunnel_help">Create a tunnel protected by Cloudflare Access. Set its origin to the local Home Assistant URL and enter the tunnel token here.</string>
+    <string name="token">Tunnel token</string>
+    <string name="remove_token">Remove token</string>
+    <string name="save">Save</string>
+    <string name="invalid_token">Enter a valid Cloudflare Tunnel token.</string>
+    <string name="tunnel_restart">Changes apply when the server restarts.</string>
+    <string name="tunnel_save_error">The tunnel settings could not be saved.</string>
 </resources>

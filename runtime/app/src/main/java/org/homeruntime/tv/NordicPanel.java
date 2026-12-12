@@ -70,8 +70,10 @@ final class NordicPanel {
         button.setMinHeight(dp(40));
         button.setMinimumHeight(0);
         button.setPadding(dp(10), 0, dp(10), 0);
-        var placement = new LinearLayout.LayoutParams(-2, -2);
-        if (row.getChildCount() != 0) placement.setMarginStart(dp(6));
+        button.setSingleLine(true);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        var placement = new LinearLayout.LayoutParams(dp(112), dp(44));
+        if (row.getChildCount() != 0) placement.setMarginStart(dp(10));
         row.addView(button, placement);
         return button;
     }

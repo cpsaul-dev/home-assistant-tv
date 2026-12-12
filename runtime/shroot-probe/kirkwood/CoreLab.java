@@ -50,6 +50,7 @@ public final class CoreLab extends Service {
     private boolean continuous;
     private volatile Process coreProcess;
     private volatile MatterRuntime matter;
+    private volatile CloudflareRuntime cloudflare;
     private volatile boolean stopping;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -80,6 +81,8 @@ public final class CoreLab extends Service {
         stopping = true;
         var runtime = matter;
         if (runtime != null) runtime.close();
+        var connector = cloudflare;
+        if (connector != null) connector.close();
         var core = coreProcess;
         if (core != null) core.destroy();
         super.onDestroy();
@@ -144,6 +147,21 @@ public final class CoreLab extends Service {
                         runtime.close();
                     }
                 }, "casa-matter-lab").start();
+            }
+            if (continuous && !stopping) {
+                var connector = new CloudflareRuntime();
+                cloudflare = connector;
+                if (stopping) connector.close();
+                new Thread(() -> {
+                    try {
+                        connector.start(this, root, command);
+                    } catch (IOException | RuntimeException error) {
+                        android.util.Log.w("CasaCloudflare", "connector_error=" + error.getClass().getSimpleName());
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        connector.close();
+                    }
+                }, "casa-cloudflare").start();
             }
             report(log, "starting_core");
             String bootstrap;

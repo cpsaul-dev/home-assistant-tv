@@ -26,6 +26,10 @@ matter=${CASA_MATTER_BACKUP:-}
 if [[ -n "$matter" ]]; then
     matter=$(cd "$(dirname "$matter")" && pwd)/$(basename "$matter")
 fi
+cloudflared=${CASA_CLOUDFLARED:-}
+if [[ -n "$cloudflared" ]]; then
+    cloudflared=$(cd "$(dirname "$cloudflared")" && pwd)/$(basename "$cloudflared")
+fi
 matter_compat=${CASA_MATTER_COMPAT_DIR:-}
 if [[ -n "$matter_compat" ]]; then
     matter_compat=$(cd "$matter_compat" && pwd)
@@ -71,7 +75,14 @@ if [[ -n "$matter_compat" ]]; then
     files+=(assets/matter-compat/*)
 fi
 
-javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java" "$project/MatterRuntime.java"
+if [[ -n "$cloudflared" ]]; then
+    cp "$cloudflared" assets/cloudflared
+    files+=(assets/cloudflared)
+fi
+
+"$tools/aapt2" compile --dir res -o resources.zip
+"$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" --java generated -o resources.apk resources.zip
+javac --release 11 -cp "$platform" -d classes "$project"/*.java generated/org/casa/runtimecore/R.java
 "$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class
 manifest="$project/AndroidManifest.xml"
 if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
@@ -94,7 +105,6 @@ else
     signing=(--ks "$HOME/.android/debug.keystore" --ks-pass pass:android)
 fi
 
-"$tools/aapt2" compile --dir res -o resources.zip
 "$tools/aapt2" link -I "$platform" --manifest "$manifest" -o unsigned.apk resources.zip
 zip -q -0 unsigned.apk "${files[@]}"
 "$tools/zipalign" -f 4 unsigned.apk aligned.apk

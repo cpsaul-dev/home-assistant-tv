@@ -1,3 +1,26 @@
 <resources>
     <string name="app_name">Casa Server</string>
+    <string name="server">Servidor</string>
+    <string name="checking">Comprobando…</string>
+    <string name="running">Home Assistant y Matter activos</string>
+    <string name="matter_starting">Home Assistant activo · Matter no disponible</string>
+    <string name="offline">Home Assistant no disponible</string>
+    <string name="start">Iniciar servidor</string>
+    <string name="stop">Detener servidor</string>
+    <string name="open">Abrir Home Assistant</string>
+    <string name="boot">Iniciar al encender el dispositivo</string>
+    <string name="lan">Permitir acceso desde la red local</string>
+    <string name="update">Actualizar</string>
+    <string name="view_updates">Ver actualizaciones de Home Assistant</string>
+    <string name="cloudflare">Cloudflare Tunnel</string>
+    <string name="configured">Configurado</string>
+    <string name="not_configured">Sin configurar</string>
+    <string name="connector_missing">Esta APK no incluye el conector de Cloudflare.</string>
+    <string name="tunnel_help">Crea un túnel protegido con Cloudflare Access. Usa como origen la URL local de Home Assistant e introduce aquí el token del túnel.</string>
+    <string name="token">Token del túnel</string>
+    <string name="remove_token">Quitar token</string>
+    <string name="save">Guardar</string>
+    <string name="invalid_token">Introduce un token válido de Cloudflare Tunnel.</string>
+    <string name="tunnel_restart">Los cambios se aplican al reiniciar el servidor.</string>
+    <string name="tunnel_save_error">No se pudo guardar la configuración del túnel.</string>
 </resources>

@@ -99,3 +99,28 @@ authorized signing certificate lineage supplied through
 before applying any key change to a real installation. A disposable-key
 build confirmed that the fixture can be signed with a lineage, uses an
 APK Signature Scheme v3 signature, and disables the debuggable flag.
+
+## Casa Server on Google TV
+
+The server APK has its own icon and manages Home Assistant, Matter, and
+the optional Cloudflare connector. The separate Home client shows the
+house, favorites, and device controls. Keep the two packages installed
+when you want both views. The signed Google TV package does not cover
+the separate tablet build.
+
+The Server card provides the service state and controls. The Updates
+card opens Home Assistant's update page. Downloading and replacing the
+Core runtime entirely from that card remains separate work.
+
+For Cloudflare, create a remotely managed tunnel and protect the
+application with Cloudflare Access. Configure its origin as the
+Streamer connector's loopback Home Assistant URL. The migrated setup
+uses `http://127.0.0.1:18127`. Configure Home Assistant to trust only
+the local reverse proxy if its HTTP settings require forwarded headers.
+Enter the connector token in Casa Server, then restart Casa Server.
+The token stays in the app's private storage. Real Cloudflare access
+must be tested with the configured domain and Access policy.
+
+- [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
+- [Cloudflare Access for self-hosted web apps](https://developers.cloudflare.com/cloudflare-one/setup/secure-private-apps/private-web-app/)
+- [Home Assistant reverse proxy settings](https://www.home-assistant.io/integrations/http/#reverse-proxies)

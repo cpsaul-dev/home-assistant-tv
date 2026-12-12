@@ -32,6 +32,8 @@ public class HomeActivity extends ComponentActivity {
     private NordicPanel devicePanel;
     private LinearLayout entityGrid;
     private LinearLayout sensorGrid;
+    private TextView favoriteHeading;
+    private LinearLayout favoriteGrid;
     private TextView sensorHeading;
     private LinearLayout cameraGrid;
     private TextView cameraHeading;
@@ -342,7 +344,13 @@ public class HomeActivity extends ComponentActivity {
         var categoryScroll = new android.widget.HorizontalScrollView(this);
         categoryScroll.setHorizontalScrollBarEnabled(false);
         categoryScroll.addView(categories);
-        if (!isQuickHome()) panel.content.addView(categoryScroll);
+        if (!isQuickHome()) {
+            var categoryPlacement = new LinearLayout.LayoutParams(-1, -2);
+            float density = getResources().getDisplayMetrics().density;
+            categoryPlacement.topMargin = Math.round(density * 14);
+            categoryPlacement.bottomMargin = Math.round(density * 4);
+            panel.content.addView(categoryScroll, categoryPlacement);
+        }
         for (Category option : Category.values()) {
             Button button = panel.category(categories, option.label, view -> {
                 if (displayedSnapshot != null && category != option) {
@@ -355,7 +363,24 @@ public class HomeActivity extends ComponentActivity {
             categoryButtons.put(option, button);
         }
         status = panel.status();
-        if (!isQuickHome()) panel.foregroundText(status);
+        if (!isQuickHome()) {
+            panel.foregroundText(status);
+            status.setVisibility(View.GONE);
+            status.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(android.text.Editable text) {
+                    status.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+                }
+            });
+        }
+        favoriteHeading = panel.section(R.string.home_favorites);
+        panel.foregroundText(favoriteHeading);
+        favoriteHeading.setVisibility(View.GONE);
+        favoriteGrid = new LinearLayout(this);
+        favoriteGrid.setOrientation(LinearLayout.VERTICAL);
+        favoriteGrid.setVisibility(View.GONE);
+        panel.content.addView(favoriteGrid);
         sensorHeading = panel.section(R.string.home_sensors);
         panel.foregroundText(sensorHeading);
         sensorHeading.setVisibility(android.view.View.GONE);
@@ -1234,7 +1259,12 @@ public class HomeActivity extends ComponentActivity {
                     renderHome(updated);
                     if (focusFirstDevice && homeResumed) {
                         var visible = isQuickHome() ? favoriteDevices(updated.devices()) : updated.devices();
-                        View first = visible.isEmpty() ? null : grid.findViewWithTag(visible.get(0).id());
+                        View first = null;
+                        if (!isQuickHome()) {
+                            var favorites = explicitFavorites(updated.devices());
+                            if (!favorites.isEmpty()) first = favoriteGrid.findViewWithTag(favorites.get(0).id());
+                        }
+                        if (first == null && !visible.isEmpty()) first = grid.findViewWithTag(visible.get(0).id());
                         if (!isQuickHome() && first == null && !updated.cameras().isEmpty()) {
                             first = cameraGrid.findViewWithTag(updated.cameras().get(0).id());
                         }
@@ -1306,6 +1336,14 @@ public class HomeActivity extends ComponentActivity {
         };
         var sensors = all || category == Category.CLIMATE ? home.sensors() : java.util.List.<HomeAssistant.Sensor>of();
         var cameras = all || category == Category.SECURITY ? home.cameras() : java.util.List.<HomeAssistant.Camera>of();
+        var favorites = all ? explicitFavorites(devices) : java.util.List.<HomeAssistant.Device>of();
+        favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
+        favoriteGrid.setVisibility(favoriteHeading.getVisibility());
+        devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice, this::toggleFavorite);
+        if (!favorites.isEmpty()) {
+            devices = devices.stream().filter(device -> !favorites.contains(device))
+                    .collect(java.util.stream.Collectors.toList());
+        }
         sensorHeading.setVisibility(sensors.isEmpty() ? View.GONE : View.VISIBLE);
         sensorGrid.setVisibility(sensorHeading.getVisibility());
         devicePanel.showSensorTiles(sensorGrid, sensors);
@@ -1319,7 +1357,8 @@ public class HomeActivity extends ComponentActivity {
         if (observation == null) weather.setText(R.string.home_weather_unavailable);
         else weather.setText(getString(R.string.home_temperature, observation.temperature(), observation.unit()));
         if (focusedEntity instanceof String) {
-            View replacement = entityGrid.findViewWithTag(focusedEntity);
+            View replacement = favoriteGrid.findViewWithTag(focusedEntity);
+            if (replacement == null) replacement = entityGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
         }
@@ -1331,11 +1370,14 @@ public class HomeActivity extends ComponentActivity {
                 .collect(java.util.stream.Collectors.toList());
     }
 
+    private java.util.List<HomeAssistant.Device> explicitFavorites(java.util.List<HomeAssistant.Device> devices) {
+        return settings.contains("favorite_devices") ? favoriteDevices(devices) : java.util.List.of();
+    }
+
     private void toggleFavorite(HomeAssistant.Device device) {
         var favorites = new java.util.HashSet<String>();
         var saved = settings.getStringSet("favorite_devices", null);
         if (saved != null) favorites.addAll(saved);
-        else for (var favorite : favoriteDevices(displayedSnapshot.devices())) favorites.add(favorite.id());
         int message;
         if (favorites.remove(device.id())) {
             message = R.string.home_favorite_removed;
@@ -1346,6 +1388,7 @@ public class HomeActivity extends ComponentActivity {
             message = R.string.home_favorite_added;
         }
         settings.edit().putStringSet("favorite_devices", favorites).apply();
+        if (displayedSnapshot != null && entityGrid.isAttachedToWindow()) renderHome(displayedSnapshot);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
