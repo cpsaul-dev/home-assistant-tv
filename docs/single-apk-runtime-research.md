@@ -145,3 +145,17 @@ near the end of the run. The test did not reach the guest, Python or HTTP
 checks. The UTF-8 export issue is fixed in the lab workflow. The remaining
 blocker is the target's SQLite and filesystem finalization path, which
 requires finer instrumentation before another long attempt.
+
+## Comparison with native ARM64 Linux
+
+The checksummed portable snapshot restored successfully on the separate
+Linux VM. It ran Python 3.14.10 and served the Home Assistant onboarding
+page (HTTP 302) with the unauthenticated API returning HTTP 401. This
+verifies the portable artifact and the test configuration independently
+of the Streamer.
+
+On the Streamer, the extended diagnostic run committed the archive tree's
+SQLite transaction successfully in 35 seconds and then entered
+`md_image_layers_finish`. That phase writes restored ownership, mode and
+timestamps and performs a file-level synchronization before final
+publication. The previous timeouts did not establish a corrupt image.
