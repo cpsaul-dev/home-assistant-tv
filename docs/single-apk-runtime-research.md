@@ -121,3 +121,18 @@ experiment is to isolate that exporter failure or optimize installation from
 a supported image format on the target. Neither prepared-library attempt
 opened the isolated HTTP port. The test APK was removed and the production
 Home Assistant and Matter services were verified again.
+
+## Portable export and UTF-8
+
+The Linux Shroot 1.2.0 worker successfully exported a one-file ASCII
+fixture, but it failed on the non-ASCII fixture with its default C locale.
+The clean Home Assistant image includes non-ASCII paths. Initializing
+the export worker to `C.UTF-8` made the non-ASCII fixture pass and produced
+a complete 701 MiB portable snapshot of the clean Home Assistant library
+on the ARM64 Linux VM. The lab adapter is local to the Linux exporter. It
+does not change Android permissions or Shroot's stored identity checks.
+
+The Streamer fixture verifies the snapshot hash before packaging, uses
+Shroot's supported restore operation under the app UID, and performs guest
+and Python checks before startup. The native runtime is not obtained
+through a separately installed application.
