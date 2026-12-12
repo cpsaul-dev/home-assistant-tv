@@ -88,6 +88,16 @@ final class MatterRuntime {
         try (var source = context.getAssets().open("matter-android-network.cjs")) {
             Files.copy(source, new File(networkFiles, "network.cjs").toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
+        var bundledLibraries = context.getAssets().list("matter-compat");
+        if (bundledLibraries != null && bundledLibraries.length > 0) {
+            var compatibility = new File(networkFiles, "compat").toPath();
+            Files.createDirectories(compatibility);
+            for (String libraryName : bundledLibraries) {
+                try (var source = context.getAssets().open("matter-compat/" + libraryName)) {
+                    Files.copy(source, compatibility.resolve(libraryName), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
         var state = new File(files, "matter-lab-data");
         Files.createDirectories(state.toPath());
 
@@ -103,13 +113,20 @@ final class MatterRuntime {
             multicast = wifi.createMulticastLock("casa-matter");
             multicast.acquire();
         }
-        run(command, List.of("exec", "matter-gnu", "--network", "host", "--cwd", "/app",
+        var arguments = new ArrayList<>(List.of("exec", "matter-gnu", "--network", "host", "--cwd", "/app",
+                "--env", "UV_USE_IO_URING=0", "--env", "GLIBC_TUNABLES=glibc.pthread.rseq=0",
                 "--bind-create", state.getAbsolutePath(), "/data",
-                "--bind-ro-create", networkFiles.getAbsolutePath(), "/casa-matter",
-                "--", "/usr/local/bin/node", "--require", "/casa-matter/network.cjs",
+                "--bind-ro-create", networkFiles.getAbsolutePath(), "/casa-matter"));
+        arguments.add("--");
+        if (new File(networkFiles, "compat/ld-linux-aarch64.so.1").isFile()) {
+            arguments.addAll(List.of("/casa-matter/compat/ld-linux-aarch64.so.1",
+                    "--library-path", "/casa-matter/compat"));
+        }
+        arguments.addAll(List.of("/usr/local/bin/node", "--require", "/casa-matter/network.cjs",
                 "/app/node_modules/matter-server/dist/esm/MatterServer.js",
                 "--listen-address", "127.0.0.1", "--port", "39581",
-                "--primary-interface", primary, "--storage-path", "/data"), files, log);
+                "--primary-interface", primary, "--storage-path", "/data"));
+        run(command, arguments, files, log);
     }
 
     private synchronized Process run(List<String> command, List<String> options, File directory, File log)

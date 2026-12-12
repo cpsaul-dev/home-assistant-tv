@@ -331,3 +331,16 @@ second restore. Production and the verified production checkpoint were
 kept. The new APK also preserves the existing Core port for migration;
 the existing clients can continue to use that address after cutover.
 Legacy data removal remains gated on a successful cutover.
+
+The 2026.12.2 restore succeeded after reclaiming the disposable old
+lab library. Core answered HTTP 401 on the lab port. Matter's
+application-launched guest initially terminated with SIGSYS. A temporary
+signal probe identified AArch64 syscall 435 (`clone3`). A test using a
+compatible GNU linker and libraries with the existing Node executable
+then brought up both lab ports (Core 401, Matter WebSocket 101). Android's
+global permissions and security settings were left in place during this
+compatibility test.
+
+The cutover takes a fresh Core checkpoint while the old service is
+stopped. It also backs up the old Matter fabric before staging it for
+the new process. No physical accessory is actuated by these checks.

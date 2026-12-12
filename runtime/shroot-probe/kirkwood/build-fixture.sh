@@ -26,6 +26,10 @@ matter=${CASA_MATTER_BACKUP:-}
 if [[ -n "$matter" ]]; then
     matter=$(cd "$(dirname "$matter")" && pwd)/$(basename "$matter")
 fi
+matter_compat=${CASA_MATTER_COMPAT_DIR:-}
+if [[ -n "$matter_compat" ]]; then
+    matter_compat=$(cd "$matter_compat" && pwd)
+fi
 if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
     HOMERUNTIME_RELEASE_KEYSTORE=$(cd "$(dirname "$HOMERUNTIME_RELEASE_KEYSTORE")" && pwd)/$(basename "$HOMERUNTIME_RELEASE_KEYSTORE")
     if [[ -n "${HOMERUNTIME_RELEASE_LINEAGE:-}" ]]; then
@@ -57,6 +61,13 @@ files+=(assets/matter-android-network.cjs)
 if [[ -n "$matter" ]]; then
     ln "$matter" assets/matter-backup.tar.zst 2>/dev/null || cp "$matter" assets/matter-backup.tar.zst
     files+=(assets/matter-backup.tar.zst)
+fi
+if [[ -n "$matter_compat" ]]; then
+    mkdir assets/matter-compat
+    for library in ld-linux-aarch64.so.1 libc.so.6 libm.so.6 libpthread.so.0                    libdl.so.2 librt.so.1 libgcc_s.so.1 libstdc++.so.6; do
+        cp "$matter_compat/$library" assets/matter-compat/
+    done
+    files+=(assets/matter-compat/*)
 fi
 
 javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java" "$project/MatterRuntime.java"
