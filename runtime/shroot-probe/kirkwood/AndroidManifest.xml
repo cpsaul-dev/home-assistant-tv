@@ -3,7 +3,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"/>
-    <application android:debuggable="true" android:allowBackup="false" android:extractNativeLibs="true" android:label="Casa Core UID Lab">
+    <application android:debuggable="true" android:allowBackup="false" android:networkSecurityConfig="@xml/lab_network" android:extractNativeLibs="true" android:label="Casa Core UID Lab">
         <activity android:name=".LabActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

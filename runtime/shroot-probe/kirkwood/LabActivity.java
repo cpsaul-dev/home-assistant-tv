@@ -2,15 +2,26 @@ package org.casa.runtimecore;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /** Optional local entry point for the diagnostic package. */
 public final class LabActivity extends Activity {
+    private static final String LOCAL_HOME = "http://127.0.0.1:39127";
+    private WebView browser;
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        showControls();
+    }
+
+    private void showControls() {
         var panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         int padding = Math.round(24 * getResources().getDisplayMetrics().density);
@@ -26,7 +37,47 @@ public final class LabActivity extends Activity {
         });
         panel.addView(description);
         panel.addView(launch);
+        var open = new Button(this);
+        open.setText("Open Home Assistant");
+        open.setOnClickListener(view -> openHome());
+        panel.addView(open);
         setContentView(panel);
         launch.requestFocus();
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    private void openHome() {
+        browser = new WebView(this);
+        browser.getSettings().setJavaScriptEnabled(true);
+        browser.getSettings().setDomStorageEnabled(true);
+        browser.getSettings().setAllowFileAccess(false);
+        browser.getSettings().setAllowContentAccess(false);
+        browser.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri target = request.getUrl();
+                return !"http".equals(target.getScheme()) || !"127.0.0.1".equals(target.getHost())
+                        || target.getPort() != 39127;
+            }
+        });
+        setContentView(browser);
+        browser.requestFocus();
+        browser.loadUrl(LOCAL_HOME);
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (browser == null) {
+            super.onBackPressed();
+            return;
+        }
+        var previous = browser;
+        browser = null;
+        showControls();
+        previous.destroy();
+    }
+
+    @Override protected void onDestroy() {
+        if (browser != null) browser.destroy();
+        super.onDestroy();
     }
 }

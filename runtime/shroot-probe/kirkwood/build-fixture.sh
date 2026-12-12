@@ -28,7 +28,8 @@ platform="$sdk/platforms/android-36/android.jar"
 scratch=$(mktemp -d "$(dirname "$output")/.casa-apk-build.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
-mkdir -p classes assets lib/armeabi-v7a
+mkdir -p classes assets lib/armeabi-v7a res/xml
+cp "$project/lab_network.xml" res/xml/
 
 for part in cli guest_bootstrap guest_image guest_run guest_service guest_supervisor; do
     cp "$native/libshroot_$part.so" lib/armeabi-v7a/
@@ -42,8 +43,9 @@ if [[ -n "$asset" ]]; then
 fi
 
 javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java"
-"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/CoreLab.class classes/org/casa/runtimecore/LabActivity.class
-"$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk
+"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class
+"$tools/aapt2" compile --dir res -o resources.zip
+"$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk resources.zip
 zip -q -0 unsigned.apk "${files[@]}"
 "$tools/zipalign" -f 4 unsigned.apk aligned.apk
 rm unsigned.apk

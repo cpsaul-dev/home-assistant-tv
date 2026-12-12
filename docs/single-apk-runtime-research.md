@@ -224,3 +224,11 @@ reports successful startup. On Kirkwood, the updated lab APK served
 onboarding beyond 330 seconds and its HTTP store contained the stable
 loopback listener with no pending configuration. The update reused the
 freshly restored library. Production Core and Matter remained healthy.
+
+Stopping only the lab APK closed its endpoint. Relaunching with the D-pad
+reused the restored library and returned HTTP 200 on the persisted port.
+The lab activity also now opens the real Home Assistant welcome screen in
+an embedded WebView restricted to the lab origin for navigation. The
+welcome page was visually verified on Kirkwood. No account was created.
+Hogar was returned to the foreground and production Core and Matter
+again returned 200 and 101.
