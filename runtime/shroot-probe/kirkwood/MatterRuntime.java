@@ -97,17 +97,21 @@ final class MatterRuntime {
                     Files.copy(source, compatibility.resolve(libraryName), StandardCopyOption.REPLACE_EXISTING);
                 }
             }
+            if (!compatibility.resolve("ld-linux-aarch64.so.1").toFile().setExecutable(true, true)) {
+                throw new IOException("Matter loader cannot be marked executable");
+            }
         }
         var state = new File(files, "matter-lab-data");
         Files.createDirectories(state.toPath());
 
         stage(log, "matter_starting");
-        startServer(command, primary, state, networkFiles, files, log);
+        var server = startServer(command, primary, state, networkFiles, files, log);
+        if (server != null) stage(log, "matter_process_exit=" + server.waitFor());
     }
 
-    private synchronized void startServer(List<String> command, String primary, File state,
+    private synchronized Process startServer(List<String> command, String primary, File state,
                                           File networkFiles, File files, File log) throws IOException {
-        if (closed) return;
+        if (closed) return null;
         var wifi = context.getApplicationContext().getSystemService(WifiManager.class);
         if (wifi != null && primary.startsWith("wlan")) {
             multicast = wifi.createMulticastLock("casa-matter");
@@ -126,7 +130,7 @@ final class MatterRuntime {
                 "/app/node_modules/matter-server/dist/esm/MatterServer.js",
                 "--listen-address", "127.0.0.1", "--port", "39581",
                 "--primary-interface", primary, "--storage-path", "/data"));
-        run(command, arguments, files, log);
+        return run(command, arguments, files, log);
     }
 
     private synchronized Process run(List<String> command, List<String> options, File directory, File log)
@@ -146,6 +150,7 @@ final class MatterRuntime {
     }
 
     private static void stage(File log, String name) throws IOException {
+        android.util.Log.i("CasaMatter", name);
         Files.write(log.toPath(), (name + "\n").getBytes(StandardCharsets.UTF_8),
                 java.nio.file.StandardOpenOption.CREATE,
                 java.nio.file.StandardOpenOption.APPEND);

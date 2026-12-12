@@ -258,12 +258,29 @@ public class HomeActivity extends ComponentActivity {
         var packages = getPackageManager();
         var action = "org.homeruntime.tv.OPEN_SERVER_SETTINGS";
         for (String provider : new String[]{SERVER_PACKAGE, IN_APP_RUNTIME_PACKAGE}) {
-            if (packages.checkSignatures(getPackageName(), provider)
-                    != android.content.pm.PackageManager.SIGNATURE_MATCH) continue;
+            if (!trustedServerProvider(packages, provider)) continue;
             var intent = new Intent(action).setPackage(provider);
             if (intent.resolveActivity(packages) != null) return intent;
         }
         throw new ActivityNotFoundException();
+    }
+
+    private boolean trustedServerProvider(android.content.pm.PackageManager packages, String provider) {
+        if (packages.checkSignatures(getPackageName(), provider)
+                == android.content.pm.PackageManager.SIGNATURE_MATCH) return true;
+        if (!IN_APP_RUNTIME_PACKAGE.equals(provider) || android.os.Build.VERSION.SDK_INT < 28) return false;
+        try {
+            var localSigning = packages.getPackageInfo(getPackageName(),
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+            if (localSigning == null || localSigning.hasMultipleSigners()) return false;
+            for (var certificate : localSigning.getSigningCertificateHistory()) {
+                if (packages.hasSigningCertificate(provider, certificate.toByteArray(),
+                        android.content.pm.PackageManager.CERT_INPUT_RAW_X509)) return true;
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private void showLocalHome() {

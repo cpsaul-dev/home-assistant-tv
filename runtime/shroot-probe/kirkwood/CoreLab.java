@@ -134,7 +134,9 @@ public final class CoreLab extends Service {
                     try {
                         runtime.start(root, nativeDir, matterLog);
                     } catch (IOException | org.json.JSONException | RuntimeException | LinkageError error) {
-                        try { report(matterLog, "matter_start_error=" + error.getClass().getSimpleName()); }
+                        String failure = "matter_start_error=" + error.getClass().getSimpleName();
+                        android.util.Log.w("CasaMatter", failure);
+                        try { report(matterLog, failure); }
                         catch (IOException ignored) { }
                         runtime.close();
                     } catch (InterruptedException interrupted) {
