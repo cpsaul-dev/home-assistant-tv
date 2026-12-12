@@ -299,3 +299,26 @@ the existing production installation still requires reconnecting to the
 device. Because the system debugging setting could not be read after
 reboot, the evidence establishes boot without a Mac ADB session, not
 that the device-level debugging toggle was off.
+
+## Production migration preparation
+
+A Casa Server recovery checkpoint was created, copied to private local
+storage, and checksum-verified. Production resumed with Core 200 and
+Matter 101. The checkpoint uses Core 2026.12.2, whereas the first lab
+used 2026.12.0. The official ARM64 image pinned by the checkpoint
+manifest was pulled and used to validate the restored configuration in
+a local disposable container with networking disabled. The matching
+portable Shroot archive was prepared and its transfer to the Streamer
+was checksum-verified. It restores to a separate private library.
+
+The verified Matter image was restored from a portable archive under
+the lab UID and ran Node v24.22.3. Node's default interface enumeration
+failed with EACCES on Android. A Node adapter fed interface data to the
+guest and Matter negotiated an independent WebSocket at port 39581.
+The test did not commission or actuate any physical device. The
+integrated APK obtains the interface information through Android's
+network APIs. A first on-device launch exposed an unavailable Android
+Java file method. Replacing that method with byte-based I/O compiled,
+and the revised integrated APK still needs a device run after the
+Core image restore. No production cutover or destructive cleanup has
+been performed.

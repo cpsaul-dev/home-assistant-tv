@@ -44,6 +44,7 @@ public final class CoreLab extends Service {
 
     private boolean continuous;
     private volatile Process coreProcess;
+    private volatile MatterRuntime matter;
     private volatile boolean stopping;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -72,6 +73,8 @@ public final class CoreLab extends Service {
 
     @Override public void onDestroy() {
         stopping = true;
+        var runtime = matter;
+        if (runtime != null) runtime.close();
         var core = coreProcess;
         if (core != null) core.destroy();
         super.onDestroy();
@@ -114,6 +117,24 @@ public final class CoreLab extends Service {
                     .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
             if (continuous && new File(config, ".storage/http").isFile()) {
                 applyLanSetting(command, root, config, log);
+            }
+            if (continuous && !stopping) {
+                var runtime = new MatterRuntime(this);
+                matter = runtime;
+                if (stopping) runtime.close();
+                new Thread(() -> {
+                    var matterLog = new File(root, "lab-matter.log");
+                    try {
+                        runtime.start(root, nativeDir, matterLog);
+                    } catch (IOException | org.json.JSONException | RuntimeException | LinkageError error) {
+                        try { report(matterLog, "matter_start_error=" + error.getClass().getSimpleName()); }
+                        catch (IOException ignored) { }
+                        runtime.close();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        runtime.close();
+                    }
+                }, "casa-matter-lab").start();
             }
             report(log, "starting_core");
             String bootstrap;
@@ -163,8 +184,20 @@ public final class CoreLab extends Service {
         }
     }
 
+    static int configuredPort(File root) throws IOException, org.json.JSONException {
+        var storage = new File(root, "config/.storage/http").toPath();
+        if (Files.notExists(storage)) return 39127;
+        var document = new org.json.JSONObject(new String(Files.readAllBytes(storage), StandardCharsets.UTF_8));
+        var data = document.getJSONObject("data");
+        var pending = data.optJSONObject("pending");
+        int port = pending == null
+                ? data.getJSONObject("stable").getInt("server_port") : pending.getInt("server_port");
+        if (port < 1024 || port > 65535) throw new IOException("Invalid Home Assistant port");
+        return port;
+    }
+
     private void applyLanSetting(List<String> command, File root, File config, File log)
-            throws IOException, InterruptedException {
+            throws IOException, org.json.JSONException, InterruptedException {
         String address = "";
         if (getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)) {
             var connectivity = getSystemService(android.net.ConnectivityManager.class);
@@ -186,7 +219,7 @@ public final class CoreLab extends Service {
         }
         var arguments = List.of("exec", "corelab", "--network", "host", "--bind-create",
                 config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
-                helper, "/config", "39127", address);
+                helper, "/config", Integer.toString(configuredPort(root)), address);
         var update = run(command, arguments, root, log);
         if (!update.waitFor(30, TimeUnit.SECONDS)) {
             update.destroyForcibly();

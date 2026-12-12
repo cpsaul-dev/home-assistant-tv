@@ -22,6 +22,10 @@ if [[ -n "$asset" ]]; then
     shift
 fi
 output=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+matter=${CASA_MATTER_BACKUP:-}
+if [[ -n "$matter" ]]; then
+    matter=$(cd "$(dirname "$matter")" && pwd)/$(basename "$matter")
+fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
@@ -42,7 +46,14 @@ if [[ -n "$asset" ]]; then
     files+=("assets/$asset")
 fi
 
-javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java"
+cp "$project/matter-android-network.cjs" assets/
+files+=(assets/matter-android-network.cjs)
+if [[ -n "$matter" ]]; then
+    ln "$matter" assets/matter-backup.tar.zst 2>/dev/null || cp "$matter" assets/matter-backup.tar.zst
+    files+=(assets/matter-backup.tar.zst)
+fi
+
+javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java" "$project/MatterRuntime.java"
 "$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class
 "$tools/aapt2" compile --dir res -o resources.zip
 "$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk resources.zip

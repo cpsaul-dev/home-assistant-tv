@@ -14,7 +14,6 @@ import android.widget.TextView;
 
 /** Optional local entry point for the diagnostic package. */
 public final class LabActivity extends Activity {
-    private static final String LOCAL_HOME = "http://127.0.0.1:39127";
     private WebView browser;
 
     @Override public void onCreate(Bundle state) {
@@ -34,7 +33,7 @@ public final class LabActivity extends Activity {
         launch.setOnClickListener(view -> {
             startForegroundService(new Intent(this, CoreLab.class).setAction(CoreLab.RUN_CONTINUOUSLY));
             launch.setEnabled(false);
-            description.setText("Home Assistant is preparing or starting on port 39127.");
+            description.setText("Home Assistant is preparing or starting.");
         });
         panel.addView(description);
         panel.addView(launch);
@@ -61,6 +60,13 @@ public final class LabActivity extends Activity {
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
     private void openHome() {
+        int port;
+        try {
+            port = CoreLab.configuredPort(getFilesDir());
+        } catch (java.io.IOException | org.json.JSONException error) {
+            android.widget.Toast.makeText(this, "Home Assistant is not ready.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
         browser = new WebView(this);
         browser.getSettings().setJavaScriptEnabled(true);
         browser.getSettings().setDomStorageEnabled(true);
@@ -70,12 +76,12 @@ public final class LabActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri target = request.getUrl();
                 return !"http".equals(target.getScheme()) || !"127.0.0.1".equals(target.getHost())
-                        || target.getPort() != 39127;
+                        || target.getPort() != port;
             }
         });
         setContentView(browser);
         browser.requestFocus();
-        browser.loadUrl(LOCAL_HOME);
+        browser.loadUrl("http://127.0.0.1:" + port);
     }
 
     @SuppressWarnings("deprecation")
