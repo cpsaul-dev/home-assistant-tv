@@ -207,3 +207,11 @@ verification passed when built with the prepared official-OCI server
 assets. The 13 LAN policy tests and two Core checkpoint tests also
 passed. These checks cover app and packaging regressions separately
 from the isolated on-device runtime trial.
+
+The fresh offline APK restored its library and reached onboarding (HTTP
+200), with zero status from the import, lookup, guest, and Python checks.
+The finalized library occupied 3,114,751 KiB. Core later logged a restart
+and returned status 100. The first continuous build treated this as exit,
+so the 330-second HTTP probe failed. The follow-up build relaunches Core
+on that status in continuous mode and is being tested with the restored
+library.

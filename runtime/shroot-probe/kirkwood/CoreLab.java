@@ -17,6 +17,7 @@ public final class CoreLab extends Service {
 
     static final String RUN_CONTINUOUSLY = "org.casa.runtimecore.RUN_CONTINUOUSLY";
     private volatile Process coreProcess;
+    private volatile boolean stopping;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         var manager = getSystemService(NotificationManager.class);
@@ -43,6 +44,7 @@ public final class CoreLab extends Service {
     }
 
     @Override public void onDestroy() {
+        stopping = true;
         var core = coreProcess;
         if (core != null) core.destroy();
         super.onDestroy();
@@ -88,15 +90,26 @@ public final class CoreLab extends Service {
             try (var source = getAssets().open("loopback-homeassistant.py")) {
                 bootstrap = new String(source.readAllBytes(), StandardCharsets.UTF_8);
             }
-            var core = run(command, List.of("exec", "corelab", "--network", "host", "--bind-create",
+            var coreArguments = List.of("exec", "corelab", "--network", "host", "--bind-create",
                     config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
-                    bootstrap, "--config", "/config"), root, log);
-            coreProcess = core;
-            if (continuous) report(log, "core_exit=" + core.waitFor());
-            else if (core.waitFor(5, TimeUnit.MINUTES)) report(log, "core_exit=" + core.exitValue());
-            else {
-                report(log, "core_timeout");
-                core.destroyForcibly();
+                    bootstrap, "--config", "/config");
+            while (!stopping) {
+                var core = run(command, coreArguments, root, log);
+                coreProcess = core;
+                if (stopping) {
+                    core.destroy();
+                    break;
+                }
+                if (!continuous && !core.waitFor(5, TimeUnit.MINUTES)) {
+                    report(log, "core_timeout");
+                    core.destroyForcibly();
+                    break;
+                }
+                int exit = core.waitFor();
+                report(log, "core_exit=" + exit);
+                if (!continuous || exit != 100 || stopping) break;
+                report(log, "core_restart_requested");
+                Thread.sleep(1000);
             }
         } catch (Exception | LinkageError error) {
             try { report(log, "error=" + error.getClass().getSimpleName()); }
