@@ -35,8 +35,8 @@ for part in cli guest_bootstrap guest_image guest_run guest_service guest_superv
     cp "$native/libshroot_$part.so" lib/armeabi-v7a/
 done
 cp "$worker" lib/armeabi-v7a/libshroot_guest_image.so
-cp "$project/loopback-homeassistant.py" assets/
-files=(classes.dex lib/armeabi-v7a/*.so assets/loopback-homeassistant.py)
+cp "$project/loopback-homeassistant.py" "$project/../../app/src/server/assets/lan-access.py" assets/
+files=(classes.dex lib/armeabi-v7a/*.so assets/loopback-homeassistant.py assets/lan-access.py)
 if [[ -n "$asset" ]]; then
     ln "$rootfs" "assets/$asset" 2>/dev/null || cp "$rootfs" "assets/$asset"
     files+=("assets/$asset")

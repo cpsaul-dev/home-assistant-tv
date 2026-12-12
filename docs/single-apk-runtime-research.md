@@ -241,3 +241,11 @@ LAN address. A direct Mac request without an ADB forward reached the lab
 API and returned HTTP 401. The temporary LAN binding was then removed and
 the lab was stopped. Hogar regained focus and production Core and Matter
 still responded. The LAN helper is not yet exposed from the lab controls.
+
+The lab now includes a D-pad checkbox for LAN access on the next start.
+It uses Android's active network address and reuses Casa Server's policy
+helper, which gates LAN access on completed onboarding. On the physical
+Streamer, enabling the checkbox allowed a direct Mac response (HTTP 401).
+Disabling it restored the loopback-only listener (local HTTP 401 and no
+direct LAN response). The lab was stopped at the end of the test. Hogar
+held focus and production Core and Matter again responded.

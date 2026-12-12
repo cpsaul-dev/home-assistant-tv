@@ -16,6 +16,8 @@ public final class CoreLab extends Service {
     private boolean started;
 
     static final String RUN_CONTINUOUSLY = "org.casa.runtimecore.RUN_CONTINUOUSLY";
+    static final String SETTINGS = "lab";
+    static final String LAN_ENABLED = "lan";
     private volatile Process coreProcess;
     private volatile boolean stopping;
 
@@ -85,6 +87,9 @@ public final class CoreLab extends Service {
                     ("homeassistant:\n  name: Casa UID Lab\nhttp:\n  server_host: 127.0.0.1\n"
                     + "  server_port: 39127\nonboarding:\napi:\nconfig:\nfrontend:\n")
                     .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
+            if (continuous && new File(config, ".storage/http").isFile()) {
+                applyLanSetting(command, root, config, log);
+            }
             report(log, "starting_core");
             String bootstrap;
             try (var source = getAssets().open("loopback-homeassistant.py")) {
@@ -117,6 +122,40 @@ public final class CoreLab extends Service {
         } finally {
             coreProcess = null;
         }
+    }
+
+    private void applyLanSetting(List<String> command, File root, File config, File log)
+            throws IOException, InterruptedException {
+        String address = "";
+        if (getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)) {
+            var connectivity = getSystemService(android.net.ConnectivityManager.class);
+            var active = connectivity.getActiveNetwork();
+            var links = active == null ? null : connectivity.getLinkProperties(active);
+            if (links != null) {
+                for (var link : links.getLinkAddresses()) {
+                    var candidate = link.getAddress();
+                    if (candidate instanceof java.net.Inet4Address && candidate.isSiteLocalAddress()) {
+                        address = candidate.getHostAddress();
+                        break;
+                    }
+                }
+            }
+        }
+        String helper;
+        try (var source = getAssets().open("lan-access.py")) {
+            helper = new String(source.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        var arguments = List.of("exec", "corelab", "--network", "host", "--bind-create",
+                config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
+                helper, "/config", "39127", address);
+        var update = run(command, arguments, root, log);
+        if (!update.waitFor(30, TimeUnit.SECONDS)) {
+            update.destroyForcibly();
+            throw new IOException("LAN policy timed out");
+        }
+        int result = update.exitValue();
+        report(log, "lan_policy_exit=" + result);
+        if (result != 0 && result != 11) throw new IOException("LAN policy rejected configuration");
     }
 
     private boolean unpackPreparedLibrary(File root, File log) throws IOException, InterruptedException {

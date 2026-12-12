@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -41,6 +42,13 @@ public final class LabActivity extends Activity {
         open.setText("Open Home Assistant");
         open.setOnClickListener(view -> openHome());
         panel.addView(open);
+        var settings = getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE);
+        var lan = new CheckBox(this);
+        lan.setText("Allow local network access on next start");
+        lan.setChecked(settings.getBoolean(CoreLab.LAN_ENABLED, false));
+        lan.setOnCheckedChangeListener((view, enabled) ->
+                settings.edit().putBoolean(CoreLab.LAN_ENABLED, enabled).apply());
+        panel.addView(lan);
         setContentView(panel);
         launch.requestFocus();
     }
