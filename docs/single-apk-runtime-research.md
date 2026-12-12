@@ -265,3 +265,17 @@ the lab recorded its first retry, and authenticated-required Core API
 access returned (HTTP 401) without a second D-pad launch. The production
 Core and Matter endpoints returned 200 and 101. The lab was stopped
 and Hogar remained in the foreground at the end of the test.
+
+A physical reboot was attempted with the lab's boot and LAN options
+enabled and the existing wireless-debugging setting left enabled. The
+lab did not start. Android reported `BOOT_COMPLETED` system state and
+marked the lab package stopped for the active user. Opening the lab
+activity cleared that package flag. The previous trial had deliberately
+force-stopped the package. Its stopped state was not measured again
+before sending the first reboot command, so the cause of the persisted
+flag is unconfirmed.
+
+The existing installation also needed a manual resume. Its installed
+Shizuku starter was run, Casa Server was reopened, and its normal Resume
+action restored Core and Matter (200 and 101). The lab was stopped with
+boot and LAN settings off, and Hogar held foreground focus.
