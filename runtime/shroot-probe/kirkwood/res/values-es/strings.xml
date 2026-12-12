@@ -26,4 +26,9 @@
     <string name="casa_credits">Diseñado por Saúl Castellano Pacheco\nDesarrollado con Codex de OpenAI\n\nEl código de Casa se distribuye bajo la Licencia Pública de la Unión Europea (EUPL-1.2).\nCasa es un proyecto independiente y no oficial para Home Assistant.</string>
     <string name="about">Acerca de</string>
     <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server y Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
+    <string name="ble_settings">Sensores Bluetooth</string>
+    <string name="ble_explanation">Comparte anuncios BLE de BTHome y Xiaomi con Home Assistant en este equipo. Activa casa_ble en la configuración de Home Assistant.</string>
+    <string name="ble_enable">Activar la detección Bluetooth</string>
+    <string name="ble_disable">Desactivar la detección Bluetooth</string>
+    <string name="ble_restart">Reinicia Casa Server para aplicar el ajuste de Bluetooth.</string>
 </resources>

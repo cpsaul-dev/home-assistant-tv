@@ -49,6 +49,7 @@ public final class LabActivity extends Activity {
     private WebView browser;
     private Button serverTile;
     private boolean visible;
+    private static final int BLE_PERMISSION_REQUEST = 10;
 
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
@@ -185,15 +186,52 @@ public final class LabActivity extends Activity {
     }
 
     private void serverControls() {
-        int[] labels = {R.string.start, R.string.stop, R.string.open, R.string.boot};
+        int[] labels = {R.string.start, R.string.stop, R.string.open, R.string.boot, R.string.ble_settings};
         new AlertDialog.Builder(this, R.style.CasaDialog).setTitle(R.string.server)
                 .setItems(Arrays.stream(labels).mapToObj(this::getText).toArray(CharSequence[]::new),
                         (dialog, selected) -> {
                             if (selected == 0) startServer();
                             else if (selected == 1) stopService(new Intent(this, CoreLab.class));
                             else if (selected == 2) openHome("/");
-                            else bootSetting();
+                            else if (selected == 3) bootSetting();
+                            else configureBluetooth();
                         }).setNegativeButton(android.R.string.cancel, null).show();
+    }
+
+    private void configureBluetooth() {
+        var settings = getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE);
+        boolean enabled = settings.getBoolean(BleAdvertisements.ENABLED, false);
+        new AlertDialog.Builder(this, R.style.CasaDialog)
+                .setTitle(R.string.ble_settings)
+                .setMessage(R.string.ble_explanation)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(enabled ? R.string.ble_disable : R.string.ble_enable,
+                        (dialog, button) -> {
+                            if (enabled || bluetoothPermissionsGranted()) {
+                                saveBluetooth(!enabled);
+                            } else {
+                                requestPermissions(new String[]{android.Manifest.permission.BLUETOOTH_SCAN,
+                                        android.Manifest.permission.BLUETOOTH_CONNECT}, BLE_PERMISSION_REQUEST);
+                            }
+                        }).show();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        if (code == BLE_PERMISSION_REQUEST && bluetoothPermissionsGranted()) saveBluetooth(true);
+    }
+
+    private boolean bluetoothPermissionsGranted() {
+        return checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT)
+                == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void saveBluetooth(boolean enabled) {
+        getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE).edit()
+                .putBoolean(BleAdvertisements.ENABLED, enabled).apply();
+        Toast.makeText(this, R.string.ble_restart, Toast.LENGTH_LONG).show();
     }
 
     private void bootSetting() {

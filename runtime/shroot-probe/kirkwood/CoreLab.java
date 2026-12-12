@@ -50,6 +50,7 @@ public final class CoreLab extends Service {
     private boolean continuous;
     private volatile Process coreProcess;
     private volatile MatterRuntime matter;
+    private volatile BleAdvertisements bluetooth;
     private volatile CloudflareRuntime cloudflare;
     private volatile boolean stopping;
 
@@ -79,6 +80,8 @@ public final class CoreLab extends Service {
 
     @Override public void onDestroy() {
         stopping = true;
+        var scan = bluetooth;
+        if (scan != null) scan.stop();
         var runtime = matter;
         if (runtime != null) runtime.close();
         var connector = cloudflare;
@@ -163,6 +166,17 @@ public final class CoreLab extends Service {
                     }
                 }, "casa-cloudflare").start();
             }
+            if (continuous && !stopping && getSharedPreferences(SETTINGS, MODE_PRIVATE)
+                    .getBoolean(BleAdvertisements.ENABLED, false)) {
+                try {
+                    installBluetoothComponent(config);
+                    bluetooth = new BleAdvertisements(this, config);
+                    if (stopping) bluetooth.stop();
+                    else bluetooth.start();
+                } catch (IOException error) {
+                    android.util.Log.w("CasaBluetooth", "Could not install the Bluetooth integration", error);
+                }
+            }
             report(log, "starting_core");
             String bootstrap;
             try (var source = getAssets().open("loopback-homeassistant.py")) {
@@ -208,6 +222,16 @@ public final class CoreLab extends Service {
             catch (IOException ignored) { }
         } finally {
             coreProcess = null;
+        }
+    }
+
+    private void installBluetoothComponent(File config) throws IOException {
+        var folder = new File(config, "custom_components/casa_ble").toPath();
+        Files.createDirectories(folder);
+        for (String file : List.of("manifest.json", "__init__.py")) {
+            try (var source = getAssets().open("casa_ble/" + file)) {
+                Files.copy(source, folder.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+            }
         }
     }
 

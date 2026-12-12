@@ -124,3 +124,27 @@ must be tested with the configured domain and Access policy.
 - [Cloudflare Tunnel setup](https://developers.cloudflare.com/tunnel/get-started/)
 - [Cloudflare Access for self-hosted web apps](https://developers.cloudflare.com/cloudflare-one/setup/secure-private-apps/private-web-app/)
 - [Home Assistant reverse proxy settings](https://www.home-assistant.io/integrations/http/#reverse-proxies)
+
+## Experimental Bluetooth scanner
+
+Casa Server can use Android's BLE scanner to pass BTHome and Xiaomi
+advertisements to the Home Assistant Bluetooth subsystem on the same
+device. The permission prompt uses Android's Nearby devices permission.
+This path works with advertisement data. Devices that require an active
+GATT connection need a different scanner.
+
+1. In Casa Server, open **Server → Bluetooth sensors**, enable scanning,
+   and grant Nearby devices access.
+2. Restart Casa Server to install the local `casa_ble` integration.
+   Add `casa_ble:` to Home Assistant's `configuration.yaml`, then
+   restart Home Assistant to load it.
+3. In Home Assistant's Bluetooth settings, check for **Casa Server BLE**.
+   Confirm that a known BTHome or Xiaomi BLE sensor is discovered and
+   remains visible with the TV in standby.
+
+Casa Server maintains a single private, short-lived snapshot of matched
+advertisements. Home Assistant ignores expired snapshots. Disabling the
+scanner takes effect on the next Casa Server restart. Remove the
+`casa_ble:` entry if you also want Home Assistant to remove the scanner.
+
+Build and syntax checks do not establish device or standby compatibility.
