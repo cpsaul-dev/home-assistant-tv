@@ -232,3 +232,12 @@ an embedded WebView restricted to the lab origin for navigation. The
 welcome page was visually verified on Kirkwood. No account was created.
 Hogar was returned to the foreground and production Core and Matter
 again returned 200 and 101.
+
+The isolated instance completed all onboarding steps with a disposable
+account. An authenticated request to `/api/states` returned a list. After
+onboarding, the existing Casa Server LAN configuration helper was run
+under the lab app UID to temporarily bind its listener to the Streamer's
+LAN address. A direct Mac request without an ADB forward reached the lab
+API and returned HTTP 401. The temporary LAN binding was then removed and
+the lab was stopped. Hogar regained focus and production Core and Matter
+still responded. The LAN helper is not yet exposed from the lab controls.
