@@ -80,7 +80,7 @@
     <string name="home_presence">En casa</string>
     <string name="home_away">Fuera de casa</string>
     <string name="home_status_unavailable">Estado no disponible</string>
-    <string name="home_devices_empty">No se han encontrado cerraduras ni móviles.</string>
+    <string name="home_devices_empty">No se han encontrado dispositivos.</string>
     <string name="home_background">Fondo</string>
     <string name="background_cabin">Casa nórdica</string>
     <string name="background_teide">Teide nevado</string>

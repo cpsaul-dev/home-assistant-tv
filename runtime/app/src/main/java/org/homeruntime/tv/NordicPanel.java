@@ -355,6 +355,40 @@ final class NordicPanel {
         }
     }
 
+    void showCompactDialog(android.app.Dialog dialog) {
+        content.setPadding(dp(20), dp(16), dp(20), dp(16));
+        heading.setTextSize(23);
+        var scroll = new ScrollView(activity);
+        scroll.setBackground(shape(PAPER));
+        scroll.addView(content);
+        dialog.setContentView(scroll);
+        dialog.show();
+        var window = dialog.getWindow();
+        if (window == null) return;
+        var screen = activity.getResources().getConfiguration();
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        window.setDimAmount(0.24f);
+        int width = dp(Math.min(360, screen.screenWidthDp - 32));
+        scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        window.setLayout(width, Math.min(scroll.getMeasuredHeight(), dp(screen.screenHeightDp - 40)));
+    }
+
+    Button compactAction(LinearLayout parent, int label, View.OnClickListener listener) {
+        Button button = control(label, listener);
+        button.setTextSize(15);
+        button.setMinHeight(dp(48));
+        button.setPadding(dp(8), dp(5), dp(8), dp(5));
+        if (parent == content) {
+            add(parent, button);
+        } else {
+            var rowItem = new LinearLayout.LayoutParams(0, -2, 1f);
+            if (parent.getChildCount() != 0) rowItem.setMarginStart(dp(8));
+            parent.addView(button, rowItem);
+        }
+        return button;
+    }
+
     private int contentHeight(ScrollView scroll) {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(dp(550), View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));

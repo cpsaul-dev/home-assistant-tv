@@ -1370,22 +1370,27 @@ public class HomeActivity extends ComponentActivity {
         var panel = new NordicPanel(this, R.string.home_device_lock, true);
         panel.heading.setText(device.label());
         panel.status().setText(deviceState(state));
-        panel.action(R.string.setup_guide_back, view -> dialog.dismiss()).requestFocus();
-        panel.action(R.string.device_history, view -> {
-            dialog.dismiss();
-            showLockHistory(device);
-        });
-        panel.action(action.label, view -> {
+        panel.compactAction(panel.content, action.label, view -> {
             dialog.dismiss();
             requestLockChange(device, action);
         });
         if (details.canOpen() && !"open".equals(state)) {
-            panel.action(R.string.home_open_door, view -> {
+            panel.compactAction(panel.content, R.string.home_open_door, view -> {
                 dialog.dismiss();
                 requestLockChange(device, LockAction.OPEN);
             });
         }
-        panel.showDialog(dialog);
+        var secondary = new LinearLayout(this);
+        var placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.topMargin = Math.round(8 * getResources().getDisplayMetrics().density);
+        panel.content.addView(secondary, placement);
+        panel.compactAction(secondary, R.string.device_history, view -> {
+            dialog.dismiss();
+            showLockHistory(device);
+        });
+        var back = panel.compactAction(secondary, R.string.setup_guide_back, view -> dialog.dismiss());
+        panel.showCompactDialog(dialog);
+        back.requestFocus();
     }
 
     private void showLockHistory(HomeAssistant.Device device) {
