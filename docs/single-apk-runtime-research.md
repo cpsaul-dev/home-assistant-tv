@@ -344,3 +344,12 @@ compatibility test.
 The cutover takes a fresh Core checkpoint while the old service is
 stopped. It also backs up the old Matter fabric before staging it for
 the new process. No physical accessory is actuated by these checks.
+
+The production cutover succeeded on the Streamer. The last stopped-state
+Core checkpoint and a separate Matter fabric archive were validated
+before activating the new app. Core resumed using the existing HTTP port
+18127. The new Matter process responded on its private loopback port
+39581. Hogar displayed the existing lock as locked after the switch,
+using its existing Home Assistant connection. No lock command was sent.
+The previous server and rollback copies are retained pending reboot and
+release verification.
