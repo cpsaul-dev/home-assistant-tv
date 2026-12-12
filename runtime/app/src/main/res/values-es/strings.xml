@@ -180,4 +180,7 @@
     <string name="home_finish_editing">Terminar edición</string>
     <string name="home_edit_drag_hint">Mantén pulsada una tarjeta y arrástrala para moverla.</string>
     <string name="home_edit_remote_hint">Mantén pulsada una tarjeta para abrir sus opciones.</string>
+    <string name="casa_credits">Diseñado por Saúl Castellano Pacheco\nDesarrollado con Codex de OpenAI\n\nEl código de Casa se distribuye bajo la Licencia Pública de la Unión Europea (EUPL-1.2).\nCasa es un proyecto independiente y no oficial para Home Assistant.</string>
+    <string name="third_party_notices">Licencias de los componentes de Casa Server</string>
+    <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server y Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
 </resources>

@@ -461,7 +461,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showHomeAddMenu(View anchor) {
-        var menu = new android.widget.PopupMenu(this, anchor);
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
         menu.getMenu().add(0, 1, 0, R.string.home_add_device);
         menu.getMenu().add(0, 2, 1, R.string.home_integrations);
         menu.setOnMenuItemClickListener(item -> {
@@ -474,7 +474,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showHomeActionsMenu(View anchor) {
-        var menu = new android.widget.PopupMenu(this, anchor);
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
         menu.getMenu().add(0, 1, 0, R.string.home_settings);
         menu.getMenu().add(0, 2, 1, dashboardDragMode ? R.string.home_finish_editing : R.string.home_edit_tiles);
         menu.getMenu().add(0, 3, 2, R.string.home_hidden_tiles);
@@ -541,6 +541,11 @@ public class HomeActivity extends ComponentActivity {
         } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
             // The installed package normally provides its version through PackageManager.
         }
+        panel.status().setText(R.string.casa_credits);
+        panel.action(R.string.third_party_notices, view ->
+                new AlertDialog.Builder(this).setTitle(R.string.third_party_notices)
+                        .setMessage(R.string.third_party_summary)
+                        .setPositiveButton(R.string.close, null).show());
         var close = panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         close.requestFocus();
@@ -1428,7 +1433,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showDashboardTileMenu(View anchor, HomeAssistant.Device device,
                                        java.util.List<HomeAssistant.Device> group) {
-        var menu = new android.widget.PopupMenu(this, anchor);
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
         boolean favorite = settings.getStringSet("favorite_devices", java.util.Set.of()).contains(device.id());
         menu.getMenu().add(0, 1, 0, favorite ? R.string.home_tile_unfavorite : R.string.home_tile_favorite);
         menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);

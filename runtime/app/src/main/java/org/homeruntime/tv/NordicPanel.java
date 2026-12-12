@@ -1,7 +1,6 @@
 package org.homeruntime.tv;
 
 import android.app.Activity;
-import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -490,10 +489,7 @@ final class NordicPanel {
         } else {
             layers.removeViewAt(1);
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-            if (ValueAnimator.areAnimatorsEnabled()) {
-                scroll.setAlpha(0f);
-                scroll.animate().alpha(1f).setDuration(150).start();
-            }
+
         }
     }
 

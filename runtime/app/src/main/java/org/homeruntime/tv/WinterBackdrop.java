@@ -54,7 +54,7 @@ final class WinterBackdrop extends View {
         canvas.drawBitmap(photo, null, photoBounds, paint);
         canvas.drawColor(0x26202b40);
 
-        if (animated) {
+        if (ValueAnimator.areAnimatorsEnabled()) {
             paint.setColor(Color.WHITE);
             for (int i = 0; i < positions.length; i += 3) {
                 float depth = positions[i + 2];
@@ -63,7 +63,7 @@ final class WinterBackdrop extends View {
                 paint.setAlpha(60 + Math.round(115 * depth));
                 canvas.drawCircle(positions[i] * width + breeze, (float) fall * height, 1 + 3 * depth, paint);
             }
-            postInvalidateDelayed(33);
+            if (animated) postInvalidateDelayed(33);
         }
     }
 

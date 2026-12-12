@@ -372,3 +372,40 @@ from Kirkwood. Available storage increased by approximately 8.63 GiB.
 The protected Mac backups were retained. Hogar and the Launcher were
 signed and verified, and the Launcher was not made the TV's default
 home activity as part of this migration.
+
+## Installing a Casa Server update over ADB
+
+Keep a current recovery copy of the Home Assistant configuration and
+the Matter fabric. Verify both before replacing the server APK. Use the
+same production signing key and a full streamed install:
+
+```sh
+adb install --no-incremental -r casa-server.apk
+```
+
+On the tested Streamer, an incremental installation reported success but
+the package subsequently became unavailable. The next full installation
+was registered as a fresh install and required restoring both recovery
+archives. A successful install command alone is insufficient. Verify the
+Home Assistant API, the Matter connection and the existing dashboard
+after the update.
+
+### Recovery design for future releases
+
+Before an update, Casa Server should export a consistent snapshot of
+the Home Assistant configuration, history database and Matter fabric
+to a user-selected destination outside Android app-private storage.
+Encrypt the snapshot with a recovery passphrase that remains usable
+after reinstalling the app. Keep the two newest verified snapshots
+and offer restore during setup. Verify the archive and its manifest
+before marking it available for recovery.
+
+Download and verify the replacement Core image while the current version
+is running. Keep the previous runtime and its matching configuration
+snapshot until the replacement passes its health checks, so a failed
+database migration can be rolled back together with the runtime.
+
+Use one app-private staging directory for downloads and temporary files.
+Once the new release passes its checks, remove staging files and retain
+only the active and previous Core releases. Keep the two encrypted
+recovery snapshots together in the destination selected during setup.

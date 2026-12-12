@@ -184,4 +184,7 @@
     <string name="home_finish_editing">Finish editing</string>
     <string name="home_edit_drag_hint">Hold and drag a tile to move it.</string>
     <string name="home_edit_remote_hint">Hold a tile to open its options.</string>
+    <string name="casa_credits">Designed by Saúl Castellano Pacheco\nBuilt with Codex by OpenAI\n\nCasa source code is licensed under the European Union Public Licence (EUPL-1.2).\nCasa is an independent, unofficial project for Home Assistant.</string>
+    <string name="third_party_notices">Casa Server component licenses</string>
+    <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server and Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
 </resources>

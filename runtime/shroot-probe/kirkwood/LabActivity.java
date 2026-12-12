@@ -23,6 +23,9 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ScrollView;
+import android.text.SpannableString;
+import android.text.style.StyleSpan;
 import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
@@ -38,9 +41,9 @@ import org.json.JSONException;
 
 /** Small management UI for the independently installed Casa Server package. */
 public final class LabActivity extends Activity {
-    private static final int PAPER = 0xfff7f1e8;
+    private static final int PAPER = 0xffece6df;
     private static final int INK = 0xff262832;
-    private static final int ACCENT = 0xff23395b;
+    private static final int ACCENT = 0xff2e405b;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView browser;
@@ -55,9 +58,9 @@ public final class LabActivity extends Activity {
                 boolean matter = matterListening();
                 ui.post(() -> {
                     if (visible && browser == null && serverTile != null) {
-                        serverTile.setText(getString(R.string.server) + "\n" + getString(core
+                        setTileLabel(serverTile, R.string.server, core
                                 ? matter ? R.string.running : R.string.matter_starting
-                                : R.string.offline));
+                                : R.string.offline);
                         ui.postDelayed(this, 2500);
                     }
                 });
@@ -89,13 +92,16 @@ public final class LabActivity extends Activity {
     }
 
     private void showControls() {
+        var scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setBackgroundColor(PAPER);
         FrameLayout screen = new FrameLayout(this);
-        screen.setBackgroundColor(PAPER);
+        scroll.addView(screen);
         var panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(24), dp(20), dp(24), dp(20));
+        panel.setPadding(dp(16), dp(24), dp(16), dp(24));
         int available = getResources().getConfiguration().screenWidthDp;
-        var placement = new FrameLayout.LayoutParams(dp(Math.min(remainingWidth(available), 760)),
+        var placement = new FrameLayout.LayoutParams(dp(Math.min(remainingWidth(available), 864)),
                 -2, Gravity.CENTER);
         screen.addView(panel, placement);
         var title = new TextView(this);
@@ -106,16 +112,25 @@ public final class LabActivity extends Activity {
         panel.addView(title);
 
         var tiles = new LinearLayout(this);
+        tiles.setBaselineAligned(false);
         boolean horizontal = available >= 600;
         tiles.setOrientation(horizontal ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         var tilesPlacement = new LinearLayout.LayoutParams(-1, -2);
-        tilesPlacement.topMargin = dp(18);
+        tilesPlacement.topMargin = dp(26);
         panel.addView(tiles, tilesPlacement);
         serverTile = tile(tiles, horizontal, R.string.server, R.string.checking, this::serverControls);
         tile(tiles, horizontal, R.string.update, R.string.view_updates, () -> openHome("/config/updates"));
         tile(tiles, horizontal, R.string.cloudflare, tunnelConfigured() ? R.string.configured : R.string.not_configured,
                 this::configureTunnel);
-        setContentView(screen);
+        var about = new Button(this);
+        about.setText(R.string.about);
+        about.setAllCaps(false);
+        about.setOnClickListener(view -> showAbout());
+        var aboutPlacement = new LinearLayout.LayoutParams(-2, -2);
+        aboutPlacement.gravity = Gravity.END;
+        aboutPlacement.topMargin = dp(12);
+        panel.addView(about, aboutPlacement);
+        setContentView(scroll);
         serverTile.requestFocus();
     }
 
@@ -125,9 +140,10 @@ public final class LabActivity extends Activity {
 
     private Button tile(LinearLayout row, boolean horizontal, int title, int detail, Runnable action) {
         var tile = new Button(this);
-        tile.setText(getString(title) + "\n" + getString(detail));
+        setTileLabel(tile, title, detail);
+        tile.setStateListAnimator(null);
         tile.setAllCaps(false);
-        tile.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        tile.setGravity(Gravity.CENTER);
         tile.setTextSize(16);
         tile.setPadding(dp(16), dp(10), dp(16), dp(10));
         tile.setOnClickListener(view -> action.run());
@@ -138,13 +154,20 @@ public final class LabActivity extends Activity {
         tile.setBackground(background);
         tile.setTextColor(new ColorStateList(new int[][]{focus, {}}, new int[]{Color.WHITE, INK}));
         var place = new LinearLayout.LayoutParams(horizontal ? 0 : -1,
-                horizontal ? dp(122) : dp(70), horizontal ? 1f : 0f);
+                horizontal ? dp(100) : dp(76), horizontal ? 1f : 0f);
         if (row.getChildCount() != 0) {
-            if (horizontal) place.setMarginStart(dp(10));
+            if (horizontal) place.setMarginStart(dp(14));
             else place.topMargin = dp(8);
         }
         row.addView(tile, place);
         return tile;
+    }
+
+    private void setTileLabel(Button tile, int title, int detail) {
+        String heading = getString(title);
+        var label = new SpannableString(heading + "\n" + getString(detail));
+        label.setSpan(new StyleSpan(Typeface.BOLD), 0, heading.length(), 0);
+        if (!android.text.TextUtils.equals(tile.getText(), label)) tile.setText(label);
     }
 
     private GradientDrawable rounded(int fill) {
@@ -154,9 +177,16 @@ public final class LabActivity extends Activity {
         return background;
     }
 
+    private void showAbout() {
+        new AlertDialog.Builder(this, R.style.CasaDialog)
+                .setTitle(R.string.about)
+                .setMessage(getString(R.string.casa_credits) + "\n\n" + getString(R.string.third_party_summary))
+                .setPositiveButton(android.R.string.ok, null).show();
+    }
+
     private void serverControls() {
         int[] labels = {R.string.start, R.string.stop, R.string.open, R.string.boot};
-        new AlertDialog.Builder(this).setTitle(R.string.server)
+        new AlertDialog.Builder(this, R.style.CasaDialog).setTitle(R.string.server)
                 .setItems(Arrays.stream(labels).mapToObj(this::getText).toArray(CharSequence[]::new),
                         (dialog, selected) -> {
                             if (selected == 0) startServer();
@@ -171,7 +201,7 @@ public final class LabActivity extends Activity {
         String[] labels = {getString(R.string.boot), getString(R.string.lan)};
         String[] keys = {CoreLab.START_ON_BOOT, CoreLab.LAN_ENABLED};
         boolean[] choices = {settings.getBoolean(keys[0], false), settings.getBoolean(keys[1], false)};
-        new AlertDialog.Builder(this).setTitle(R.string.server)
+        new AlertDialog.Builder(this, R.style.CasaDialog).setTitle(R.string.server)
                 .setMultiChoiceItems(labels, choices, (dialog, position, enabled) -> choices[position] = enabled)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setPositiveButton(R.string.save, (dialog, button) -> settings.edit()
@@ -185,7 +215,7 @@ public final class LabActivity extends Activity {
     private void configureTunnel() {
         try {
             if (!Arrays.asList(getAssets().list("")).contains(CloudflareRuntime.ASSET)) {
-                new AlertDialog.Builder(this).setTitle(R.string.cloudflare).setMessage(R.string.connector_missing)
+                new AlertDialog.Builder(this, R.style.CasaDialog).setTitle(R.string.cloudflare).setMessage(R.string.connector_missing)
                         .setPositiveButton(android.R.string.ok, null).show();
                 return;
             }
@@ -196,7 +226,7 @@ public final class LabActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         input.setSingleLine(true);
         input.setHint(R.string.token);
-        new AlertDialog.Builder(this).setTitle(R.string.cloudflare).setMessage(R.string.tunnel_help)
+        new AlertDialog.Builder(this, R.style.CasaDialog).setTitle(R.string.cloudflare).setMessage(R.string.tunnel_help)
                 .setView(input)
                 .setNeutralButton(R.string.remove_token, (dialog, button) -> saveToken(""))
                 .setNegativeButton(android.R.string.cancel, null)
