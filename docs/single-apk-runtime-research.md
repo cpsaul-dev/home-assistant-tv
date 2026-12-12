@@ -288,3 +288,14 @@ HTTP response from the lab during the observed interval. Without the
 physical connection, the boot receiver state and production recovery
 could not be verified. The receiver now logs whether it was delivered,
 whether it skipped startup, and whether Android rejected the request.
+
+The second reboot ultimately succeeded for the lab. Its pre-reboot IP
+probe timed out, so the Streamer was rediscovered through its Google Cast
+mDNS advertisement. A direct Mac request to the authenticated lab API
+then returned HTTP 401 on port 39127. No ADB transport was available and
+no manual launch was performed after the second reboot. The production
+API on 18127 was unreachable over the same LAN at that point. Recovery of
+the existing production installation still requires reconnecting to the
+device. Because the system debugging setting could not be read after
+reboot, the evidence establishes boot without a Mac ADB session, not
+that the device-level debugging toggle was off.
