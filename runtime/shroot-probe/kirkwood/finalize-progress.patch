@@ -1,0 +1,65 @@
+--- a/src/image_import.c
++++ b/src/image_import.c
+@@ -67,15 +67,21 @@
+     }
+     sqlite3_finalize(q);
+     if (!r && layers != diff_count) r = -EINVAL;
++    fprintf(stderr,"LAB_IMPORT layers_finish\n");
+     if (!r) r = md_image_layers_finish(store, preserve);
+     if (!r && snapshot && !guest_users) r=mdi_sql(store,"UPDATE properties SET value=0 WHERE key='image-users'");
++    fprintf(stderr,"LAB_IMPORT save_metadata\n");
+     if (!r) r = save(store->lifetime->root, "image-config.json", oci.config);
+     if (!r) r = save(store->lifetime->root, "image-manifest.json", oci.manifest);
+     if (!r && !writable) r = md_inode_store_seal(store);
++    fprintf(stderr,"LAB_IMPORT sync_root\n");
+     if (!r && fsync(store->lifetime->root)) r = -errno;
++    fprintf(stderr,"LAB_IMPORT close_store\n");
+     md_inode_store_close(store);
+     if (json) sqlite3_close(json);
++    fprintf(stderr,"LAB_IMPORT publish_store\n");
+     if (!r) r = md_image_publish_commit(publish);
++    fprintf(stderr,"LAB_IMPORT publish_done result=%d\n",r);
+     if (!r) printf("Imported %s layers=%zu entries=%llu bytes=%llu identity=%s\n", oci.identity.digest,
+         layers, (unsigned long long)entries, (unsigned long long)bytes, preserve ? "guest" : "current");
+     md_json_array_free(diffs, diff_count); md_image_oci_free(&oci);
+--- a/src/image_publish.c
++++ b/src/image_publish.c
+@@ -105,14 +105,19 @@
+ }
+ int md_image_rebase_sources(const char *directory,const char *destination) {
+     struct md_inode_store *store=NULL;
++    fprintf(stderr,"LAB_PUBLISH opening_store\n");
+     int r=md_inode_store_open_exclusive(directory,&store);
++    fprintf(stderr,"LAB_PUBLISH open_done result=%d\n",r);
+     char previous[PATH_MAX];
+     if (!r) r=md_storage_directory_path(store->lifetime->root,previous,sizeof(previous));
+     if (!r) r=mdi_runtime_begin(store);
+     if (!r) {
++        fprintf(stderr,"LAB_PUBLISH rebasing_sources\n");
+         r=md_storage_sources_rebase(store->db,previous,destination);
+         store->sync_requested=1;
++        fprintf(stderr,"LAB_PUBLISH committing_sources\n");
+         r=mdi_commit(store,r);
++        fprintf(stderr,"LAB_PUBLISH commit_done result=%d\n",r);
+     }
+     md_inode_store_close(store);
+     return r;
+--- a/src/inode_db.c
++++ b/src/inode_db.c
+@@ -234,7 +234,15 @@
+     }
+     if (!mdi_window_retained(s)) s->cache_checked=0;
+     if (!result && s->write_transaction && s->overlay) result=mdi_overlay_flush(s);
+-    if (!result && !sqlite3_get_autocommit(s->db)) result = transaction(s, MDI_COMMIT);
++    if (!result && !sqlite3_get_autocommit(s->db)) {
++        struct timespec begin, end;
++        clock_gettime(CLOCK_MONOTONIC, &begin);
++        result = transaction(s, MDI_COMMIT);
++        clock_gettime(CLOCK_MONOTONIC, &end);
++        if (end.tv_sec - begin.tv_sec > 1)
++            fprintf(stderr, "LAB_DB sqlite_commit_seconds=%lld result=%d\n",
++                (long long)(end.tv_sec - begin.tv_sec), result);
++    }
+     if (!result && committed) *committed=1;
+     if (result) { if (!sqlite3_get_autocommit(s->db)) transaction(s, MDI_ROLLBACK); }
+     else result=mdi_events_committed(s);

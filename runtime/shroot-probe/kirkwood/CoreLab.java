@@ -111,7 +111,7 @@ public final class CoreLab extends Service {
                 ? List.of("restore", image.getAbsolutePath(), "--name", "corelab")
                 : List.of("install", image.getAbsolutePath(), "--rootfs", "--name", "corelab");
         var importer = run(command, args, root, log);
-        if (!importer.waitFor(25, TimeUnit.MINUTES)) {
+        if (!importer.waitFor(45, TimeUnit.MINUTES)) {
             importer.destroyForcibly();
             report(log, "import_timeout");
             return false;
