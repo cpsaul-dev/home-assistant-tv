@@ -83,3 +83,19 @@ bash build-fixture.sh --portable-backup ../build/runtime/jniLibs/arm64-v8a \
 A portable snapshot restores through Shroot's importer on the Android host,
 which reconstructs backing-file identities locally. It is not a raw copy of
 the source machine's namespace database.
+
+## Release signing
+
+To build a non-debuggable APK, provide the repository's existing release
+settings through `HOMERUNTIME_RELEASE_KEYSTORE`,
+`HOMERUNTIME_RELEASE_KEY_ALIAS`, `HOMERUNTIME_RELEASE_STORE_PASSWORD`, and
+`HOMERUNTIME_RELEASE_KEY_PASSWORD`. The build verifies the resulting APK.
+Keep the keystore and its passwords outside the checkout.
+
+An existing test installation can retain its package data only when
+Android accepts the release as an update. For a key change, use an
+authorized signing certificate lineage supplied through
+`HOMERUNTIME_RELEASE_LINEAGE`. Verify the update on a disposable install
+before applying any key change to a real installation. A disposable-key
+build confirmed that the fixture can be signed with a lineage, uses an
+APK Signature Scheme v3 signature, and disables the debuggable flag.

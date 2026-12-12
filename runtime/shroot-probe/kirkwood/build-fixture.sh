@@ -28,6 +28,9 @@ if [[ -n "$matter" ]]; then
 fi
 if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
     HOMERUNTIME_RELEASE_KEYSTORE=$(cd "$(dirname "$HOMERUNTIME_RELEASE_KEYSTORE")" && pwd)/$(basename "$HOMERUNTIME_RELEASE_KEYSTORE")
+    if [[ -n "${HOMERUNTIME_RELEASE_LINEAGE:-}" ]]; then
+        HOMERUNTIME_RELEASE_LINEAGE=$(cd "$(dirname "$HOMERUNTIME_RELEASE_LINEAGE")" && pwd)/$(basename "$HOMERUNTIME_RELEASE_LINEAGE")
+    fi
 fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 tools="$sdk/build-tools/36.0.0"
@@ -69,6 +72,12 @@ if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
              --ks-key-alias "$HOMERUNTIME_RELEASE_KEY_ALIAS"
              --ks-pass env:HOMERUNTIME_RELEASE_STORE_PASSWORD
              --key-pass env:HOMERUNTIME_RELEASE_KEY_PASSWORD)
+    if [[ -n "${HOMERUNTIME_RELEASE_LINEAGE:-}" ]]; then
+        # This fixture requires API 34, where APK Signature Scheme v3 is available.
+        signing+=(--lineage "$HOMERUNTIME_RELEASE_LINEAGE"
+                  --min-sdk-version 34 --rotation-min-sdk-version 33
+                  --v1-signing-enabled false --v2-signing-enabled false)
+    fi
 else
     signing=(--ks "$HOME/.android/debug.keystore" --ks-pass pass:android)
 fi
