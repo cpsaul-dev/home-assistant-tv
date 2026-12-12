@@ -322,3 +322,12 @@ Java file method. Replacing that method with byte-based I/O compiled,
 and the revised integrated APK still needs a device run after the
 Core image restore. No production cutover or destructive cleanup has
 been performed.
+
+The isolated 2026.12.2 restore reached its second archive pass and failed
+with device ENOSPC before publishing its catalog. The older test library
+was a disposable configuration with an already verified portable archive.
+It and the failed partial library were removed to recover space for a
+second restore. Production and the verified production checkpoint were
+kept. The new APK also preserves the existing Core port for migration;
+the existing clients can continue to use that address after cutover.
+Legacy data removal remains gated on a successful cutover.
