@@ -361,3 +361,14 @@ answered HTTP 401 on 18127 and Matter negotiated the WebSocket on
 the existing node online and available. Hogar was returned to the
 foreground. Wireless debugging was re-enabled for observation after
 the reboot. That transport was not used to start the new server.
+
+Casa Server was updated in place to the non-debuggable, signed APK using
+an Android signing lineage. The package replacement event resumed the
+service. Core returned 401 on 18127 and Matter switched protocols on
+39581. Hogar displayed the surviving lock without a command being sent.
+After checking both recovery archives, the previous server APK, the
+wireless lab APK, and the previous runtime directories were removed
+from Kirkwood. Available storage increased by approximately 8.63 GiB.
+The protected Mac backups were retained. Hogar and the Launcher were
+signed and verified, and the Launcher was not made the TV's default
+home activity as part of this migration.
