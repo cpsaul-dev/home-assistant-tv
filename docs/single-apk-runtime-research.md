@@ -353,3 +353,11 @@ before activating the new app. Core resumed using the existing HTTP port
 using its existing Home Assistant connection. No lock command was sent.
 The previous server and rollback copies are retained pending reboot and
 release verification.
+
+A physical reboot of the migrated installation succeeded. Android
+delivered the boot event and started Casa Server. Home Assistant
+answered HTTP 401 on 18127 and Matter negotiated the WebSocket on
+39581 after the accessory initialization completed. Matter reported
+the existing node online and available. Hogar was returned to the
+foreground. Wireless debugging was re-enabled for observation after
+the reboot. That transport was not used to start the new server.

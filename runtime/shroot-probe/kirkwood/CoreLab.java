@@ -24,7 +24,9 @@ public final class CoreLab extends Service {
         private static final String TAG = "CasaCoreBoot";
 
         @Override public void onReceive(android.content.Context context, Intent intent) {
-            if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+            String action = intent.getAction();
+            if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+                    && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
             if (!context.getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(START_ON_BOOT, false)) {
                 android.util.Log.i(TAG, "boot_start_disabled");
                 return;
@@ -37,7 +39,8 @@ public final class CoreLab extends Service {
                     return;
                 }
                 context.startForegroundService(new Intent(context, CoreLab.class).setAction(RUN_CONTINUOUSLY));
-                android.util.Log.i(TAG, "boot_start_requested");
+                android.util.Log.i(TAG, Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                        ? "updated_package_start_requested" : "boot_start_requested");
             } catch (IOException | IllegalStateException | SecurityException error) {
                 android.util.Log.w(TAG, "boot_start_rejected=" + error.getClass().getSimpleName());
             }

@@ -43,6 +43,7 @@ scratch=$(mktemp -d "$(dirname "$output")/.casa-apk-build.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
 cd "$scratch"
 mkdir -p classes assets lib/armeabi-v7a res/xml
+cp -R "$project/res/." res/
 cp "$project/lab_network.xml" res/xml/
 
 for part in cli guest_bootstrap guest_image guest_run guest_service guest_supervisor; do
