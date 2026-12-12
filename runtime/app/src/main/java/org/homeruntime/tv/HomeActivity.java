@@ -1389,6 +1389,7 @@ public class HomeActivity extends ComponentActivity {
             showLockHistory(device);
         });
         var back = panel.compactAction(secondary, R.string.setup_guide_back, view -> dialog.dismiss());
+        back.setFocusableInTouchMode(true);
         panel.showCompactDialog(dialog);
         back.requestFocus();
     }
