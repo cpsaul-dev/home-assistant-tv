@@ -26,6 +26,9 @@ matter=${CASA_MATTER_BACKUP:-}
 if [[ -n "$matter" ]]; then
     matter=$(cd "$(dirname "$matter")" && pwd)/$(basename "$matter")
 fi
+if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
+    HOMERUNTIME_RELEASE_KEYSTORE=$(cd "$(dirname "$HOMERUNTIME_RELEASE_KEYSTORE")" && pwd)/$(basename "$HOMERUNTIME_RELEASE_KEYSTORE")
+fi
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
@@ -55,10 +58,25 @@ fi
 
 javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java" "$project/LabActivity.java" "$project/MatterRuntime.java"
 "$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class
+manifest="$project/AndroidManifest.xml"
+if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
+    : "${HOMERUNTIME_RELEASE_STORE_PASSWORD:?Missing release keystore password}"
+    : "${HOMERUNTIME_RELEASE_KEY_ALIAS:?Missing release key alias}"
+    : "${HOMERUNTIME_RELEASE_KEY_PASSWORD:?Missing release key password}"
+    manifest="$scratch/AndroidManifest.xml"
+    sed 's/android:debuggable="true"/android:debuggable="false"/' "$project/AndroidManifest.xml" > "$manifest"
+    signing=(--ks "$HOMERUNTIME_RELEASE_KEYSTORE"
+             --ks-key-alias "$HOMERUNTIME_RELEASE_KEY_ALIAS"
+             --ks-pass env:HOMERUNTIME_RELEASE_STORE_PASSWORD
+             --key-pass env:HOMERUNTIME_RELEASE_KEY_PASSWORD)
+else
+    signing=(--ks "$HOME/.android/debug.keystore" --ks-pass pass:android)
+fi
+
 "$tools/aapt2" compile --dir res -o resources.zip
-"$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk resources.zip
+"$tools/aapt2" link -I "$platform" --manifest "$manifest" -o unsigned.apk resources.zip
 zip -q -0 unsigned.apk "${files[@]}"
 "$tools/zipalign" -f 4 unsigned.apk aligned.apk
 rm unsigned.apk
-"$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$output" aligned.apk
+"$tools/apksigner" sign "${signing[@]}" --out "$output" aligned.apk
 "$tools/apksigner" verify "$output"
