@@ -167,4 +167,14 @@
     <string name="device_history_empty">No hay cambios de estado registrados en las últimas 24 horas.</string>
     <string name="device_history_failed">El historial de Home Assistant no está disponible.</string>
     <string name="device_history_row">%1$s · %2$s</string>
+    <string name="home_tile_options">Opciones de %1$s</string>
+    <string name="home_tile_favorite">Añadir a favoritos</string>
+    <string name="home_tile_unfavorite">Quitar de favoritos</string>
+    <string name="home_tile_hide">Ocultar de Casa</string>
+    <string name="home_tile_earlier">Mover antes</string>
+    <string name="home_tile_later">Mover después</string>
+    <string name="home_hidden_tiles">Tarjetas ocultas</string>
+    <string name="home_hidden_tiles_empty">No hay tarjetas ocultas.</string>
+    <string name="home_tile_restore">Mostrar en Casa</string>
+    <string name="home_tile_restore_named">Mostrar %1$s en Casa</string>
 </resources>

@@ -72,6 +72,7 @@ final class NordicPanel {
         button.setPadding(dp(10), 0, dp(10), 0);
         button.setSingleLine(true);
         button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setGravity(Gravity.CENTER);
         var placement = new LinearLayout.LayoutParams(dp(112), dp(44));
         if (row.getChildCount() != 0) placement.setMarginStart(dp(10));
         row.addView(button, placement);
@@ -204,7 +205,8 @@ final class NordicPanel {
 
     void showEntityTiles(LinearLayout grid, java.util.List<HomeAssistant.Device> devices,
                          java.util.function.Consumer<HomeAssistant.Device> selected,
-                         java.util.function.Consumer<HomeAssistant.Device> held) {
+                         java.util.function.BiConsumer<View, HomeAssistant.Device> menu,
+                         java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved) {
         grid.removeAllViews();
         int columns = activity.getResources().getConfiguration().screenWidthDp >= 520 ? 2 : 1;
         LinearLayout row = null;
@@ -215,10 +217,7 @@ final class NordicPanel {
             }
             HomeAssistant.Device device = devices.get(i);
             Button tile = control(0, view -> selected.accept(device));
-            if (held != null) tile.setOnLongClickListener(view -> {
-                held.accept(device);
-                return true;
-            });
+
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(device.id());
             boolean lock = device.id().startsWith("lock.");
@@ -238,7 +237,39 @@ final class NordicPanel {
             tile.setPadding(dp(16), dp(10), dp(16), dp(10));
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
             if (i % columns != 0) placement.setMarginStart(dp(10));
-            row.addView(tile, placement);
+            if (menu == null) {
+                row.addView(tile, placement);
+                continue;
+            }
+
+            var container = new FrameLayout(activity);
+            row.addView(container, placement);
+            container.addView(tile, new FrameLayout.LayoutParams(-1, -1));
+            tile.setPaddingRelative(dp(16), dp(10), dp(58), dp(10));
+            var more = new android.widget.ImageButton(activity);
+            more.setImageDrawable(actionIcon(R.drawable.ic_home_more, 20));
+            more.setBackground(buttonBackground());
+            more.setContentDescription(activity.getString(R.string.home_tile_options, device.label()));
+            more.setOnClickListener(view -> menu.accept(view, device));
+            var buttonPosition = new FrameLayout.LayoutParams(dp(42), dp(42), Gravity.END | Gravity.CENTER_VERTICAL);
+            buttonPosition.setMarginEnd(dp(8));
+            container.addView(more, buttonPosition);
+
+            tile.setOnLongClickListener(view -> {
+                if (isTelevision() || !view.isInTouchMode()) {
+                    menu.accept(more, device);
+                    return true;
+                }
+                return view.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
+                        new View.DragShadowBuilder(view), device, 0);
+            });
+            container.setOnDragListener((view, event) -> {
+                if (!(event.getLocalState() instanceof HomeAssistant.Device source)) return false;
+                if (event.getAction() == android.view.DragEvent.ACTION_DROP) {
+                    if (!source.id().equals(device.id())) moved.accept(source, device);
+                }
+                return true;
+            });
         }
     }
 

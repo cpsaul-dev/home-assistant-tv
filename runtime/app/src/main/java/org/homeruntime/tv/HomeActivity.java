@@ -467,6 +467,7 @@ public class HomeActivity extends ComponentActivity {
         }
         panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         panel.action(R.string.devices_section, view -> showDeviceRegistry(() -> showSettings(back)));
+        panel.action(R.string.home_hidden_tiles, view -> showHiddenTiles(() -> showSettings(back)));
         if (settings.getBoolean("local_ready", false)) {
             panel.action(R.string.home_web_panel, view -> openServerPage("open_configured"));
         }
@@ -1258,10 +1259,11 @@ public class HomeActivity extends ComponentActivity {
                     displayedSnapshot = updated;
                     renderHome(updated);
                     if (focusFirstDevice && homeResumed) {
-                        var visible = isQuickHome() ? favoriteDevices(updated.devices()) : updated.devices();
+                        var visible = isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices()))
+                                : visibleDashboardDevices(updated.devices());
                         View first = null;
                         if (!isQuickHome()) {
-                            var favorites = explicitFavorites(updated.devices());
+                            var favorites = explicitFavorites(visible);
                             if (!favorites.isEmpty()) first = favoriteGrid.findViewWithTag(favorites.get(0).id());
                         }
                         if (first == null && !visible.isEmpty()) first = grid.findViewWithTag(visible.get(0).id());
@@ -1279,9 +1281,9 @@ public class HomeActivity extends ComponentActivity {
                     homeConnectionLabel.setVisibility(updated == null ? View.GONE : View.VISIBLE);
                 }
                 int statusText = updated == null ? R.string.entity_error
-                        : isQuickHome() ? favoriteDevices(updated.devices()).isEmpty()
+                        : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
-                        : updated.devices().isEmpty() ? R.string.home_devices_empty : 0;
+                        : visibleDashboardDevices(updated.devices()).isEmpty() ? R.string.home_devices_empty : 0;
                 status.setText(statusText == 0 ? "" : getText(statusText));
                 boolean confirmingLock = confirmLockState(connection, updated);
                 refresh.setEnabled(true);
@@ -1302,15 +1304,16 @@ public class HomeActivity extends ComponentActivity {
     private void renderHome(HomeAssistant.HomeSnapshot home) {
         View focus = getCurrentFocus();
         Object focusedEntity = focus == null ? null : focus.getTag();
+        var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
-            devicePanel.showEntityTiles(entityGrid, favoriteDevices(home.devices()), this::selectDevice, null);
+            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement != null) replacement.requestFocus();
             return;
         }
         var locks = new ArrayList<HomeAssistant.Device>();
         var phones = new ArrayList<HomeAssistant.Device>();
-        for (var device : home.devices()) {
+        for (var device : visibleDevices) {
             (HomeAssistant.isLock(device.id()) ? locks : phones).add(device);
         }
         var shown = java.util.EnumSet.of(Category.ALL);
@@ -1329,7 +1332,7 @@ public class HomeActivity extends ComponentActivity {
         }
         boolean all = category == Category.ALL;
         var devices = switch (category) {
-            case ALL -> home.devices();
+            case ALL -> visibleDevices;
             case SECURITY -> locks;
             case PRESENCE -> phones;
             case CLIMATE -> java.util.List.<HomeAssistant.Device>of();
@@ -1339,7 +1342,8 @@ public class HomeActivity extends ComponentActivity {
         var favorites = all ? explicitFavorites(devices) : java.util.List.<HomeAssistant.Device>of();
         favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
         favoriteGrid.setVisibility(favoriteHeading.getVisibility());
-        devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice, this::toggleFavorite);
+        devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice,
+                (anchor, device) -> showDashboardTileMenu(anchor, device, favorites), this::reorderDashboardTile);
         if (!favorites.isEmpty()) {
             devices = devices.stream().filter(device -> !favorites.contains(device))
                     .collect(java.util.stream.Collectors.toList());
@@ -1349,7 +1353,9 @@ public class HomeActivity extends ComponentActivity {
         devicePanel.showSensorTiles(sensorGrid, sensors);
         deviceHeading.setVisibility(devices.isEmpty() ? View.GONE : View.VISIBLE);
         entityGrid.setVisibility(deviceHeading.getVisibility());
-        devicePanel.showEntityTiles(entityGrid, devices, this::selectDevice, this::toggleFavorite);
+        var remaining = devices;
+        devicePanel.showEntityTiles(entityGrid, remaining, this::selectDevice,
+                (anchor, device) -> showDashboardTileMenu(anchor, device, remaining), this::reorderDashboardTile);
         cameraHeading.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
         cameraGrid.setVisibility(cameraHeading.getVisibility());
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera);
@@ -1362,6 +1368,85 @@ public class HomeActivity extends ComponentActivity {
             if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
         }
+    }
+
+    private java.util.List<HomeAssistant.Device> visibleDashboardDevices(java.util.List<HomeAssistant.Device> devices) {
+        var hidden = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
+        return orderedDashboardDevices(devices).stream().filter(device -> !hidden.contains(device.id()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    private java.util.List<HomeAssistant.Device> orderedDashboardDevices(java.util.List<HomeAssistant.Device> devices) {
+        var positions = new java.util.HashMap<String, Integer>();
+        String[] order = settings.getString("dashboard_tile_order", "").split("\n");
+        for (int i = 0; i < order.length; i++) positions.putIfAbsent(order[i], i);
+        var sorted = new ArrayList<>(devices);
+        sorted.sort(java.util.Comparator.comparingInt(device -> positions.getOrDefault(device.id(), Integer.MAX_VALUE)));
+        return sorted;
+    }
+
+    private void showDashboardTileMenu(View anchor, HomeAssistant.Device device,
+                                       java.util.List<HomeAssistant.Device> group) {
+        var menu = new android.widget.PopupMenu(this, anchor);
+        boolean favorite = settings.getStringSet("favorite_devices", java.util.Set.of()).contains(device.id());
+        menu.getMenu().add(0, 1, 0, favorite ? R.string.home_tile_unfavorite : R.string.home_tile_favorite);
+        menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
+        int index = group.indexOf(device);
+        if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
+        if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1 -> toggleFavorite(device);
+                case 2 -> {
+                    setDashboardTileHidden(device, true);
+                    if (displayedSnapshot != null) renderHome(displayedSnapshot);
+                }
+                case 3 -> reorderDashboardTile(device, group.get(index - 1));
+                case 4 -> reorderDashboardTile(device, group.get(index + 1));
+                default -> { return false; }
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void setDashboardTileHidden(HomeAssistant.Device device, boolean hide) {
+        var hidden = new java.util.HashSet<>(settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of()));
+        if (hide) hidden.add(device.id());
+        else hidden.remove(device.id());
+        settings.edit().putStringSet("hidden_dashboard_tiles", hidden).apply();
+    }
+
+    private void showHiddenTiles(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.home_hidden_tiles, true);
+        var hidden = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
+        var devices = displayedSnapshot == null ? java.util.List.<HomeAssistant.Device>of()
+                : displayedSnapshot.devices().stream().filter(device -> hidden.contains(device.id()))
+                        .collect(java.util.stream.Collectors.toList());
+        if (devices.isEmpty()) panel.status().setText(R.string.home_hidden_tiles_empty);
+        for (var device : devices) {
+            var restore = panel.action(R.string.home_tile_restore, view -> {
+                setDashboardTileHidden(device, false);
+                showHiddenTiles(back);
+            });
+            restore.setText(getString(R.string.home_tile_restore_named, device.label()));
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void reorderDashboardTile(HomeAssistant.Device source, HomeAssistant.Device target) {
+        if (displayedSnapshot == null || source.id().equals(target.id())) return;
+        var favorites = settings.getStringSet("favorite_devices", java.util.Set.of());
+        if (category == Category.ALL && favorites.contains(source.id()) != favorites.contains(target.id())) return;
+        var order = orderedDashboardDevices(displayedSnapshot.devices()).stream()
+                .map(HomeAssistant.Device::id).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        int destination = order.indexOf(target.id());
+        if (destination < 0 || !order.remove(source.id())) return;
+        order.add(destination, source.id());
+        settings.edit().putString("dashboard_tile_order", String.join("\n", order)).apply();
+        renderHome(displayedSnapshot);
     }
 
     private java.util.List<HomeAssistant.Device> favoriteDevices(java.util.List<HomeAssistant.Device> devices) {
