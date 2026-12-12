@@ -136,3 +136,12 @@ The Streamer fixture verifies the snapshot hash before packaging, uses
 Shroot's supported restore operation under the app UID, and performs guest
 and Python checks before startup. The native runtime is not obtained
 through a separately installed application.
+
+The Streamer accepted the checksummed portable snapshot and processed both
+archive passes, including all 182,075 entries, under the lab app UID. The
+worker reported the final transaction step, but did not publish the named
+instance before the 25-minute cutoff. Approximately 1.8 GiB remained free
+near the end of the run. The test did not reach the guest, Python or HTTP
+checks. The UTF-8 export issue is fixed in the lab workflow. The remaining
+blocker is the target's SQLite and filesystem finalization path, which
+requires finer instrumentation before another long attempt.
