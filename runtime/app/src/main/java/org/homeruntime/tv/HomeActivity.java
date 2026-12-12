@@ -177,6 +177,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private static final String SERVER_PACKAGE = "org.homeruntime.tv.server";
+    private static final String IN_APP_RUNTIME_PACKAGE = "org.casa.runtimecore";
     private final androidx.activity.result.ActivityResultLauncher<Intent> localLogin =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
                 if (result.getResultCode() == RESULT_OK) showClientReady();
@@ -254,11 +255,15 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private Intent serverIntent() {
-        if (getPackageManager().checkSignatures(getPackageName(), SERVER_PACKAGE)
-                != android.content.pm.PackageManager.SIGNATURE_MATCH) {
-            throw new ActivityNotFoundException();
+        var packages = getPackageManager();
+        var action = "org.homeruntime.tv.OPEN_SERVER_SETTINGS";
+        for (String provider : new String[]{SERVER_PACKAGE, IN_APP_RUNTIME_PACKAGE}) {
+            if (packages.checkSignatures(getPackageName(), provider)
+                    != android.content.pm.PackageManager.SIGNATURE_MATCH) continue;
+            var intent = new Intent(action).setPackage(provider);
+            if (intent.resolveActivity(packages) != null) return intent;
         }
-        return new Intent("org.homeruntime.tv.OPEN_SERVER_SETTINGS").setPackage(SERVER_PACKAGE);
+        throw new ActivityNotFoundException();
     }
 
     private void showLocalHome() {

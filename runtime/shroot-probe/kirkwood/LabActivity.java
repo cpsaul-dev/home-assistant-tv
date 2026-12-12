@@ -19,6 +19,12 @@ public final class LabActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         showControls();
+        String camera = getIntent().getStringExtra("open_camera");
+        if (camera != null && camera.matches("camera\\.[a-z0-9_]+")) {
+            openHome("/?more-info-entity-id=" + camera);
+        } else if (getIntent().getBooleanExtra("open_configured", false)) {
+            openHome("/");
+        }
     }
 
     private void showControls() {
@@ -39,7 +45,7 @@ public final class LabActivity extends Activity {
         panel.addView(launch);
         var open = new Button(this);
         open.setText("Open Home Assistant");
-        open.setOnClickListener(view -> openHome());
+        open.setOnClickListener(view -> openHome("/"));
         panel.addView(open);
         var settings = getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE);
         var lan = new CheckBox(this);
@@ -59,7 +65,7 @@ public final class LabActivity extends Activity {
     }
 
     @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    private void openHome() {
+    private void openHome(String path) {
         int port;
         try {
             port = CoreLab.configuredPort(getFilesDir());
@@ -81,7 +87,7 @@ public final class LabActivity extends Activity {
         });
         setContentView(browser);
         browser.requestFocus();
-        browser.loadUrl("http://127.0.0.1:" + port);
+        browser.loadUrl("http://127.0.0.1:" + port + path);
     }
 
     @SuppressWarnings("deprecation")

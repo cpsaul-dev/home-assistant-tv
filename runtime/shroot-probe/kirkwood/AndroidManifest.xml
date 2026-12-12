@@ -13,6 +13,10 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
             </intent-filter>
+            <intent-filter>
+                <action android:name="org.homeruntime.tv.OPEN_SERVER_SETTINGS"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
         </activity>
         <receiver android:name=".CoreLab$BootReceiver" android:exported="false">
             <intent-filter>
