@@ -257,3 +257,11 @@ on Kirkwood and the setting was returned to off. The shell's targeted
 test broadcast was rejected by the Streamer's Android build because
 `BOOT_COMPLETED` is protected. A real device restart remains required to
 verify delivery and startup. Production was left running.
+
+Continuous mode also retries unexpected exits with backoff and a limit
+of three consecutive failures. On Kirkwood, the test terminated only
+the ARM64 guest process owned by the lab APK. Shroot reported exit 137,
+the lab recorded its first retry, and authenticated-required Core API
+access returned (HTTP 401) without a second D-pad launch. The production
+Core and Matter endpoints returned 200 and 101. The lab was stopped
+and Hogar remained in the foreground at the end of the test.

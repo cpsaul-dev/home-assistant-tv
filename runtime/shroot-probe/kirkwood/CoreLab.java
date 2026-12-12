@@ -28,6 +28,7 @@ public final class CoreLab extends Service {
             context.startForegroundService(new Intent(context, CoreLab.class).setAction(RUN_CONTINUOUSLY));
         }
     }
+    private boolean continuous;
     private volatile Process coreProcess;
     private volatile boolean stopping;
 
@@ -42,13 +43,13 @@ public final class CoreLab extends Service {
                 .build());
         if (!started) {
             started = true;
-            boolean continuous = intent != null && RUN_CONTINUOUSLY.equals(intent.getAction());
+            continuous = intent == null || RUN_CONTINUOUSLY.equals(intent.getAction());
             new Thread(() -> {
                 try { testCore(continuous); }
                 finally { stopSelf(); }
             }, "casa-core-uid-lab").start();
         }
-        return START_NOT_STICKY;
+        return continuous ? START_STICKY : START_NOT_STICKY;
     }
 
     @Override public IBinder onBind(Intent intent) {
@@ -108,7 +109,9 @@ public final class CoreLab extends Service {
             var coreArguments = List.of("exec", "corelab", "--network", "host", "--bind-create",
                     config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
                     bootstrap, "--config", "/config");
+            int consecutiveFailures = 0;
             while (!stopping) {
+                long startedAt = android.os.SystemClock.elapsedRealtime();
                 var core = run(command, coreArguments, root, log);
                 coreProcess = core;
                 if (stopping) {
@@ -122,9 +125,21 @@ public final class CoreLab extends Service {
                 }
                 int exit = core.waitFor();
                 report(log, "core_exit=" + exit);
-                if (!continuous || exit != 100 || stopping) break;
-                report(log, "core_restart_requested");
-                Thread.sleep(1000);
+                if (!continuous || exit == 0 || stopping) break;
+                if (exit == 100) {
+                    report(log, "core_restart_requested");
+                    Thread.sleep(1000);
+                    continue;
+                }
+                if (android.os.SystemClock.elapsedRealtime() - startedAt >= 60_000) {
+                    consecutiveFailures = 0;
+                }
+                if (++consecutiveFailures > 3) {
+                    report(log, "core_retry_limit");
+                    break;
+                }
+                report(log, "core_retry=" + consecutiveFailures);
+                Thread.sleep(1000L << consecutiveFailures);
             }
         } catch (Exception | LinkageError error) {
             try { report(log, "error=" + error.getClass().getSimpleName()); }
