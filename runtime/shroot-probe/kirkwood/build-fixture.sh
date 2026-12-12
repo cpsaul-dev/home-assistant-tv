@@ -3,12 +3,12 @@
 set -euo pipefail
 
 asset=core.tar.gz
-if [[ ${1:-} == --prepared-library ]]; then
-    asset=prepared-library.tar.gz
-    shift
-fi
+case "${1:-}" in
+    --prepared-library) asset=prepared-library.tar.gz; shift ;;
+    --portable-backup) asset=portable-backup.tar.zst; shift ;;
+esac
 if [[ $# != 4 ]]; then
-    echo "Usage: $0 [--prepared-library] STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER ARCHIVE OUTPUT_APK" >&2
+    echo "Usage: $0 [--prepared-library|--portable-backup] STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER ARCHIVE OUTPUT_APK" >&2
     exit 2
 fi
 project=$(cd "$(dirname "$0")" && pwd)

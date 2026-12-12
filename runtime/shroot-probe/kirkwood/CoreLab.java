@@ -46,10 +46,12 @@ public final class CoreLab extends Service {
                 "--library", new File(root, "library").getAbsolutePath());
         try {
             report(log, "app_uid=" + android.os.Process.myUid());
-            if (Arrays.asList(getAssets().list("")).contains("prepared-library.tar.gz")) {
+            List<String> assets = Arrays.asList(getAssets().list(""));
+            if (assets.contains("prepared-library.tar.gz")) {
                 if (!unpackPreparedLibrary(root, log)) return;
             } else {
-                if (!importRootfs(command, root, log)) return;
+                boolean portable = assets.contains("portable-backup.tar.zst");
+                if (!importArchive(command, root, log, portable)) return;
             }
             if (!check(command, List.of("path", "corelab"), root, log, "library_lookup")) return;
             if (!check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check")) return;
@@ -96,16 +98,19 @@ public final class CoreLab extends Service {
         }
     }
 
-    private boolean importRootfs(List<String> command, File root, File log)
+    private boolean importArchive(List<String> command, File root, File log, boolean portable)
             throws IOException, InterruptedException {
-        File image = new File(root, "core.tar.gz");
+        String asset = portable ? "portable-backup.tar.zst" : "core.tar.gz";
+        File image = new File(root, asset);
         report(log, "copying_image");
-        try (var source = getAssets().open("core.tar.gz")) {
+        try (var source = getAssets().open(asset)) {
             Files.copy(source, image.toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
-        report(log, "importing_core");
-        var importer = run(command, List.of("install", image.getAbsolutePath(),
-                "--rootfs", "--name", "corelab"), root, log);
+        report(log, portable ? "restoring_portable_library" : "importing_core");
+        List<String> args = portable
+                ? List.of("restore", image.getAbsolutePath(), "--name", "corelab")
+                : List.of("install", image.getAbsolutePath(), "--rootfs", "--name", "corelab");
+        var importer = run(command, args, root, log);
         if (!importer.waitFor(25, TimeUnit.MINUTES)) {
             importer.destroyForcibly();
             report(log, "import_timeout");

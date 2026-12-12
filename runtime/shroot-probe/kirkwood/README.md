@@ -58,3 +58,24 @@ For diagnosis, apply `job-errors.patch` to the upstream source and build
 `shroot-cli` as well. Stage that CLI in place of `libshroot_cli.so` in the
 diagnostic native files. The planned checks resolve the catalog entry,
 run a guest program, and ask Python for its version before starting Core.
+
+## Portable export
+
+The Linux image worker defaults to the C locale without calling
+`setlocale`. The lab compared synthetic ASCII and non-ASCII names. With
+the UTF-8 adapter loaded, the native Linux worker imports and exports the
+non-ASCII fixture. Compile the adapter for Linux ARM64 and use it only in
+the disposable Linux environment performing the export:
+
+```sh
+clang --target=aarch64-linux-gnu -nostdlib -shared -fPIC -fuse-ld=lld \
+  -Wl,-z,noexecstack utf8-locale.c -o utf8-locale.so
+LD_PRELOAD=/path/to/utf8-locale.so shroot --library /path/to/clean/library \
+  backup corelab /path/to/corelab.tar.zst
+bash build-fixture.sh --portable-backup ../build/runtime/jniLibs/arm64-v8a \
+  /path/to/ndk-build/libshroot_guest_image.so /path/to/corelab.tar.zst /tmp/casa-portable-lab.apk
+```
+
+A portable snapshot restores through Shroot's importer on the Android host,
+which reconstructs backing-file identities locally. It is not a raw copy of
+the source machine's namespace database.
