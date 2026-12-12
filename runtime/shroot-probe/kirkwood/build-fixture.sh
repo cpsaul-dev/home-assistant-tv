@@ -6,16 +6,22 @@ asset=core.tar.gz
 case "${1:-}" in
     --prepared-library) asset=prepared-library.tar.gz; shift ;;
     --portable-backup) asset=portable-backup.tar.zst; shift ;;
+    --reuse-restored) asset=; shift ;;
 esac
-if [[ $# != 4 ]]; then
+if [[ -z "$asset" ]]; then expected=3; else expected=4; fi
+if [[ $# != "$expected" ]]; then
     echo "Usage: $0 [--prepared-library|--portable-backup] STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER ARCHIVE OUTPUT_APK" >&2
+    echo "       $0 --reuse-restored STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER OUTPUT_APK" >&2
     exit 2
 fi
 project=$(cd "$(dirname "$0")" && pwd)
 native=$(cd "$1" && pwd)
 worker=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
-rootfs=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
-output=$(cd "$(dirname "$4")" && pwd)/$(basename "$4")
+if [[ -n "$asset" ]]; then
+    rootfs=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+    shift
+fi
+output=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
@@ -28,12 +34,17 @@ for part in cli guest_bootstrap guest_image guest_run guest_service guest_superv
     cp "$native/libshroot_$part.so" lib/armeabi-v7a/
 done
 cp "$worker" lib/armeabi-v7a/libshroot_guest_image.so
-ln "$rootfs" "assets/$asset" 2>/dev/null || cp "$rootfs" "assets/$asset"
+cp "$project/loopback-homeassistant.py" assets/
+files=(classes.dex lib/armeabi-v7a/*.so assets/loopback-homeassistant.py)
+if [[ -n "$asset" ]]; then
+    ln "$rootfs" "assets/$asset" 2>/dev/null || cp "$rootfs" "assets/$asset"
+    files+=("assets/$asset")
+fi
 
 javac --release 11 -cp "$platform" -d classes "$project/CoreLab.java"
 "$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/CoreLab.class
 "$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" -o unsigned.apk
-zip -q -0 unsigned.apk classes.dex lib/armeabi-v7a/*.so "assets/$asset"
+zip -q -0 unsigned.apk "${files[@]}"
 "$tools/zipalign" -f 4 unsigned.apk aligned.apk
 rm unsigned.apk
 "$tools/apksigner" sign --ks "$HOME/.android/debug.keystore" --ks-pass pass:android --out "$output" aligned.apk

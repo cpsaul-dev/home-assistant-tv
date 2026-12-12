@@ -45,13 +45,22 @@ public final class CoreLab extends Service {
         var command = List.of(nativeDir + "/libshroot_cli.so", "--runtime", nativeDir,
                 "--library", new File(root, "library").getAbsolutePath());
         try {
+            Files.deleteIfExists(log.toPath());
+            report(log, "network_loopback_retest");
             report(log, "app_uid=" + android.os.Process.myUid());
-            List<String> assets = Arrays.asList(getAssets().list(""));
-            if (assets.contains("prepared-library.tar.gz")) {
-                if (!unpackPreparedLibrary(root, log)) return;
+            if (new File(root, "library/names/corelab.json").isFile()) {
+                report(log, "reusing_restored_library");
             } else {
-                boolean portable = assets.contains("portable-backup.tar.zst");
-                if (!importArchive(command, root, log, portable)) return;
+                List<String> assets = Arrays.asList(getAssets().list(""));
+                if (assets.contains("prepared-library.tar.gz")) {
+                    if (!unpackPreparedLibrary(root, log)) return;
+                } else if (assets.contains("portable-backup.tar.zst") || assets.contains("core.tar.gz")) {
+                    boolean portable = assets.contains("portable-backup.tar.zst");
+                    if (!importArchive(command, root, log, portable)) return;
+                } else {
+                    report(log, "library_missing");
+                    return;
+                }
             }
             if (!check(command, List.of("path", "corelab"), root, log, "library_lookup")) return;
             if (!check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check")) return;
@@ -64,9 +73,13 @@ public final class CoreLab extends Service {
                     + "  server_port: 39127\nonboarding:\napi:\nconfig:\nfrontend:\n")
                     .getBytes(StandardCharsets.UTF_8));
             report(log, "starting_core");
+            String bootstrap;
+            try (var source = getAssets().open("loopback-homeassistant.py")) {
+                bootstrap = new String(source.readAllBytes(), StandardCharsets.UTF_8);
+            }
             var core = run(command, List.of("exec", "corelab", "--network", "host", "--bind-create",
-                    config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-m",
-                    "homeassistant", "--config", "/config"), root, log);
+                    config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
+                    bootstrap, "--config", "/config"), root, log);
             if (core.waitFor(5, TimeUnit.MINUTES)) report(log, "core_exit=" + core.exitValue());
             else {
                 report(log, "core_timeout");
