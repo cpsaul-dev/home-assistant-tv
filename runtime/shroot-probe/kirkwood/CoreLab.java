@@ -18,6 +18,16 @@ public final class CoreLab extends Service {
     static final String RUN_CONTINUOUSLY = "org.casa.runtimecore.RUN_CONTINUOUSLY";
     static final String SETTINGS = "lab";
     static final String LAN_ENABLED = "lan";
+    static final String START_ON_BOOT = "start_on_boot";
+
+    public static final class BootReceiver extends android.content.BroadcastReceiver {
+        @Override public void onReceive(android.content.Context context, Intent intent) {
+            if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) return;
+            if (!context.getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(START_ON_BOOT, false)) return;
+            if (!new File(context.getFilesDir(), "library/names/corelab.json").isFile()) return;
+            context.startForegroundService(new Intent(context, CoreLab.class).setAction(RUN_CONTINUOUSLY));
+        }
+    }
     private volatile Process coreProcess;
     private volatile boolean stopping;
 

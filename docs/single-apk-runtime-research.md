@@ -249,3 +249,11 @@ Streamer, enabling the checkbox allowed a direct Mac response (HTTP 401).
 Disabling it restored the loopback-only listener (local HTTP 401 and no
 direct LAN response). The lab was stopped at the end of the test. Hogar
 held focus and production Core and Matter again responded.
+
+The lab has an opt-in boot setting. Its receiver starts the foreground
+runtime only after Android sends `BOOT_COMPLETED` and the private library
+has already been restored. D-pad changes to the setting were verified
+on Kirkwood and the setting was returned to off. The shell's targeted
+test broadcast was rejected by the Streamer's Android build because
+`BOOT_COMPLETED` is protected. A real device restart remains required to
+verify delivery and startup. Production was left running.

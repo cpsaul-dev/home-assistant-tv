@@ -49,6 +49,12 @@ public final class LabActivity extends Activity {
         lan.setOnCheckedChangeListener((view, enabled) ->
                 settings.edit().putBoolean(CoreLab.LAN_ENABLED, enabled).apply());
         panel.addView(lan);
+        var boot = new CheckBox(this);
+        boot.setText("Start Home Assistant when the device starts");
+        boot.setChecked(settings.getBoolean(CoreLab.START_ON_BOOT, false));
+        boot.setOnCheckedChangeListener((view, enabled) ->
+                settings.edit().putBoolean(CoreLab.START_ON_BOOT, enabled).apply());
+        panel.addView(boot);
         setContentView(panel);
         launch.requestFocus();
     }
