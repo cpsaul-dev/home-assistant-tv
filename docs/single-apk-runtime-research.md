@@ -279,3 +279,12 @@ The existing installation also needed a manual resume. Its installed
 Shizuku starter was run, Casa Server was reopened, and its normal Resume
 action restored Core and Matter (200 and 101). The lab was stopped with
 boot and LAN settings off, and Hogar held foreground focus.
+
+Before the second physical reboot, the package state was explicitly
+verified as unstopped after a 30-second delay. Both lab opt-ins were
+enabled. After sending the reboot command, the physical ADB transport
+and its TLS discovery record disappeared. The Mac did not receive an
+HTTP response from the lab during the observed interval. Without the
+physical connection, the boot receiver state and production recovery
+could not be verified. The receiver now logs whether it was delivered,
+whether it skipped startup, and whether Android rejected the request.
