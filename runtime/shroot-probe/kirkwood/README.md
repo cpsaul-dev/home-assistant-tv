@@ -1,7 +1,8 @@
 # Kirkwood compatibility fixture
 
 This fixture uses a separate package, `org.casa.runtimecore`, and starts a
-new Home Assistant instance on loopback port 39127 with empty configuration.
+new Home Assistant instance on loopback port 39127. On first run it
+creates a minimal configuration in the lab app's private storage.
 It packages the tested ARM64 CLI and helpers as executable payloads of a
 32-bit-installable diagnostic APK. This is a lab packaging choice for a
 32-bit Android userspace on a 64-bit kernel, not an Android ARMv7 native
@@ -22,7 +23,10 @@ its private storage, imports it under its Android UID, and reports stages
 to its private `lab.log`. It uses no Shizuku IPC or ADB connection. ADB can
 install, observe, and remove this debuggable fixture without interrupting
 the production app. The shell can start the bounded, permission-protected
-foreground service without bringing an activity to the foreground. The
+foreground service without bringing an activity to the foreground. The lab
+activity's D-pad button uses the continuous mode, which preserves the
+configuration file and has no five-minute diagnostic cutoff. Uninstalling
+the lab removes its private Shroot library and Home Assistant data. The
 instrumented worker reports the archive pass and entry count in the lab
 log without printing any filenames for successful entries.
 

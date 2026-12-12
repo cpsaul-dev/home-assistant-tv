@@ -189,3 +189,21 @@ the onboarding page and HTTP 401 on the API. Hogar regained window focus
 while the lab finished starting in the background.
 After the test, removal of the lab package was verified. Hogar held window
 focus and the existing Core and Matter endpoints returned 200 and 101.
+
+## Continuous-start trial
+
+The continuous-start build keeps Core running when launched from the lab's
+TV activity and preserves an existing `configuration.yaml`. The bounded
+ADB-triggered diagnostic remains available. The fresh APK was installed
+as a separate package on the physical Streamer and the D-pad started its
+foreground service. After about 12 minutes, Android `du -sk` reported
+4,488,941 KiB for the in-progress library and 718,776 KiB for the staged
+archive. These values exclude the installed APK and extracted native
+libraries and are an interim measurement, not an installation minimum.
+
+Both Home Runtime Gradle quality gates were exercised in the research
+checkout. Debug lint and unit tests passed. Server lint and APK
+verification passed when built with the prepared official-OCI server
+assets. The 13 LAN policy tests and two Core checkpoint tests also
+passed. These checks cover app and packaging regressions separately
+from the isolated on-device runtime trial.
