@@ -493,6 +493,11 @@ final class NordicPanel {
         return button;
     }
 
+    void presetIcon(Button button, int image) {
+        button.setCompoundDrawablePadding(dp(3));
+        button.setCompoundDrawablesRelative(null, actionIcon(image, 20), null, null);
+    }
+
     private Drawable actionIcon(int resource, int size) {
         Drawable icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(activity, resource).mutate();
         icon.setBounds(0, 0, dp(size), dp(size));

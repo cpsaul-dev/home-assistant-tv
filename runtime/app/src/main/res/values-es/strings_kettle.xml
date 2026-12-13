@@ -44,4 +44,10 @@
     <string name="kettle_more">Opciones</string>
     <string name="kettle_less">Ocultar opciones</string>
     <string name="kettle_custom_temperature">Personalizado</string>
+    <string name="kettle_use_coffee">Café</string>
+    <string name="kettle_use_tea">Té blanco</string>
+    <string name="kettle_use_rice">Harina de arroz</string>
+    <string name="kettle_use_milk">Leche</string>
+    <string name="kettle_use_probiotics">Probióticos</string>
+    <string name="kettle_preset_with_use">%1$s\n%2$s</string>
 </resources>

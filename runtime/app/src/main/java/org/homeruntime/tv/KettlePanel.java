@@ -219,6 +219,12 @@ final class KettlePanel {
             max = attributes.optDouble("max");
             step = attributes.optDouble("step");
             unit = attributes.optString("unit_of_measurement");
+            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && "°C".equals(unit)
+                    && presetOptions.contains("p40") && presetOptions.contains("p90") && step > 0) {
+                double base = min;
+                min = base + Math.max(0, Math.ceil((40 - base) / step - 1e-8)) * step;
+                max = base + Math.floor((Math.min(max, 90) - base) / step + 1e-8) * step;
+            }
             double positions = (max - min) / step;
             boolean usable = entity != null && Kettle.available(entity) && step > 0
                     && Double.isFinite(positions) && positions >= 1 && positions <= 10_000
@@ -324,6 +330,9 @@ final class KettlePanel {
                     renderPresets();
                     panel.resizeCompactDialog(dialog);
                 });
+                customTemperatureButton.setTextSize(13);
+                customTemperatureButton.setSingleLine(false);
+                panel.presetIcon(customTemperatureButton, R.drawable.ic_kettle_custom);
                 continue;
             }
             String choice = choices.get(i);
@@ -332,7 +341,27 @@ final class KettlePanel {
                 customTemperature = false;
                 load(Kettle.Control.PRESET, choice);
             });
-            button.setText(stateLabel(activity, choice));
+            String temperature = stateLabel(activity, choice);
+            int icon = switch (choice) {
+                case "p90" -> R.drawable.ic_kettle_coffee;
+                case "p80" -> R.drawable.ic_kettle_tea;
+                case "p70" -> R.drawable.ic_kettle_rice;
+                case "p50" -> R.drawable.ic_kettle_milk;
+                case "p40" -> R.drawable.ic_kettle_probiotics;
+                default -> 0;
+            };
+            int use = switch (choice) {
+                case "p90" -> R.string.kettle_use_coffee;
+                case "p80" -> R.string.kettle_use_tea;
+                case "p70" -> R.string.kettle_use_rice;
+                case "p50" -> R.string.kettle_use_milk;
+                case "p40" -> R.string.kettle_use_probiotics;
+                default -> 0;
+            };
+            if (icon != 0) panel.presetIcon(button, icon);
+            button.setText(use == 0 ? temperature
+                    : activity.getString(R.string.kettle_preset_with_use, temperature, activity.getString(use)));
+            button.setTextSize(13);
             button.setSingleLine(false);
             presetButtons.put(choice, button);
         }
@@ -411,8 +440,8 @@ final class KettlePanel {
             lines.add(activity.getString(R.string.kettle_physical_start));
             details.setText(String.join("\n", lines));
         }
-        sliders.forEach((control, slider) -> slider.render(kettle.entities().get(control)));
         renderPresets();
+        sliders.forEach((control, slider) -> slider.render(kettle.entities().get(control)));
         buttons.forEach((control, button) -> {
             var entity = kettle.entities().get(control);
             String label = activity.getString(labels.get(control));

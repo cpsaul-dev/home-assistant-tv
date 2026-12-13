@@ -196,3 +196,7 @@ En tamaño tablet, la pulsación larga abrió los ajustes de brillo sin accionar
 - [ ] En Matter, comprobar que el texto describe compartir un dispositivo conectado por Thread o Wi-Fi y que Volver usa el color de navegación. El alta Bluetooth conserva su pantalla propia.
 
 **Hogar 0.3.30**. Compilación, lint y pruebas unitarias aprobados. Los botones Guardar y Volver superan 4,5:1 de contraste con texto blanco, también con foco.
+- [ ] En la tarjeta táctil del hervidor, verificar los iconos y nombres de cada preajuste que ofrece la integración. Personalizado aplica el rango Xiaomi de 40–90 °C cuando se identifican ambos extremos, limitado por el mínimo, máximo y paso del dispositivo. No enviar ajustes al abrir la tarjeta.
+- [ ] En automatizaciones con varias etiquetas NFC o varios disparadores, comprobar que cada tarjeta tiene un margen de 8 dp y que Añadir disparador no toca la última tarjeta.
+
+La medición visual del margen en el emulador quedó pendiente debido a bloqueos de System UI. El código aplica el mismo desplazamiento que el ancho de la cortinilla y conserva el margen del panel principal.

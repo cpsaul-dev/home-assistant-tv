@@ -115,7 +115,9 @@ final class AutomationTriggerEditor {
             String title = tagIds(trigger).isEmpty() ? triggerLabel(trigger)
                     : activity.getString(R.string.automation_nfc_number, ++tagNumber);
             panel.compactAction(row, 0, view -> inspectTrigger(position, trigger)).setText(title);
-            rows.addView(row);
+            var placement = new LinearLayout.LayoutParams(-1, -2);
+            placement.topMargin = Math.round(8 * activity.getResources().getDisplayMetrics().density);
+            rows.addView(row, placement);
         }
         var ids = writableTags();
         String id = ids.isEmpty() ? "" : ids.get(0);
