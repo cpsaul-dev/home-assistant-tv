@@ -288,9 +288,9 @@
     <string name="home_room_delete">Delete room</string>
     <string name="home_room_delete_confirm">Delete %1$s from the dashboard?</string>
     <string name="home_interface_guide">Interface guide</string>
-    <string name="home_guide_rooms_tv">At the left edge, press ← for Rooms. Press → to return to the dashboard.</string>
-    <string name="home_guide_rooms_tablet">Open Rooms from the left edge to switch rooms or edit their devices.</string>
-    <string name="home_guide_rooms_phone">Tap Rooms beside + to switch rooms or edit their devices.</string>
+    <string name="home_guide_rooms_tv">At the left edge, press ← for Rooms and → to return. Hold OK on a room or All to edit rooms.</string>
+    <string name="home_guide_rooms_tablet">Open Rooms from the left edge. Touch and hold a room or All to edit rooms.</string>
+    <string name="home_guide_rooms_phone">Tap Rooms beside +. Touch and hold a room or All to edit rooms.</string>
     <string name="home_guide_tiles_tv">Press and hold OK on a tile for its options. Use the categories under Devices to filter the dashboard.</string>
     <string name="home_guide_tiles_touch">Touch and hold a tile for its options. Use the categories under Devices to filter the dashboard.</string>
     <string name="home_guide_add_device">Use + to add a device or manage integrations.</string>

@@ -81,3 +81,7 @@ Keep a safe copy of your Home Assistant configuration and Matter fabric outside 
 ![Room presets on Android TV](screenshots/hogar-room-presets-tv.png)
 
 To write an NFC tag, choose the NFC trigger in Automations and save. The phone writes the tag and replaces its previous NDEF content.
+
+Press and hold a room or **All** to open the room editor.
+
+![Editing rooms with the TV remote](screenshots/hogar-room-edit-tv.png)

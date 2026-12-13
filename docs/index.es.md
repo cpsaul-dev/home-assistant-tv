@@ -70,3 +70,7 @@ Guarda fuera de la aplicación una copia de la configuración de Home Assistant 
 ![Habitaciones predefinidas en Android TV](screenshots/hogar-room-presets-tv.png)
 
 Para grabar una etiqueta, elige el disparador NFC en Automatizaciones y guarda. El móvil graba la etiqueta y reemplaza el contenido NDEF anterior.
+
+Mantén pulsada una habitación o **Todas** para abrir el editor.
+
+![Edición de habitaciones con el mando](screenshots/hogar-room-edit-tv.png)

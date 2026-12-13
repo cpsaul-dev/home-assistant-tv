@@ -992,30 +992,24 @@ public class HomeActivity extends ComponentActivity {
         boolean sidebar = isTvClient() || config.smallestScreenWidthDp >= 600;
         int width = Math.min(config.screenWidthDp - 32, sidebar ? 268 : 320);
         var rooms = rooms();
-        int translucent = 0x9a101722;
+        int translucent = 0x80101722;
         panel.heading.setTextSize(sidebar ? 26 : 24);
         panel.heading.setTextColor(android.graphics.Color.WHITE);
         panel.content.setPadding(inset, sidebar ? inset * 2 : inset, inset, inset);
         var scroll = new ScrollView(this);
         scroll.addView(panel.content);
-        var drawerBody = new LinearLayout(this);
-        drawerBody.setOrientation(LinearLayout.VERTICAL);
-        drawerBody.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        var footer = new LinearLayout(this);
-        footer.setGravity(android.view.Gravity.END);
-        footer.setPadding(inset, 0, inset, inset);
-        drawerBody.addView(footer, new LinearLayout.LayoutParams(-1, -2));
         Runnable close;
         if (sidebar) {
             var drawer = new LinearLayout(this);
-            drawerBody.setBackgroundColor(translucent);
-            drawer.addView(drawerBody, new LinearLayout.LayoutParams(Math.round(width * density), -1));
+            scroll.setBackgroundColor(translucent);
+            drawer.addView(scroll, new LinearLayout.LayoutParams(Math.round(width * density), -1));
             var fade = new View(this);
             fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             fade.setBackground(new android.graphics.drawable.GradientDrawable(
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{translucent, 0x90101722, 0x69101722, 0x38101722, 0x10101722, 0x00101722}));
-            drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(52 * density), -1));
+                    new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
+                            0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
+            drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(88 * density), -1));
             Runnable previousBack = backAction;
             close = () -> {
                 closeRoomDrawer = null;
@@ -1028,8 +1022,8 @@ public class HomeActivity extends ComponentActivity {
             devicePanel.setRoomDrawer(drawer, width);
         } else {
             int maxHeight = Math.max(config.screenHeightDp - 160, 120);
-            int height = Math.round(Math.min(maxHeight, 178 + rooms.size() * 48) * density);
-            var popup = new android.widget.PopupWindow(drawerBody, Math.round(width * density), height, true);
+            int height = Math.round(Math.min(maxHeight, 126 + rooms.size() * 48) * density);
+            var popup = new android.widget.PopupWindow(scroll, Math.round(width * density), height, true);
             var surface = new android.graphics.drawable.GradientDrawable();
             surface.setColor(translucent);
             surface.setCornerRadius(inset);
@@ -1047,19 +1041,25 @@ public class HomeActivity extends ComponentActivity {
         first.setContentDescription(getString(R.string.home_rooms_all));
         first.setSelected(selectedRoom == null);
         panel.styleRoomDestination(first, R.drawable.ic_room_home);
+        enableRoomEditing(first, close, null);
         for (var room : rooms) {
             var button = panel.action(R.string.home_rooms, view -> chooseRoom(close, room.id()));
             button.setText(room.label());
             button.setSelected(room.id().equals(selectedRoom));
             panel.styleRoomDestination(button, room.icon().drawable);
+            enableRoomEditing(button, close, room);
             if (button.isSelected()) first = button;
         }
-        panel.roomControl(footer, R.string.home_rooms_edit, R.drawable.ic_home_edit, view -> {
-            close.run();
-            showRoomList(this::showHome, null);
-        });
         if (isTvClient()) first.setFocusableInTouchMode(true);
         first.post(first::requestFocus);
+    }
+
+    private void enableRoomEditing(Button button, Runnable close, Room room) {
+        button.setOnLongClickListener(view -> {
+            close.run();
+            showRoomList(this::showHome, room);
+            return true;
+        });
     }
 
     private void chooseRoom(Runnable close, String id) {

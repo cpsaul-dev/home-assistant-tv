@@ -215,19 +215,15 @@ final class NordicPanel {
     }
 
     void styleRoomNavigation(Button button) {
-        button.setTextColor(INK);
-        for (Drawable icon : button.getCompoundDrawablesRelative()) {
-            if (icon != null) icon.setTintList(ColorStateList.valueOf(INK));
-        }
-        var focused = shape(Color.WHITE);
-        focused.setStroke(dp(3), 0xff47668e);
+        button.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{Color.WHITE, INK}));
         var selected = shape(Color.WHITE);
         selected.setStroke(dp(1), 0xffadc3dc);
         var background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, focused);
+        background.addState(new int[]{android.R.attr.state_focused}, shape(INK_BLUE));
         background.addState(new int[]{android.R.attr.state_selected}, selected);
         background.addState(new int[0], shape(Color.WHITE));
-        button.setBackground(background);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null));
     }
 
     void styleRoomDestination(Button button, int image) {

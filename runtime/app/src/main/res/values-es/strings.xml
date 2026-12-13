@@ -284,9 +284,9 @@
     <string name="home_room_delete">Eliminar habitación</string>
     <string name="home_room_delete_confirm">¿Eliminar %1$s del panel de Hogar?</string>
     <string name="home_interface_guide">Guía de la interfaz</string>
-    <string name="home_guide_rooms_tv">En el borde izquierdo, pulsa ← para abrir Habitaciones. Pulsa → para volver al panel.</string>
-    <string name="home_guide_rooms_tablet">Abre Habitaciones en el lateral izquierdo para cambiar de estancia o editar sus dispositivos.</string>
-    <string name="home_guide_rooms_phone">Toca Habitaciones junto al + para cambiar de estancia o editar sus dispositivos.</string>
+    <string name="home_guide_rooms_tv">En el borde izquierdo, pulsa ← para abrir Habitaciones y → para volver. Mantén pulsado OK sobre una habitación o Todas para editarlas.</string>
+    <string name="home_guide_rooms_tablet">Abre Habitaciones en el lateral izquierdo. Mantén pulsada una habitación o Todas para editarlas.</string>
+    <string name="home_guide_rooms_phone">Toca Habitaciones junto al +. Mantén pulsada una habitación o Todas para editarlas.</string>
     <string name="home_guide_tiles_tv">Mantén pulsado OK sobre una tarjeta para ver sus opciones. Usa las categorías de Dispositivos para filtrar el panel.</string>
     <string name="home_guide_tiles_touch">Mantén pulsada una tarjeta para ver sus opciones. Usa las categorías de Dispositivos para filtrar el panel.</string>
     <string name="home_guide_add_device">Usa + para añadir un dispositivo o gestionar integraciones.</string>
