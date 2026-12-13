@@ -13,6 +13,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class NfcActions {
     private record Action(String server, String entity, String label, boolean confirm, String tagId) {}
 
+    private static final int PASSWORD_MIN_LENGTH = 12;
+    private static final int PASSWORD_MAX_LENGTH = 128;
+
     private final HomeActivity activity;
     private final Executor worker;
     private final NfcAdapter adapter;
@@ -37,10 +40,6 @@ final class NfcActions {
 
     private static String tagBehaviorKey(String origin, String tagId) {
         return origin + "\n" + tagId;
-    }
-
-    boolean hasWrittenTag(String tagId) {
-        return tagBehavior.contains(tagBehaviorKey(activity.nfcOrigin(), tagId));
     }
 
     void updateWrittenTagBehavior(java.util.List<String> ids, boolean confirm) {
@@ -72,13 +71,26 @@ final class NfcActions {
         }
         var message = panel.status();
         String id = java.util.UUID.randomUUID().toString();
-        var payload = NfcDoorTag.payload(id);
+        var password = new java.util.concurrent.atomic.AtomicReference<>("");
+        android.widget.EditText protection = adapter == null ? null : passwordField(R.string.nfc_password_optional);
+        if (protection != null) {
+            panel.formInput(protection);
+            protection.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
+                    password.set(value.toString());
+                }
+                @Override public void afterTextChanged(android.text.Editable value) {}
+            });
+        }
         var active = new AtomicBoolean(true);
         var writing = new AtomicBoolean();
         Runnable stop = () -> {
             active.set(false);
             reader = null;
             pause();
+            if (protection != null) protection.setText("");
+            password.set("");
         };
         Runnable close = () -> {
             stop.run();
@@ -120,21 +132,29 @@ final class NfcActions {
             try {
                 byte[] uid = tag.getId();
                 String key = uid == null ? "" : android.util.Base64.encodeToString(uid, android.util.Base64.NO_WRAP);
+                String passphrase = password.get();
+                if (!passphrase.isEmpty() && (passphrase.isBlank() || passphrase.length() < PASSWORD_MIN_LENGTH)) {
+                    throw new NfcDoorTag.WriteFailure(R.string.nfc_password_length);
+                }
+                if (!passphrase.isEmpty() && key.isEmpty()) {
+                    throw new NfcDoorTag.WriteFailure(R.string.nfc_tag_unsupported);
+                }
                 if (!key.isEmpty() && usedTags.contains(key)) {
                     throw new NfcDoorTag.WriteFailure(R.string.nfc_use_another_tag);
                 }
                 if (activity.nfcConnection(action.server()) == null) {
                     throw new NfcDoorTag.WriteFailure(R.string.nfc_connection_needed);
                 }
-                saved = save(id, action);
+                var payload = NfcDoorTag.payload(id, passphrase, uid);
+                saved = save(id, action, !passphrase.isEmpty());
                 if (!saved) throw new NfcDoorTag.WriteFailure(R.string.nfc_tag_action_failed);
                 NfcDoorTag.write(tag, payload);
+                retirePreviousBindings(id, action);
                 if (!key.isEmpty()) usedTags.add(key);
                 tagBehavior.edit().putBoolean(tagBehaviorKey(origin, tagId), confirm).apply();
                 activity.runOnUiThread(() -> {
                     if (!active.get() || !message.isAttachedToWindow()) return;
-                    reader = null;
-                    pause();
+                    stop.run();
                     message.setText(R.string.nfc_created);
                     writing.set(false);
                     finish.setText(hasNext ? R.string.nfc_next_tag : R.string.home_guide_done);
@@ -145,7 +165,10 @@ final class NfcActions {
                 if (saved) actions.edit().remove(id).apply();
                 int reason = R.string.nfc_write_failed;
                 if (exception instanceof NfcDoorTag.WriteFailure failure) reason = failure.message;
-                else if (exception instanceof android.nfc.TagLostException) reason = R.string.nfc_tag_lost;
+                else if (exception instanceof android.nfc.TagLostException || exception instanceof SecurityException) {
+                    reason = R.string.nfc_tag_lost;
+                }
+                Diagnostics.record(activity, "nfc_write_error_" + reason);
                 int errorMessage = reason;
                 writing.set(false);
                 activity.runOnUiThread(() -> {
@@ -156,15 +179,30 @@ final class NfcActions {
         resume();
     }
 
-    private boolean save(String id, Action action) {
+    private boolean save(String id, Action action, boolean encrypted) {
         try {
             var data = new org.json.JSONObject().put("server", action.server())
                     .put("entity", action.entity()).put("label", action.label())
-                    .put("confirm", action.confirm()).put("tag_id", action.tagId());
+                    .put("confirm", action.confirm()).put("tag_id", action.tagId()).put("encrypted", encrypted);
             return actions.edit().putString(id, data.toString()).commit();
         } catch (org.json.JSONException exception) {
             return false;
         }
+    }
+
+    private void retirePreviousBindings(String activeId, Action binding) {
+        var edit = actions.edit();
+        actions.getAll().forEach((id, value) -> {
+            if (activeId.equals(id) || !(value instanceof String text)) return;
+            try {
+                var old = new org.json.JSONObject(text);
+                if (binding.server().equals(old.optString("server"))
+                        && binding.tagId().equals(old.optString("tag_id"))) edit.remove(id);
+            } catch (org.json.JSONException ignored) {
+                // A malformed local entry cannot resolve to a valid action.
+            }
+        });
+        edit.apply();
     }
 
     void handle(Intent intent) {
@@ -177,15 +215,73 @@ final class NfcActions {
         }
         if (!scanning.compareAndSet(false, true)) return;
         new Thread(() -> {
-            Action action;
             try {
-                action = lookup(NfcDoorTag.action(intent));
+                var scan = NfcDoorTag.scan(intent);
+                if (scan != null && scan.encrypted()) {
+                    activity.runOnUiThread(() -> askPassword(scan));
+                } else {
+                    Action action = lookup(NfcDoorTag.action(scan, ""), false);
+                    activity.runOnUiThread(() -> finishScan(action));
+                }
             } catch (Exception exception) {
                 activity.runOnUiThread(() -> finishScan(null));
+            }
+        }, "casa-nfc-read").start();
+    }
+
+    private android.widget.EditText passwordField(int label) {
+        var field = new android.widget.EditText(activity);
+        field.setSingleLine(true);
+        field.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        field.setHint(label);
+        field.setSaveEnabled(false);
+        field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(PASSWORD_MAX_LENGTH)});
+        return field;
+    }
+
+    private void askPassword(NfcDoorTag.Scan scan) {
+        scanning.set(false);
+        if (activity.isDestroyed() || !unlocked()) return;
+        var dialog = new android.app.Dialog(activity);
+        prompt = dialog;
+        var panel = new NordicPanel(activity, R.string.nfc_protected_tag, true);
+        var field = passwordField(R.string.nfc_password);
+        panel.formInput(field);
+        var unlock = panel.primaryAction(R.string.nfc_password_unlock, view -> {
+            String password = field.getText().toString();
+            if (password.length() < PASSWORD_MIN_LENGTH) {
+                field.setError(activity.getString(R.string.nfc_password_length));
                 return;
             }
-            activity.runOnUiThread(() -> finishScan(action));
-        }, "casa-nfc-read").start();
+            view.setEnabled(false);
+            worker.execute(() -> {
+                Action action;
+                try {
+                    action = lookup(NfcDoorTag.action(scan, password), true);
+                } catch (java.security.GeneralSecurityException failure) {
+                    action = null;
+                }
+                Action result = action;
+                activity.runOnUiThread(() -> {
+                    if (!dialog.isShowing() || activity.isDestroyed()) return;
+                    if (result == null) {
+                        field.setError(activity.getString(R.string.nfc_password_failed));
+                        view.setEnabled(true);
+                        return;
+                    }
+                    dialog.dismiss();
+                    if (unlocked()) finishScan(result);
+                });
+            });
+        });
+        unlock.setFilterTouchesWhenObscured(true);
+        panel.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
+        dialog.setOnDismissListener(ignored -> {
+            field.setText("");
+            prompt = null;
+        });
+        panel.showCompactDialog(dialog);
     }
 
     private void finishScan(Action action) {
@@ -255,10 +351,11 @@ final class NfcActions {
         });
     }
 
-    private Action lookup(String id) {
+    private Action lookup(String id, boolean encrypted) {
         if (id == null) return null;
         try {
             var data = new org.json.JSONObject(actions.getString(id, ""));
+            if (data.optBoolean("encrypted") != encrypted) return null;
             Action result = new Action(data.getString("server"), data.getString("entity"),
                     data.getString("label"), data.optBoolean("confirm", true), data.optString("tag_id"));
             return !result.tagId().isEmpty() || HomeAssistant.isLock(result.entity())

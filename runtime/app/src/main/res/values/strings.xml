@@ -351,4 +351,10 @@
     <string name="home_device_closed">Closed</string>
     <string name="automation_target_device">Device</string>
     <string name="automation_select_device">Select device</string>
+    <string name="nfc_password_optional">Protect with password (optional)</string>
+    <string name="nfc_password">Tag password</string>
+    <string name="nfc_protected_tag">Protected NFC tag</string>
+    <string name="nfc_password_unlock">Read tag</string>
+    <string name="nfc_password_length">Use a password of at least 12 characters.</string>
+    <string name="nfc_password_failed">This password could not unlock the tag on this phone.</string>
 </resources>

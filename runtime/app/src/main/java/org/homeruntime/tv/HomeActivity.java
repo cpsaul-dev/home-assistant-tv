@@ -2246,7 +2246,7 @@ public class HomeActivity extends ComponentActivity {
                 loadingDevices = false;
                 if (isDestroyed()) return;
                 if (assistant != connection || !grid.isAttachedToWindow()) {
-                    if (entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
+                    if (entityGrid != null && entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
                     return;
                 }
                 boolean roomsChanged = !syncedRooms.equals(connection.roomRegistry());
@@ -2296,14 +2296,14 @@ public class HomeActivity extends ComponentActivity {
                     lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
-                    homeConnectionLabel.setVisibility(updated == null ? View.GONE : View.VISIBLE);
+                    homeConnectionLabel.setVisibility(updated == null ? View.INVISIBLE : View.VISIBLE);
                 }
                 int statusText = updated == null ? R.string.home_connection_failed
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
                         : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
                                 && updated.cameras().isEmpty() ? R.string.home_devices_empty : 0;
-                status.setText(statusText == 0 ? "" : getText(statusText));
+                NordicPanel.updateText(status, statusText == 0 ? "" : getText(statusText));
                 boolean confirmingLock = confirmLockState(connection, updated);
                 refresh.setEnabled(true);
                 refresh.setVisibility(updated == null ? View.VISIBLE : View.GONE);
@@ -2417,6 +2417,21 @@ public class HomeActivity extends ComponentActivity {
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera,
                 (anchor, camera) -> showRenameMenu(anchor, camera.id(), camera.label()));
         HomeAssistant.Weather observation = home.weather();
+        if (!(weather.getTag() instanceof java.util.Optional<?> rendered)
+                || !java.util.Objects.equals(rendered.orElse(null), observation)) {
+            weather.setTag(java.util.Optional.ofNullable(observation));
+            updateWeather(observation);
+        }
+        if (isTvClient() && focusedEntity instanceof String && focus != null && !focus.isAttachedToWindow()) {
+            View replacement = favoriteGrid.findViewWithTag(focusedEntity);
+            if (replacement == null) replacement = entityGrid.findViewWithTag(focusedEntity);
+            if (replacement == null) replacement = sensorGrid.findViewWithTag(focusedEntity);
+            if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
+            if (replacement != null) replacement.requestFocus();
+        }
+    }
+
+    private void updateWeather(HomeAssistant.Weather observation) {
         if (observation == null) {
             weather.setText(R.string.home_weather_unavailable);
             weather.setContentDescription(null);
@@ -2432,12 +2447,6 @@ public class HomeActivity extends ComponentActivity {
             icon.setTint(android.graphics.Color.WHITE);
             weather.setCompoundDrawablePadding(Math.round(5 * getResources().getDisplayMetrics().density));
             weather.setCompoundDrawablesRelative(icon, null, null, null);
-        }
-        if (isTvClient() && focusedEntity instanceof String && focus != null && !focus.isAttachedToWindow()) {
-            View replacement = favoriteGrid.findViewWithTag(focusedEntity);
-            if (replacement == null) replacement = entityGrid.findViewWithTag(focusedEntity);
-            if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
-            if (replacement != null) replacement.requestFocus();
         }
     }
 

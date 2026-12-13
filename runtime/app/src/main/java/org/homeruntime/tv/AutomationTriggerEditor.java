@@ -31,6 +31,7 @@ final class AutomationTriggerEditor {
     private final LinearLayout rows;
     private final List<JSONObject> triggers = new ArrayList<>();
     private final CheckBox confirm;
+    private final java.util.Set<String> originalTags;
     private JSONObject descriptions;
     private boolean discovered;
     private String previousTag = "";
@@ -49,6 +50,7 @@ final class AutomationTriggerEditor {
                 if (trigger != null) triggers.add(trigger);
             }
         }
+        originalTags = java.util.Set.copyOf(writableTags());
         rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(rows);
@@ -70,7 +72,7 @@ final class AutomationTriggerEditor {
     Runnable afterSave(String label, Runnable back) {
         var ids = writableTags();
         var pending = ids.stream().filter(id -> rewriteTags.contains(id)
-                || !activity.nfcActions().hasWrittenTag(id)).collect(java.util.stream.Collectors.toList());
+                || !originalTags.contains(id)).collect(java.util.stream.Collectors.toList());
         boolean required = confirm.isChecked();
         boolean changedBehavior = !ids.isEmpty() && required != activity.nfcActions().confirmsTag(ids.get(0));
         return () -> {

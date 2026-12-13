@@ -639,16 +639,20 @@ final class NordicPanel {
                 activity.getString(type), device.label(), detail));
 
         var icon = (ImageView) tile.getChildAt(0);
-        icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state())
+        int iconId = lock ? lockIcon(device.state())
                 : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
                 : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
-                : R.drawable.ic_home_device, 20));
+                : R.drawable.ic_home_device;
+        if (!Integer.valueOf(iconId).equals(icon.getTag())) {
+            icon.setTag(iconId);
+            icon.setImageDrawable(actionIcon(iconId, 20));
+        }
         var description = (LinearLayout) tile.getChildAt(1);
-        ((TextView) description.getChildAt(0)).setText(device.label());
+        updateText((TextView) description.getChildAt(0), device.label());
         int stateLabel = HomeActivity.deviceState(device.state());
         String compactDetail = !kettle && stateLabel == R.string.home_status_unavailable
                 ? activity.getString(R.string.home_tile_unavailable) : detail;
-        ((TextView) description.getChildAt(1)).setText(compactDetail);
+        updateText((TextView) description.getChildAt(1), compactDetail);
         if (menu == null) return;
         tile.setOnLongClickListener(view -> {
             if (!dragEnabled || isTelevision() || !view.isInTouchMode()) {
@@ -747,49 +751,61 @@ final class NordicPanel {
                          java.util.function.BiConsumer<View, HomeAssistant.Sensor> menu) {
         int width = activity.getResources().getConfiguration().screenWidthDp;
         int columns = quickHome ? 2 : width >= 800 ? 3 : width >= 480 ? 2 : 1;
-        var layout = java.util.List.of(sensors, columns);
-        if (layout.equals(grid.getTag())) return;
-        grid.setTag(layout);
-        grid.removeAllViews();
+        var ids = sensors.stream().map(HomeAssistant.Sensor::id).collect(java.util.stream.Collectors.toList());
+        var layout = java.util.List.of(ids, columns);
+        boolean reuse = layout.equals(grid.getTag());
+        if (!reuse) {
+            grid.setTag(layout);
+            grid.removeAllViews();
+        }
         var number = java.text.NumberFormat.getNumberInstance(activity.getResources()
                 .getConfiguration().getLocales().get(0));
         number.setMaximumFractionDigits(2);
         LinearLayout row = null;
         for (int i = 0; i < sensors.size(); i++) {
-            if (i % columns == 0) {
-                row = new DeviceTileRow(activity);
-                add(grid, row);
+            int column = i % columns;
+            if (column == 0) {
+                if (reuse) row = (LinearLayout) grid.getChildAt(i / columns);
+                else {
+                    row = new DeviceTileRow(activity);
+                    add(grid, row);
+                }
             }
             var sensor = sensors.get(i);
-            TextView tile = new TextView(activity);
+            TextView tile;
+            if (reuse) {
+                tile = (TextView) row.getChildAt(column);
+            } else {
+                tile = new TextView(activity);
+                tile.setTag(sensor.id());
+                tile.setTextColor(quickHome ? Color.WHITE : INK);
+                tile.setTextSize(15);
+                tile.setGravity(Gravity.CENTER_VERTICAL);
+                tile.setMinHeight(dp(58));
+                tile.setPadding(dp(12), dp(8), dp(12), dp(8));
+                tile.setBackground(shape(quickHome ? 0x18ffffff : 0xfffffbf4));
+                if (menu != null) {
+                    tile.setFocusable(true);
+                    var focusColors = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                            new int[]{Color.WHITE, INK});
+                    tile.setTextColor(focusColors);
+                    tile.setBackground(buttonBackground());
+                }
+                var placement = new LinearLayout.LayoutParams(0, -2, 1);
+                if (column > 0) placement.setMarginStart(dp(8));
+                row.addView(tile, placement);
+            }
+            if (menu != null) tile.setOnLongClickListener(view -> {
+                menu.accept(view, sensor);
+                return true;
+            });
             boolean available = Double.isFinite(sensor.value());
             String reading = available ? number.format(sensor.value())
                     : activity.getString(R.string.home_tile_unavailable);
             if (available && !sensor.unit().isBlank()) reading += " " + sensor.unit();
-            tile.setText(activity.getString(R.string.home_sensor_tile, sensor.label(), reading));
-            tile.setTextColor(quickHome ? Color.WHITE : INK);
-            tile.setTextSize(15);
-            tile.setGravity(Gravity.CENTER_VERTICAL);
-            tile.setMinHeight(dp(58));
-            tile.setPadding(dp(12), dp(8), dp(12), dp(8));
-            tile.setBackground(shape(quickHome ? 0x18ffffff : 0xfffffbf4));
-            if (menu != null) {
-                tile.setTag(sensor.id());
-                tile.setFocusable(true);
-                tile.setOnLongClickListener(view -> {
-                    menu.accept(view, sensor);
-                    return true;
-                });
-                var focusColors = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                        new int[]{Color.WHITE, INK});
-                tile.setTextColor(focusColors);
-                tile.setBackground(buttonBackground());
-            }
-            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
-            if (i % columns > 0) placement.setMarginStart(dp(8));
-            row.addView(tile, placement);
+            updateText(tile, activity.getString(R.string.home_sensor_tile, sensor.label(), reading));
         }
-        if (quickHome && row != null && sensors.size() % columns != 0) {
+        if (!reuse && quickHome && row != null && sensors.size() % columns != 0) {
             var space = new LinearLayout.LayoutParams(0, 0, 1);
             space.setMarginStart(dp(8));
             row.addView(new android.widget.Space(activity), space);
@@ -799,18 +815,33 @@ final class NordicPanel {
     void showCameraTiles(LinearLayout grid, java.util.List<HomeAssistant.Camera> cameras,
                          java.util.function.Consumer<HomeAssistant.Camera> onOpen,
                          java.util.function.BiConsumer<View, HomeAssistant.Camera> menu) {
-        grid.removeAllViews();
-        for (HomeAssistant.Camera camera : cameras) {
-            Button tile = control(0, view -> onOpen.accept(camera));
-            tile.setFocusableInTouchMode(isTelevision());
-            tile.setTag(camera.id());
-            tile.setText(camera.available() ? camera.label() : activity.getString(R.string.home_camera_offline, camera.label()));
+        var ids = cameras.stream().map(HomeAssistant.Camera::id).collect(java.util.stream.Collectors.toList());
+        boolean reuse = ids.equals(grid.getTag());
+        if (!reuse) {
+            grid.setTag(ids);
+            grid.removeAllViews();
+        }
+        for (int i = 0; i < cameras.size(); i++) {
+            var camera = cameras.get(i);
+            Button tile;
+            if (reuse) tile = (Button) grid.getChildAt(i);
+            else {
+                tile = control(0, null);
+                tile.setFocusableInTouchMode(isTelevision());
+                tile.setTag(camera.id());
+                add(grid, tile);
+            }
+            updateText(tile, camera.available() ? camera.label() : activity.getString(R.string.home_camera_offline, camera.label()));
+            tile.setOnClickListener(view -> onOpen.accept(camera));
             tile.setOnLongClickListener(view -> {
                 menu.accept(view, camera);
                 return true;
             });
-            add(grid, tile);
         }
+    }
+
+    static void updateText(TextView view, CharSequence text) {
+        if (!android.text.TextUtils.equals(view.getText(), text)) view.setText(text);
     }
 
     private boolean isTelevision() {

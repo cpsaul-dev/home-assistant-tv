@@ -259,7 +259,7 @@ final class KettlePanel {
         }
 
         private void showValue(String text) {
-            value.setText(text);
+            NordicPanel.updateText(value, text);
             androidx.core.view.ViewCompat.setStateDescription(bar, text);
         }
 
@@ -421,15 +421,15 @@ final class KettlePanel {
     }
 
     private void message(int message) {
-        status.setText(message);
+        NordicPanel.updateText(status, activity.getText(message));
         status.setVisibility(android.view.View.VISIBLE);
         panel.resizeCompactDialog(dialog);
     }
 
     private void render() {
-        temperature.setText(display(activity, kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE)));
+        NordicPanel.updateText(temperature, display(activity, kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE)));
         var action = kettle.entities().get(Kettle.Control.ACTION);
-        telemetry.setText(display(activity, action));
+        NordicPanel.updateText(telemetry, display(activity, action));
         if (details != null) {
             var lines = new java.util.ArrayList<String>();
             for (var control : new Kettle.Control[]{Kettle.Control.MODE, Kettle.Control.TARGET_TEMPERATURE,

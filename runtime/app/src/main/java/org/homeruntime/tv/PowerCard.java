@@ -112,7 +112,7 @@ final class PowerCard {
         stateLabel.setTextSize(25);
         stateLabel.setText(HomeActivity.deviceState(device.state()));
         message = panel.status();
-        message.setVisibility(View.GONE);
+        message.setText(R.string.power_loading);
         for (var setting : Setting.values()) {
             if (!light && setting != Setting.POWER) continue;
             var button = panel.compactAction(panel.content,
@@ -141,9 +141,11 @@ final class PowerCard {
         if (busy || !connected.getAsBoolean()) return;
         busy = true;
         if (observation == null) {
-            message.setVisibility(View.VISIBLE);
-            message.setText(R.string.power_loading);
-            panel.resizeCompactDialog(dialog);
+            NordicPanel.updateText(message, activity.getText(R.string.power_loading));
+            if (message.getVisibility() != View.VISIBLE) {
+                message.setVisibility(View.VISIBLE);
+                panel.resizeCompactDialog(dialog);
+            }
         }
         worker.execute(() -> {
             JSONObject current = null;

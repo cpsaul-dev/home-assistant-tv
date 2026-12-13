@@ -200,3 +200,8 @@ En tamaño tablet, la pulsación larga abrió los ajustes de brillo sin accionar
 - [ ] En automatizaciones con varias etiquetas NFC o varios disparadores, comprobar que cada tarjeta tiene un margen de 8 dp y que Añadir disparador no toca la última tarjeta.
 
 La medición visual del margen en el emulador quedó pendiente debido a bloqueos de System UI. El código aplica el mismo desplazamiento que el ancho de la cortinilla y conserva el margen del panel principal.
+- [ ] Con focos en sensores, cámaras y tarjetas, refrescar estados y mediciones. Las tarjetas conservan foco y posición con el mismo conjunto de entidades, y los cambios de meteo, hervidor y estado se actualizan sin reconstruir el resto.
+- [ ] Abrir una automatización que ya tiene una etiqueta NFC y añadir otra. Al guardar, solo se ofrece grabar la nueva. La opción de reescritura explícita sigue funcionando. Probar escritura sobre etiqueta NDEF existente, etiqueta formateable, etiqueta de solo lectura y retirada durante la escritura. Comprobar lectura de etiquetas Casa antiguas y de formato compacto.
+- [ ] Grabar una etiqueta protegida con una contraseña de al menos 12 caracteres. Probar contraseña errónea y correcta, la misma carga copiada a otra etiqueta, una instalación sin vínculo local y la lectura de etiquetas anteriores. Verificar que la validación de cercanía y confirmación de acciones sigue activa.
+
+**Hogar 0.3.32**. Pruebas unitarias de NFC verifican contraseña incorrecta, copia a un UID distinto y compatibilidad con los formatos anteriores. La prueba de escritura física y la revisión visual completa quedan pendientes.

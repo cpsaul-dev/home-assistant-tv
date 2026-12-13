@@ -347,4 +347,10 @@
     <string name="home_device_closed">Cerrado</string>
     <string name="automation_target_device">Dispositivo</string>
     <string name="automation_select_device">Elegir dispositivo</string>
+    <string name="nfc_password_optional">Proteger con contraseña (opcional)</string>
+    <string name="nfc_password">Contraseña de la etiqueta</string>
+    <string name="nfc_protected_tag">Etiqueta NFC protegida</string>
+    <string name="nfc_password_unlock">Leer etiqueta</string>
+    <string name="nfc_password_length">Usa una contraseña de al menos 12 caracteres.</string>
+    <string name="nfc_password_failed">No se pudo leer la etiqueta con esta contraseña en este móvil.</string>
 </resources>
