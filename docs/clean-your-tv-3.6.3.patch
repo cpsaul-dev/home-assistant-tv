@@ -1,0 +1,236 @@
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -13,8 +13,8 @@
+         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
+         minSdk 26
+         targetSdk 34
+-        versionCode 15
+-        versionName '3.6'
++        versionCode 18
++        versionName '3.6.3'
+     }
+ 
+     buildTypes {
+--- a/app/src/main/java/com/gathin/tvhome/MainActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/MainActivity.java
+@@ -838,6 +838,13 @@
+ 
+         btnInputs = findViewById(R.id.btnInputs);
+         View btnSettings = findViewById(R.id.btnSettings);
++        View btnCasa = findViewById(R.id.btnCasa);
++        Intent casa = new Intent("org.homeruntime.tv.OPEN_QUICK_HOME").setPackage("org.homeruntime.tv");
++        if (casa.resolveActivity(getPackageManager()) != null) {
++            btnCasa.setVisibility(View.VISIBLE);
++            btnCasa.setOnClickListener(v -> open(casa));
++        }
++
+         btnInputs.setOnClickListener(v -> showInputs());
+         btnWifi.setOnClickListener(v -> openNetworkPill());
+         btnVpn.setOnClickListener(v -> openVpnPill());
+@@ -938,18 +945,10 @@
+         btnWifi.setOnKeyListener(pillKeys);
+         btnVpn.setOnKeyListener(pillKeys);
+         btnSettings.setOnKeyListener(pillKeys);
++        btnCasa.setOnKeyListener(pillKeys);
+         btnReorder.setOnKeyListener(pillKeys);
+         btnLibraryTop.setOnKeyListener(pillKeys);
+         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
+-        if (advancedEffects) {
+-            List<View> pills = new ArrayList<>(Arrays.asList(btnInputs, btnWifi, btnVpn, btnReorder, btnLibraryTop, btnSettings));
+-            pills.addAll(topAppButtons);
+-            for (View button : pills) {
+-                button.setOnFocusChangeListener((view, focused) -> view.animate()
+-                        .scaleX(focused ? 1.04f : 1f).scaleY(focused ? 1.04f : 1f)
+-                        .setDuration(reducedMotion ? Motion.REDUCED_MS : 160).start());
+-            }
+-        }
+         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
+ 
+         // Hide the glass when focus leaves the tiles.
+@@ -2011,13 +2010,11 @@
+             }
+             heroShown = true;
+         } else if (changed) {
+-            if (advancedEffects) hero.animate().cancel();
+-            hero.animate().alpha(0f).translationX(-12 * density).setDuration(120).withEndAction(() -> {
+-                fillHero(position, label);
+-                hero.setY(y);
+-                hero.setTranslationX(12 * density);
+-                hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
+-            }).start();
++            hero.animate().cancel();
++            fillHero(position, label);
++            hero.setY(y);
++            hero.setTranslationX(0f);
++            hero.setAlpha(1f);
+             if (ambientGlow && advancedEffects) {
+                 transitionAmbient(color);
+             } else if (ambientGlow && color != ambientColor && glowSnap) {
+@@ -3694,17 +3691,20 @@
+         return popup;
+     }
+ 
+-    /** Drop in: fade and unfold from the top edge, hanging under the anchor pill. */
+     private void dropIn(PopupWindow popup, View panel, View anchor, int gravity) {
+-        panel.setAlpha(0f);
+-        panel.setPivotY(0f);
+-        panel.setScaleY(0.92f);
+-        panel.setTranslationY(-8 * density);
++        preparePopup(panel);
+         popup.showAsDropDown(anchor, 0, (int) (10 * density), gravity);
+-        panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(reducedMotion ? Motion.REDUCED_MS : 220)
+-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
++        fadePopup(panel);
+     }
+ 
++    private void preparePopup(View panel) {
++        panel.setAlpha(animations && !reducedMotion && ValueAnimator.areAnimatorsEnabled() ? 0f : 1f);
++    }
++
++    private void fadePopup(View panel) {
++        if (panel.getAlpha() == 0f) panel.animate().alpha(1f).setDuration(140).start();
++    }
++
+     private View addSeparator(LinearLayout rows) {
+         View line = new View(this);
+         line.setBackgroundColor(0x1FFFFFFF);
+@@ -3755,13 +3755,6 @@
+         View wifiRow = addInputRow(rows, popup, R.drawable.ic_wifi, getString(R.string.wifi), -1,
+                 () -> root.post(this::showWifiMenu));
+         showWifiStatus(wifiRow);
+-        addInputRow(rows, popup, R.drawable.ic_home_settings, getString(R.string.google_home), -1,
+-                () -> root.post(this::showGoogleHomeMenu));
+-        Intent casa = new Intent("org.homeruntime.tv.OPEN_QUICK_HOME").setPackage("org.homeruntime.tv");
+-        if (casa.resolveActivity(getPackageManager()) != null) {
+-            addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.casa_open), -1,
+-                    () -> open(casa));
+-        }
+         if (launcherSettingsButton) {
+             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,
+                     () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
+@@ -3787,40 +3780,6 @@
+         addSettingsMenuRow(rows, popup, R.string.back_to_gear_menu, () -> root.post(this::showTopMenu));
+         dropIn(popup, panel, anchor, getResources().getBoolean(R.bool.rtl_menu_bar) ? Gravity.START : Gravity.END);
+         networks.requestFocus();
+-    }
+-
+-    private void showGoogleHomeMenu() {
+-        View anchor = findViewById(R.id.btnSettings);
+-        View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
+-        LinearLayout rows = panel.findViewById(R.id.rows);
+-        PopupWindow popup = glassPopup(panel, (int) (320 * density));
+-        Intent homePanel = new Intent("com.google.android.libraries.tv.smarthome.intent.action.OPEN_SMART_HOME")
+-                .setPackage("com.google.android.apps.tv.dreamx");
+-        Intent googleHome = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+-                .setPackage("com.google.android.apps.tv.launcherx");
+-        boolean available = getPackageManager().resolveActivity(googleHome, 0) != null
+-                && getPackageManager().resolveActivity(homePanel, 0) != null;
+-        View initialFocus;
+-        if (available) {
+-            initialFocus = addInputRow(rows, popup, R.drawable.ic_home_settings,
+-                    getString(R.string.google_home_open), -1, () -> open(homePanel));
+-        } else {
+-            View message = getLayoutInflater().inflate(R.layout.item_input, rows, false);
+-            ((ImageView) message.findViewById(R.id.icon)).setImageResource(R.drawable.ic_home_settings);
+-            TextView title = message.findViewById(R.id.title);
+-            title.setSingleLine(false);
+-            title.setText(R.string.google_home_unavailable);
+-            message.findViewById(R.id.dot).setVisibility(View.GONE);
+-            message.findViewById(R.id.status).setVisibility(View.GONE);
+-            message.setFocusable(false);
+-            message.setClickable(false);
+-            message.getLayoutParams().height = Math.round(68 * density);
+-            rows.addView(message);
+-            initialFocus = null;
+-        }
+-        addSettingsMenuRow(rows, popup, R.string.back_to_gear_menu, () -> root.post(this::showTopMenu));
+-        dropIn(popup, panel, anchor, getResources().getBoolean(R.bool.rtl_menu_bar) ? Gravity.START : Gravity.END);
+-        (initialFocus != null ? initialFocus : rows.getChildAt(rows.getChildCount() - 1)).requestFocus();
+     }
+ 
+     private void showWifiStatus(View row) {
+@@ -3999,13 +3958,9 @@
+         if (at[1] + card.getHeight() + gap + height <= root.getHeight()) {
+             dropIn(popup, panel, card, Gravity.START);
+         } else {
+-            panel.setAlpha(0f);
+-            panel.setPivotY(height);
+-            panel.setScaleY(0.92f);
+-            panel.setTranslationY(8 * density);
++            preparePopup(panel);
+             popup.showAtLocation(root, Gravity.NO_GRAVITY, at[0], Math.max(0, at[1] - gap - height));
+-            panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(220)
+-                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
++            fadePopup(panel);
+         }
+         rows.getChildAt(0).requestFocus();
+     }
+--- a/app/src/main/res/layout/activity_main.xml
++++ b/app/src/main/res/layout/activity_main.xml
+@@ -371,6 +371,14 @@
+                     android:visibility="gone"
+                     android:contentDescription="@string/app_library"
+                     android:drawableStart="@drawable/ic_apps_pill"
++                    android:nextFocusDown="@+id/grid" />
++
++                <TextView
++                    android:id="@+id/btnCasa"
++                    style="@style/TopButtonIcon"
++                    android:visibility="gone"
++                    android:contentDescription="@string/casa_open"
++                    android:drawableStart="@drawable/ic_home_settings_pill"
+                     android:nextFocusDown="@+id/grid" />
+ 
+                 <TextView
+--- a/app/src/main/res/layout-iw/activity_main.xml
++++ b/app/src/main/res/layout-iw/activity_main.xml
+@@ -353,6 +353,14 @@
+                     style="@style/TopButton"
+                     android:text="@string/settings"
+                     android:drawableStart="@drawable/ic_settings"
++                    android:nextFocusDown="@+id/grid" />
++
++                <TextView
++                    android:id="@+id/btnCasa"
++                    style="@style/TopButtonIcon"
++                    android:visibility="gone"
++                    android:contentDescription="@string/casa_open"
++                    android:drawableStart="@drawable/ic_home_settings_pill"
+                     android:nextFocusDown="@+id/grid" />
+ 
+                 <TextView
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -4,8 +4,8 @@
+     <string name="inputs">Inputs</string>
+     <string name="wifi">Wi-Fi</string>
+     <string name="wifi_available_networks">Available networks</string>
+-    <string name="google_home_open">Open Google Home</string>
+-    <string name="google_home_unavailable">Google Home requires the original Google TV launcher to be enabled.</string>
++
++
+     <string name="back_to_gear_menu">Back to menu</string>
+     <string name="settings">Settings</string>
+     <string name="choose_input">Inputs</string>
+@@ -110,7 +110,7 @@
+     <string name="dock_edit_pick_place">Choose the dock place for this app and press OK. Back to cancel.</string>
+     <string name="reorder">Reorder apps</string>
+     <string name="tile_move">Move</string>
+-    <string name="google_home" translatable="false">Google Home</string>
++
+     <string name="move_one_hint">Use the arrows to move, OK to save, or Back to cancel.</string>
+     <string name="reorder_hint">OK picks up an app, arrows move it, Back places it. Back again to finish.</string>
+     <string name="reorder_not_saved">Couldn\'t save the new order</string>
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -4,8 +4,8 @@
+     <string name="inputs">Entradas</string>
+     <string name="wifi">Wi-Fi</string>
+     <string name="wifi_available_networks">Ver redes disponibles</string>
+-    <string name="google_home_open">Abrir Google Home</string>
+-    <string name="google_home_unavailable">Google Home requiere que el launcher original de Google TV esté habilitado.</string>
++
++
+     <string name="back_to_gear_menu">Volver al menú</string>
+     <string name="settings">Ajustes</string>
+     <string name="choose_input">Entradas</string>
