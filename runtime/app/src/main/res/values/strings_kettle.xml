@@ -35,4 +35,12 @@
     <string name="kettle_preset_50">50 °C</string>
     <string name="kettle_preset_40">40 °C</string>
     <string name="kettle_write_error">Home Assistant could not apply the request</string>
+    <string name="kettle_short_temperature">Keep warm</string>
+    <string name="kettle_short_duration">Duration</string>
+    <string name="kettle_short_preset">Preset</string>
+    <string name="kettle_short_auto_off">Auto-off</string>
+    <string name="kettle_short_cool">Cool down</string>
+    <string name="kettle_short_warm">Warm up</string>
+    <string name="kettle_more">Options</string>
+    <string name="kettle_less">Hide options</string>
 </resources>

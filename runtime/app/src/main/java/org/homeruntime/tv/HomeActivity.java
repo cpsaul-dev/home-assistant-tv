@@ -70,6 +70,11 @@ public class HomeActivity extends ComponentActivity {
     private boolean focusFirstDevice;
     private boolean dashboardDragMode;
     private HomeAssistant.HomeSnapshot displayedSnapshot;
+    private HomeAssistant.HomeSnapshot cachedDashboard;
+    private String cachedDashboardScope;
+    private String cachedHomeName = "";
+    private AutomationEditor automationEditor;
+    private String automationScope;
     private final Handler refreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshVisibleHome = this::refreshDevices;
     private long connectionRetryMs = 2_000;
@@ -131,7 +136,16 @@ public class HomeActivity extends ComponentActivity {
         int localPort = entry != null && "org.homeruntime.tv.LocalHomeEntry".equals(entry.getClassName())
                 ? getIntent().getIntExtra("local_server_port", 0) : 0;
         rememberLocalServer(localPort);
+        restoreDashboard(saved);
         showEntry();
+        if (saved != null && assistant != null && dashboardScope().equals(saved.getString("cache_scope"))) {
+            var list = saved.getBundle("automation_list");
+            if (list != null) {
+                automationEditor = new AutomationEditor(this, assistant, worker, this::showHome);
+                automationScope = dashboardScope();
+                automationEditor.restore(list);
+            }
+        }
         nfcActions.handle(getIntent());
     }
 
@@ -147,9 +161,41 @@ public class HomeActivity extends ComponentActivity {
                 stopDiscovery.run();
                 stopDiscovery = null;
             }
-            showEntry();
+            if (entityGrid == null || !entityGrid.isAttachedToWindow()) showEntry();
         }
         nfcActions.handle(intent);
+    }
+
+    private String dashboardScope() {
+        var scope = settings.getString("url", "") + "\n" + settings.getString("ciphertext", "");
+        return java.util.UUID.nameUUIDFromBytes(scope.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+
+    private void restoreDashboard(Bundle saved) {
+        String scope = dashboardScope();
+        if (saved != null && scope.equals(saved.getString("cache_scope"))) {
+            cachedDashboard = DashboardCache.decode(saved.getString("dashboard"));
+            cachedHomeName = saved.getString("dashboard_name", "");
+        }
+        if (cachedDashboard == null && scope.equals(settings.getString("dashboard_cache_scope", ""))) {
+            cachedDashboard = DashboardCache.decode(settings.getString("dashboard_cache", ""));
+            cachedHomeName = settings.getString("dashboard_cache_name", "");
+        }
+        if (cachedDashboard != null) cachedDashboardScope = scope;
+    }
+
+    @Override protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putString("cache_scope", dashboardScope());
+        if (cachedDashboard != null && dashboardScope().equals(cachedDashboardScope)) {
+            String encoded = DashboardCache.encode(cachedDashboard);
+            if (encoded.length() <= 100_000) out.putString("dashboard", encoded);
+            out.putString("dashboard_name", cachedHomeName);
+        }
+        if (automationEditor != null && dashboardScope().equals(automationScope)) {
+            var list = automationEditor.saveVisibleList();
+            if (list != null) out.putBundle("automation_list", list);
+        }
     }
 
     private void showEntry() {
@@ -355,7 +401,8 @@ public class HomeActivity extends ComponentActivity {
         connectionRetryMs = 2_000;
         NordicPanel panel = new NordicPanel(this, R.string.home, false, isQuickHome());
         devicePanel = panel;
-        displayedSnapshot = null;
+        displayedSnapshot = dashboardScope().equals(cachedDashboardScope) ? cachedDashboard : null;
+        if (displayedSnapshot == null) cachedHomeName = "";
         lastHomeNameReadMs = 0;
         homeConnectionLabel = isQuickHome() ? null : panel.homeConnectionLabel();
         focusFirstDevice = true;
@@ -467,6 +514,10 @@ public class HomeActivity extends ComponentActivity {
             panel.homeActions(this::showRooms, this::showHomeAddMenu, this::showHomeActionsMenu);
             panel.show(background().image);
             if (isPhoneClient()) panel.enablePhoneRoomAccess(this::showRooms);
+        }
+        if (displayedSnapshot != null) {
+            if (!cachedHomeName.isEmpty()) devicePanel.heading.setText(cachedHomeName);
+            renderHome(displayedSnapshot);
         }
         try {
             if (settings.contains("url")) {
@@ -584,7 +635,12 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showAutomations() {
-        new AutomationEditor(this, assistant, worker, this::showHome).show();
+        String scope = dashboardScope();
+        if (automationEditor == null || !scope.equals(automationScope)) {
+            automationEditor = new AutomationEditor(this, assistant, worker, this::showHome);
+            automationScope = scope;
+        }
+        automationEditor.showCached();
     }
 
     private record GuideStep(View anchor, int title, int message) {}
@@ -2058,6 +2114,20 @@ public class HomeActivity extends ComponentActivity {
                     if (entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
                     return;
                 }
+                if (updated != null) {
+                    String scope = dashboardScope();
+                    if (!scope.equals(cachedDashboardScope) || !updated.equals(cachedDashboard)) {
+                        String cache = DashboardCache.encode(updated);
+                        if (!cache.isEmpty() && cache.length() <= 100_000) {
+                            var editor = settings.edit().putString("dashboard_cache_scope", scope)
+                                    .putString("dashboard_cache", cache);
+                            if (!scope.equals(cachedDashboardScope)) editor.remove("dashboard_cache_name");
+                            editor.apply();
+                        }
+                    }
+                    cachedDashboard = updated;
+                    cachedDashboardScope = scope;
+                }
                 if (updated != null && !updated.equals(displayedSnapshot)) {
                     displayedSnapshot = updated;
                     renderHome(updated);
@@ -2077,7 +2147,11 @@ public class HomeActivity extends ComponentActivity {
                     }
                 }
                 if (!name.isEmpty()) {
-                    devicePanel.heading.setText(name);
+                    if (!name.contentEquals(devicePanel.heading.getText())) devicePanel.heading.setText(name);
+                    if (!name.equals(cachedHomeName) || !name.equals(settings.getString("dashboard_cache_name", ""))) {
+                        settings.edit().putString("dashboard_cache_name", name).apply();
+                    }
+                    cachedHomeName = name;
                     lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
@@ -2110,7 +2184,7 @@ public class HomeActivity extends ComponentActivity {
         sensorHeading.setVisibility(sensors.isEmpty() ? View.GONE : View.VISIBLE);
         sensorGrid.setVisibility(sensorHeading.getVisibility());
         devicePanel.showSensorTiles(sensorGrid, sensors, isQuickHome() ? null
-                : (anchor, sensor) -> showRenameMenu(anchor, sensor.id(), sensor.label()));
+                : (anchor, sensor) -> showSensorMenu(anchor, sensor, sensors));
     }
 
     private String readHomeName(HomeAssistant connection) {
@@ -2126,7 +2200,7 @@ public class HomeActivity extends ComponentActivity {
         Object focusedEntity = focus == null ? null : focus.getTag();
         var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
-            renderSensors(home.sensors());
+            renderSensors(visibleSensors(home.sensors()));
             devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null, false);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement != null) replacement.requestFocus();
@@ -2135,7 +2209,7 @@ public class HomeActivity extends ComponentActivity {
         var roomMembers = selectedRoom == null ? null
                 : settings.getStringSet("dashboard_room_members_" + selectedRoom, java.util.Set.of());
         if (roomMembers != null) visibleDevices.removeIf(device -> !roomMembers.contains(device.id()));
-        var roomSensors = home.sensors().stream()
+        var roomSensors = visibleSensors(home.sensors()).stream()
                 .filter(sensor -> roomMembers == null || roomMembers.contains(sensor.id()))
                 .collect(java.util.stream.Collectors.toList());
         var roomCameras = home.cameras().stream()
@@ -2252,7 +2326,7 @@ public class HomeActivity extends ComponentActivity {
                 case 1 -> toggleFavorite(device);
                 case 6 -> showDashboardRename(device.id(), device.label());
                 case 2 -> {
-                    setDashboardTileHidden(device, true);
+                    setDashboardTileHidden(device.id(), true);
                     if (displayedSnapshot != null) renderHome(displayedSnapshot);
                 }
                 case 3 -> reorderDashboardTile(device, group.get(index - 1));
@@ -2276,6 +2350,55 @@ public class HomeActivity extends ComponentActivity {
             return true;
         });
         menu.show();
+    }
+
+    private java.util.List<HomeAssistant.Sensor> orderedSensors(java.util.List<HomeAssistant.Sensor> sensors) {
+        var order = java.util.Arrays.asList(settings.getString("dashboard_sensor_order", "").split("\n"));
+        var positions = new java.util.HashMap<String, Integer>();
+        for (int i = 0; i < order.size(); i++) positions.putIfAbsent(order.get(i), i);
+        var sorted = new ArrayList<>(sensors);
+        sorted.sort(java.util.Comparator.comparingInt(sensor -> positions.getOrDefault(sensor.id(), Integer.MAX_VALUE)));
+        return sorted;
+    }
+
+    private java.util.List<HomeAssistant.Sensor> visibleSensors(java.util.List<HomeAssistant.Sensor> sensors) {
+        var hidden = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
+        return orderedSensors(sensors).stream().filter(sensor -> !hidden.contains(sensor.id()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    private void showSensorMenu(View anchor, HomeAssistant.Sensor sensor, java.util.List<HomeAssistant.Sensor> group) {
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
+        menu.getMenu().add(0, 1, 0, R.string.home_device_rename);
+        menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
+        int index = group.indexOf(sensor);
+        if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
+        if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1 -> showDashboardRename(sensor.id(), sensor.label());
+                case 2 -> {
+                    setDashboardTileHidden(sensor.id(), true);
+                    if (displayedSnapshot != null) renderHome(displayedSnapshot);
+                }
+                case 3 -> moveSensor(sensor.id(), group.get(index - 1).id());
+                case 4 -> moveSensor(sensor.id(), group.get(index + 1).id());
+                default -> { return false; }
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void moveSensor(String id, String target) {
+        if (displayedSnapshot == null) return;
+        var order = orderedSensors(displayedSnapshot.sensors()).stream().map(HomeAssistant.Sensor::id)
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        int destination = order.indexOf(target);
+        if (destination < 0 || !order.remove(id)) return;
+        order.add(destination, id);
+        settings.edit().putString("dashboard_sensor_order", String.join("\n", order)).apply();
+        renderHome(displayedSnapshot);
     }
 
     private void showDashboardRename(String id, String label) {
@@ -2344,10 +2467,10 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
-    private void setDashboardTileHidden(HomeAssistant.Device device, boolean hide) {
+    private void setDashboardTileHidden(String id, boolean hide) {
         var hidden = new java.util.HashSet<>(settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of()));
-        if (hide) hidden.add(device.id());
-        else hidden.remove(device.id());
+        if (hide) hidden.add(id);
+        else hidden.remove(id);
         settings.edit().putStringSet("hidden_dashboard_tiles", hidden).apply();
     }
 
@@ -2355,17 +2478,20 @@ public class HomeActivity extends ComponentActivity {
         backAction = back;
         var panel = new NordicPanel(this, R.string.home_hidden_tiles, true);
         var hidden = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
-        var devices = displayedSnapshot == null ? java.util.List.<HomeAssistant.Device>of()
-                : displayedSnapshot.devices().stream().filter(device -> hidden.contains(device.id()))
-                        .collect(java.util.stream.Collectors.toList());
-        if (devices.isEmpty()) panel.status().setText(R.string.home_hidden_tiles_empty);
-        for (var device : devices) {
+        var tiles = new java.util.LinkedHashMap<String, String>();
+        if (displayedSnapshot != null) {
+            displayedSnapshot.devices().forEach(device -> tiles.put(device.id(), device.label()));
+            displayedSnapshot.sensors().forEach(sensor -> tiles.put(sensor.id(), sensor.label()));
+        }
+        tiles.keySet().retainAll(hidden);
+        if (tiles.isEmpty()) panel.status().setText(R.string.home_hidden_tiles_empty);
+        tiles.forEach((id, label) -> {
             var restore = panel.action(R.string.home_tile_restore, view -> {
-                setDashboardTileHidden(device, false);
+                setDashboardTileHidden(id, false);
                 showHiddenTiles(back);
             });
-            restore.setText(getString(R.string.home_tile_restore_named, device.label()));
-        }
+            restore.setText(getString(R.string.home_tile_restore_named, label));
+        });
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
     }

@@ -132,10 +132,11 @@ final class PowerCard {
     private void load(Setting setting, Object value) {
         if (busy || !connected.getAsBoolean()) return;
         busy = true;
-        controls.values().forEach(button -> button.setEnabled(false));
-        message.setVisibility(View.VISIBLE);
-        message.setText(setting == null ? R.string.power_loading : R.string.kettle_sending);
-        panel.resizeCompactDialog(dialog);
+        if (observation == null) {
+            message.setVisibility(View.VISIBLE);
+            message.setText(R.string.power_loading);
+            panel.resizeCompactDialog(dialog);
+        }
         worker.execute(() -> {
             JSONObject current = null;
             try {
@@ -153,8 +154,12 @@ final class PowerCard {
                 boolean unconfirmedPower = setting == Setting.POWER && result != null
                         && !(Boolean.TRUE.equals(value) ? "on" : "off").equals(result.optString("state"));
                 boolean sent = setting != null && (setting != Setting.POWER || unconfirmedPower);
-                message.setVisibility(result == null || sent ? View.VISIBLE : View.GONE);
-                message.setText(result == null ? R.string.power_error : R.string.kettle_sent);
+                if (result == null || sent) {
+                    message.setText(result == null ? R.string.power_error : R.string.kettle_sent);
+                    message.setVisibility(View.VISIBLE);
+                } else {
+                    message.setVisibility(View.GONE);
+                }
                 panel.resizeCompactDialog(dialog);
             });
         });

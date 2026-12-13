@@ -4,6 +4,7 @@ import android.app.Dialog;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.Button;
+import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.text.NumberFormat;
@@ -23,6 +24,8 @@ final class KettlePanel {
     private final NordicPanel panel;
     private final TextView temperature;
     private final TextView telemetry;
+    private final TextView details;
+    private final EnumMap<Kettle.Control, Integer> labels = new EnumMap<>(Kettle.Control.class);
     private final TextView status;
     private final EnumMap<Kettle.Control, Button> buttons = new EnumMap<>(Kettle.Control.class);
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -43,28 +46,34 @@ final class KettlePanel {
         panel = new NordicPanel(activity, R.string.kettle_title, true, quickHome);
         if (!device.label().isBlank()) panel.heading.setText(device.label());
         temperature = panel.status();
-        temperature.setTextSize(32);
+        temperature.setTextSize(48);
+        temperature.setTypeface(android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL));
         telemetry = panel.status();
-        var note = panel.status();
-        note.setText(R.string.kettle_physical_start);
+        telemetry.setTextSize(14);
         status = panel.status();
-        status.setVisibility(android.view.View.GONE);
-        for (var control : Kettle.Control.values()) {
-            if (control == Kettle.Control.BLE_PAUSE || control == Kettle.Control.DUMP_CHARACTERISTICS) continue;
-            if (!control.domain.equals("sensor")) addControl(panel.content, control);
-        }
+        status.setVisibility(View.GONE);
+        addPair(Kettle.Control.KEEP_WARM_TEMPERATURE, Kettle.Control.KEEP_WARM_TIME_LIMIT);
+        addPair(Kettle.Control.PRESET, Kettle.Control.KEEP_WARM_TYPE);
+        var bottom = controlRow();
+        addControl(bottom, Kettle.Control.TURN_OFF_AFTER_BOIL, R.string.kettle_short_auto_off);
         var advanced = new LinearLayout(activity);
         advanced.setOrientation(LinearLayout.VERTICAL);
-        addControl(advanced, Kettle.Control.BLE_PAUSE);
-        addControl(advanced, Kettle.Control.DUMP_CHARACTERISTICS);
-        if (advanced.getChildCount() != 0) {
-            advanced.setVisibility(android.view.View.GONE);
-            panel.compactAction(panel.content, R.string.kettle_advanced, view -> {
-                advanced.setVisibility(advanced.isShown() ? android.view.View.GONE : android.view.View.VISIBLE);
-                panel.resizeCompactDialog(dialog);
-            });
-            panel.content.addView(advanced);
-        }
+        advanced.setVisibility(View.GONE);
+        details = panel.status();
+        panel.content.removeView(details);
+        advanced.addView(details);
+        details.setTextSize(14);
+        addControl(advanced, Kettle.Control.REFRESH, R.string.kettle_refresh);
+        addControl(advanced, Kettle.Control.BLE_PAUSE, R.string.kettle_ble_pause);
+        addControl(advanced, Kettle.Control.DUMP_CHARACTERISTICS, R.string.kettle_diagnostics);
+        var more = panel.compactAction(bottom, R.string.kettle_more, view -> {
+            boolean expanded = !advanced.isShown();
+            advanced.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            ((Button) view).setText(expanded ? R.string.kettle_less : R.string.kettle_more);
+            panel.resizeCompactDialog(dialog);
+        });
+        more.setSingleLine(false);
+        panel.content.addView(advanced);
         panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
         dialog.setOnDismissListener(ignored -> handler.removeCallbacks(poll));
     }
@@ -75,9 +84,28 @@ final class KettlePanel {
         load(null, null);
     }
 
-    private void addControl(LinearLayout container, Kettle.Control control) {
+    private LinearLayout controlRow() {
+        var row = new LinearLayout(activity);
+        row.setBaselineAligned(false);
+        var placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.bottomMargin = Math.round(6 * activity.getResources().getDisplayMetrics().density);
+        panel.content.addView(row, placement);
+        return row;
+    }
+
+    private void addPair(Kettle.Control first, Kettle.Control second) {
+        if (!kettle.entities().containsKey(first) && !kettle.entities().containsKey(second)) return;
+        var row = controlRow();
+        addControl(row, first, first == Kettle.Control.PRESET ? R.string.kettle_short_preset : R.string.kettle_short_temperature);
+        addControl(row, second, second == Kettle.Control.KEEP_WARM_TYPE ? R.string.kettle_mode : R.string.kettle_short_duration);
+    }
+
+    private void addControl(LinearLayout container, Kettle.Control control, int label) {
         if (!kettle.entities().containsKey(control)) return;
-        buttons.put(control, panel.compactAction(container, control.label, view -> choose(control)));
+        var button = panel.compactAction(container, label, view -> choose(control));
+        button.setSingleLine(false);
+        labels.put(control, label);
+        buttons.put(control, button);
     }
 
     private void load(Kettle.Control control, Object value) {
@@ -114,7 +142,8 @@ final class KettlePanel {
                             : control == null ? R.string.kettle_read_error : R.string.kettle_write_error);
                 } else if (control != null) {
                     message(accepted ? R.string.kettle_sent : R.string.kettle_read_error);
-                } else if (status.getText().toString().equals(activity.getString(R.string.kettle_read_error))) {
+                } else if (status.getVisibility() == View.VISIBLE
+                        && !status.getText().toString().equals(activity.getString(R.string.kettle_write_error))) {
                     status.setVisibility(android.view.View.GONE);
                     panel.resizeCompactDialog(dialog);
                 }
@@ -131,18 +160,38 @@ final class KettlePanel {
 
     private void render() {
         temperature.setText(display(activity, kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE)));
+        var action = kettle.entities().get(Kettle.Control.ACTION);
+        telemetry.setText(display(activity, action));
         var lines = new java.util.ArrayList<String>();
-        for (var control : new Kettle.Control[]{Kettle.Control.ACTION, Kettle.Control.MODE,
-                Kettle.Control.TARGET_TEMPERATURE, Kettle.Control.KEEP_WARM_ELAPSED}) {
+        for (var control : new Kettle.Control[]{Kettle.Control.MODE, Kettle.Control.TARGET_TEMPERATURE,
+                Kettle.Control.KEEP_WARM_ELAPSED}) {
             var entity = kettle.entities().get(control);
             if (entity != null) lines.add(activity.getString(control.label) + " · " + display(activity, entity));
         }
-        telemetry.setText(String.join("\n", lines));
+        lines.add(activity.getString(R.string.kettle_physical_start));
+        details.setText(String.join("\n", lines));
         buttons.forEach((control, button) -> {
             var entity = kettle.entities().get(control);
-            String label = activity.getString(control.label);
+            String label = activity.getString(labels.get(control));
             boolean push = control.domain.equals("button");
-            button.setText(entity == null || push ? label : label + " · " + display(activity, entity));
+            String value = display(activity, entity);
+            if (control == Kettle.Control.KEEP_WARM_TYPE && entity != null) {
+                value = switch (entity.optString("state")) {
+                    case "cool_down" -> activity.getString(R.string.kettle_short_cool);
+                    case "warm_up" -> activity.getString(R.string.kettle_short_warm);
+                    default -> value;
+                };
+            }
+            String text = entity == null || push ? label : value + "\n" + label;
+            var caption = new android.text.SpannableString(text);
+            if (!push && entity != null) {
+                caption.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                        0, value.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                caption.setSpan(new android.text.style.RelativeSizeSpan(0.82f), value.length() + 1,
+                        text.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+            if (!android.text.TextUtils.equals(button.getText(), caption)) button.setText(caption);
+            button.setContentDescription(activity.getString(control.label) + (push ? "" : " · " + value));
             button.setEnabled(entity != null && !"unavailable".equals(entity.optString("state"))
                     && (push || control.domain.equals("select") || Kettle.available(entity)));
         });

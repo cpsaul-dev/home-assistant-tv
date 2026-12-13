@@ -28,6 +28,8 @@ final class AutomationEditor {
     private List<HomeAssistant.AutomationEntity> unclassified = List.of();
     private NordicPanel panel;
     private TextView status;
+    private TextView listAnchor;
+    private boolean loaded;
     private String lastSavedId = "";
 
     AutomationEditor(HomeActivity activity, HomeAssistant assistant, Executor worker, Runnable back) {
@@ -35,6 +37,71 @@ final class AutomationEditor {
         this.assistant = assistant;
         this.worker = worker;
         this.back = back;
+    }
+
+    void showCached() {
+        if (loaded) showList();
+        else show();
+    }
+
+    android.os.Bundle saveVisibleList() {
+        if (!loaded || status != listAnchor || !status.isAttachedToWindow()) return null;
+        try {
+            var entries = new JSONArray();
+            for (var entry : catalog) {
+                int group = manual.contains(entry) ? 1 : automatic.contains(entry) ? 2 : unclassified.contains(entry) ? 3 : 0;
+                entries.put(new JSONObject().put("id", entry.id()).put("label", entry.label())
+                        .put("state", entry.state()).put("config", entry.configId()).put("open", entry.canOpen()).put("group", group));
+            }
+            String encoded = entries.toString();
+            if (encoded.length() > 100_000) return null;
+            var saved = new android.os.Bundle();
+            saved.putString("entries", encoded);
+            var scroll = listScroll();
+            if (scroll != null) saved.putInt("scroll", scroll.getScrollY());
+            return saved;
+        } catch (JSONException invalid) {
+            return null;
+        }
+    }
+
+    void restore(android.os.Bundle saved) {
+        try {
+            var entries = new JSONArray(saved.getString("entries", "[]"));
+            var all = new ArrayList<HomeAssistant.AutomationEntity>();
+            var manualEntries = new ArrayList<HomeAssistant.AutomationEntity>();
+            var automaticEntries = new ArrayList<HomeAssistant.AutomationEntity>();
+            var otherEntries = new ArrayList<HomeAssistant.AutomationEntity>();
+            for (int i = 0; i < entries.length(); i++) {
+                var item = entries.getJSONObject(i);
+                var entry = new HomeAssistant.AutomationEntity(item.getString("id"), item.getString("label"),
+                        item.getString("state"), item.getString("config"), item.getBoolean("open"));
+                all.add(entry);
+                switch (item.getInt("group")) {
+                    case 1 -> manualEntries.add(entry);
+                    case 2 -> automaticEntries.add(entry);
+                    case 3 -> otherEntries.add(entry);
+                    default -> { }
+                }
+            }
+            catalog = all;
+            manual = manualEntries;
+            automatic = automaticEntries;
+            unclassified = otherEntries;
+            loaded = true;
+            showList();
+            var scroll = listScroll();
+            if (scroll != null) scroll.post(() -> scroll.scrollTo(0, saved.getInt("scroll")));
+        } catch (JSONException invalid) {
+            show();
+        }
+    }
+
+    private android.widget.ScrollView listScroll() {
+        for (var parent = status.getParent(); parent != null; parent = parent.getParent()) {
+            if (parent instanceof android.widget.ScrollView scroll) return scroll;
+        }
+        return null;
     }
 
     void show() {
@@ -78,6 +145,7 @@ final class AutomationEditor {
                 manual = manualEntries;
                 automatic = automaticEntries;
                 unclassified = unclassifiedEntries;
+                loaded = true;
                 showList();
             };
         }, R.string.entity_error);
@@ -85,6 +153,7 @@ final class AutomationEditor {
 
     private void showList() {
         screen(R.string.home_automations, back);
+        listAnchor = status;
         panel.headerAction(R.string.automation_create, R.drawable.ic_home_add,
                 view -> controlForm(UUID.randomUUID().toString(), new JSONObject(), null, this::showList));
         if (!lastSavedId.isEmpty()) {

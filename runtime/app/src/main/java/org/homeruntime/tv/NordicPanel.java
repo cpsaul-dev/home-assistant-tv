@@ -311,51 +311,23 @@ final class NordicPanel {
 
     View roomDestination(String label, String accessibleLabel, int image, boolean active,
                          View.OnClickListener listener) {
-        var row = new LinearLayout(activity);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setFocusable(true);
-        row.setFocusableInTouchMode(isTelevision());
-        row.setSelected(active);
-        row.setOnClickListener(listener);
-        row.setContentDescription(accessibleLabel);
-        row.setTooltipText(accessibleLabel);
-        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-            @Override public void onInitializeAccessibilityNodeInfo(View view,
-                    android.view.accessibility.AccessibilityNodeInfo info) {
-                super.onInitializeAccessibilityNodeInfo(view, info);
-                info.setClassName(Button.class.getName());
-            }
-        });
-        var icon = new ImageView(activity);
-        icon.setScaleType(ImageView.ScaleType.CENTER);
-        icon.setImageDrawable(actionIcon(image, 20));
-        icon.setDuplicateParentStateEnabled(true);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        var selected = shape(Color.WHITE);
-        selected.setStroke(dp(1), 0xffadc3dc);
-        var background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, shape(INK_BLUE));
-        background.addState(new int[]{android.R.attr.state_selected}, selected);
-        background.addState(new int[0], shape(Color.WHITE));
-        icon.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null));
-        row.addView(icon, new LinearLayout.LayoutParams(0, dp(42), 1f));
-
-        var name = new TextView(activity);
-        name.setText(label);
-        name.setTextColor(Color.WHITE);
-        name.setTextSize(15);
-        name.setMaxLines(2);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if (active) name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        var namePlacement = new LinearLayout.LayoutParams(0, -2, 2f);
-        name.setPaddingRelative(dp(8), 0, 0, 0);
-        row.addView(name, namePlacement);
-
+        var button = control(0, listener);
+        button.setText(label);
+        button.setTextSize(15);
+        button.setSingleLine(false);
+        button.setMaxLines(2);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setSelected(active);
+        button.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
+        button.setContentDescription(accessibleLabel);
+        button.setTooltipText(accessibleLabel);
+        button.setMinHeight(dp(44));
+        button.setPaddingRelative(dp(12), dp(6), dp(12), dp(6));
+        roomIcon(button, image);
         var position = new LinearLayout.LayoutParams(-1, -2);
-        position.topMargin = dp(5);
-        content.addView(row, position);
-        return row;
+        position.topMargin = dp(6);
+        content.addView(button, position);
+        return button;
     }
 
     View roomControl(LinearLayout row, int label, int image, View.OnClickListener listener) {
@@ -859,7 +831,9 @@ final class NordicPanel {
     private void sizeDialog(android.view.Window window, ScrollView scroll, int width, int maxHeight) {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        window.setLayout(width, Math.min(scroll.getMeasuredHeight(), maxHeight));
+        int height = Math.min(scroll.getMeasuredHeight(), maxHeight);
+        var current = window.getAttributes();
+        if (current.width != width || current.height != height) window.setLayout(width, height);
     }
 
     Button compactAction(LinearLayout parent, int label, View.OnClickListener listener) {
