@@ -1,0 +1,31 @@
+<resources>
+    <string name="power_light">Light</string>
+    <string name="power_outlet">Outlet</string>
+    <string name="power_switch">Switch</string>
+    <string name="power_brightness">Brightness</string>
+    <string name="power_white">White temperature</string>
+    <string name="power_color">Color</string>
+    <string name="power_effect">Effect</string>
+    <string name="power_on">Turn on</string>
+    <string name="power_off">Turn off</string>
+    <string name="power_refresh">Refresh status</string>
+    <string name="power_loading">Reading device…</string>
+    <string name="power_error">Could not update the device</string>
+    <string name="power_apply_and_turn_on">Apply and turn on</string>
+    <string name="power_red">Red</string>
+    <string name="power_amber">Amber</string>
+    <string name="power_green">Green</string>
+    <string name="power_blue">Blue</string>
+    <string name="power_violet">Violet</string>
+    <string name="power_white_color">White</string>
+    <string name="weather_sunny">Sunny</string>
+    <string name="weather_clear_night">Clear night</string>
+    <string name="weather_partly_cloudy">Partly cloudy</string>
+    <string name="weather_rain">Rain</string>
+    <string name="weather_storm">Thunderstorms</string>
+    <string name="weather_frozen">Snow or hail</string>
+    <string name="weather_windy">Windy</string>
+    <string name="weather_fog">Fog</string>
+    <string name="weather_cloudy">Cloudy</string>
+    <string name="weather_condition_unknown">Condition unavailable</string>
+</resources>

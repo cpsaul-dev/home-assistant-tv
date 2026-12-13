@@ -113,10 +113,79 @@ final class NordicPanel {
             position.width = width;
             position.height = height;
         }
-        var strip = new HorizontalScrollView(activity);
+        var strip = isTelevision() ? new HorizontalScrollView(activity)
+                : new CategoryScroller(activity, row, width, dp(6));
         strip.setHorizontalScrollBarEnabled(false);
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         return strip;
+    }
+
+    private static final class CategoryScroller extends HorizontalScrollView {
+        private final LinearLayout row;
+        private final int desiredWidth;
+        private final int gap;
+        private int slot;
+        private boolean dragging;
+
+        private final Runnable align = this::alignToCategory;
+
+        private void alignToCategory() {
+            if (dragging || slot == 0) return;
+            int edge = Math.max(0, row.getWidth() - getWidth());
+            int aligned = Math.min(edge, Math.round((float) getScrollX() / slot) * slot);
+            if (aligned != getScrollX()) smoothScrollTo(aligned, 0);
+        }
+
+        CategoryScroller(Activity activity, LinearLayout row, int width, int gap) {
+            super(activity);
+            this.row = row;
+            desiredWidth = width;
+            this.gap = gap;
+            setOverScrollMode(OVER_SCROLL_NEVER);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = View.MeasureSpec.getSize(widthSpec);
+            if (width > gap) {
+                int count = Math.max(1, (width + gap) / (desiredWidth + gap));
+                slot = Math.max(1, (width + gap) / count);
+                boolean first = true;
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View child = row.getChildAt(i);
+                    var placement = (LinearLayout.LayoutParams) child.getLayoutParams();
+                    placement.width = slot - gap;
+                    placement.setMarginStart(first ? 0 : gap);
+                    if (child.getVisibility() != View.GONE) first = false;
+                }
+            }
+            super.onMeasure(widthSpec, heightSpec);
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN -> {
+                    dragging = true;
+                    removeCallbacks(align);
+                }
+                case android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    dragging = false;
+                    postDelayed(align, 100);
+                }
+                default -> { }
+            }
+            return super.dispatchTouchEvent(event);
+        }
+
+        @Override protected void onScrollChanged(int x, int y, int oldX, int oldY) {
+            super.onScrollChanged(x, y, oldX, oldY);
+            removeCallbacks(align);
+            if (!dragging) postDelayed(align, 100);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(align);
+            super.onDetachedFromWindow();
+        }
     }
 
     void categoryRow(LinearLayout parent, String label, View.OnClickListener listener) {
@@ -375,6 +444,15 @@ final class NordicPanel {
 
     View roomGuideAnchor() { return roomRail; }
 
+    int roomHeadingInset() {
+        if (dashboardScroll == null) return dp(18);
+        int[] title = new int[2];
+        int[] viewport = new int[2];
+        heading.getLocationInWindow(title);
+        dashboardScroll.getLocationInWindow(viewport);
+        return Math.max(0, title[1] - viewport[1] + dashboardScroll.getScrollY());
+    }
+
     int phoneRoomEdgeWidth() { return dp(36); }
 
     void enablePhoneRoomAccess(View.OnClickListener open) {
@@ -437,9 +515,20 @@ final class NordicPanel {
                          boolean dragEnabled) {
         int width = activity.getResources().getConfiguration().screenWidthDp;
         int columns = isTelevision() && width >= 720 ? 3 : width >= 360 ? 2 : 1;
-        var layout = java.util.List.of(devices, columns, dragEnabled);
+        var layout = new DeviceGridLayout(java.util.List.copyOf(devices), columns, dragEnabled);
         if (layout.equals(grid.getTag())) return;
+        var previous = grid.getTag() instanceof DeviceGridLayout cached ? cached : null;
         grid.setTag(layout);
+        if (previous != null && previous.columns == columns && previous.drag == dragEnabled
+                && previous.devices.stream().map(HomeAssistant.Device::id).toList()
+                    .equals(devices.stream().map(HomeAssistant.Device::id).toList())) {
+            for (int i = 0; i < devices.size(); i++) {
+                if (previous.devices.get(i).equals(devices.get(i))) continue;
+                var row = (LinearLayout) grid.getChildAt(i / columns);
+                bindDeviceTile((LinearLayout) row.getChildAt(i % columns), devices.get(i), selected, menu, moved, dragEnabled);
+            }
+            return;
+        }
         grid.removeAllViews();
         LinearLayout row = null;
         for (int i = 0; i < devices.size(); i++) {
@@ -458,31 +547,9 @@ final class NordicPanel {
             tile.setFocusable(true);
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(device.id());
-            tile.setOnClickListener(view -> selected.accept(device));
-            tile.setAccessibilityDelegate(new View.AccessibilityDelegate() {
-                @Override public void onInitializeAccessibilityNodeInfo(View view,
-                        android.view.accessibility.AccessibilityNodeInfo info) {
-                    super.onInitializeAccessibilityNodeInfo(view, info);
-                    info.setClassName(Button.class.getName());
-                }
-            });
-            boolean lock = device.id().startsWith("lock.");
-            boolean mobile = device.id().startsWith("device_tracker.") || device.id().startsWith("person.");
-            int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
-            boolean kettle = device.kettle() != null;
-            if (kettle) type = R.string.kettle_title;
-            String detail = kettle
-                    ? KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE))
-                    : activity.getString(HomeActivity.deviceState(device.state()));
-            tile.setContentDescription(activity.getString(R.string.home_tile_description,
-                    activity.getString(type), device.label(), detail));
-
             var icon = new ImageView(activity);
             icon.setDuplicateParentStateEnabled(true);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state())
-                    : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
-                    : R.drawable.ic_home_device, 20));
             tile.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
             var description = new LinearLayout(activity);
             description.setOrientation(LinearLayout.VERTICAL);
@@ -491,14 +558,11 @@ final class NordicPanel {
             var descriptionPlacement = new LinearLayout.LayoutParams(0, -2, 1);
             descriptionPlacement.setMarginStart(dp(8));
             tile.addView(description, descriptionPlacement);
-
-            var title = deviceTileText(device.label(), 14, 2);
+            var title = deviceTileText("", 14, columns > 1 ? 3 : 2);
             title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             description.addView(title);
-            int stateLabel = HomeActivity.deviceState(device.state());
-            String compactDetail = !kettle && stateLabel == R.string.home_status_unavailable
-                    ? activity.getString(R.string.home_tile_unavailable) : detail;
-            description.addView(deviceTileText(compactDetail, 13, 1));
+            description.addView(deviceTileText("", 13, 2));
+            bindDeviceTile(tile, device, selected, menu, moved, dragEnabled);
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % columns != 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
@@ -509,23 +573,65 @@ final class NordicPanel {
                     row.addView(new View(activity), spacer);
                 }
             }
-            if (menu == null) continue;
-            tile.setOnLongClickListener(view -> {
-                if (!dragEnabled || isTelevision() || !view.isInTouchMode()) {
-                    menu.accept(view, device);
-                    return true;
-                }
-                return view.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
-                        new View.DragShadowBuilder(view), device, 0);
-            });
-            tile.setOnDragListener((view, event) -> {
-                if (!(event.getLocalState() instanceof HomeAssistant.Device source)) return false;
-                if (event.getAction() == android.view.DragEvent.ACTION_DROP) {
-                    if (!source.id().equals(device.id())) moved.accept(source, device);
-                }
-                return true;
-            });
         }
+    }
+
+    private record DeviceGridLayout(java.util.List<HomeAssistant.Device> devices, int columns, boolean drag) {}
+
+    private void bindDeviceTile(LinearLayout tile, HomeAssistant.Device device,
+                                java.util.function.Consumer<HomeAssistant.Device> selected,
+                                java.util.function.BiConsumer<View, HomeAssistant.Device> menu,
+                                java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
+                                boolean dragEnabled) {
+        tile.setOnClickListener(view -> selected.accept(device));
+        tile.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+        boolean lock = device.id().startsWith("lock.");
+        boolean mobile = device.id().startsWith("device_tracker.") || device.id().startsWith("person.");
+        int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
+        boolean kettle = device.kettle() != null;
+        boolean light = device.id().startsWith("light.");
+        if (kettle) type = R.string.kettle_title;
+        if (light) type = R.string.power_light;
+        if (device.outlet()) type = R.string.power_outlet;
+        String detail = kettle
+                ? KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE))
+                : activity.getString(HomeActivity.deviceState(device.state()));
+        tile.setContentDescription(activity.getString(R.string.home_tile_description,
+                activity.getString(type), device.label(), detail));
+
+        var icon = (ImageView) tile.getChildAt(0);
+        icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state())
+                : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
+                : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
+                : R.drawable.ic_home_device, 20));
+        var description = (LinearLayout) tile.getChildAt(1);
+        ((TextView) description.getChildAt(0)).setText(device.label());
+        int stateLabel = HomeActivity.deviceState(device.state());
+        String compactDetail = !kettle && stateLabel == R.string.home_status_unavailable
+                ? activity.getString(R.string.home_tile_unavailable) : detail;
+        ((TextView) description.getChildAt(1)).setText(compactDetail);
+        if (menu == null) return;
+        tile.setOnLongClickListener(view -> {
+            if (!dragEnabled || isTelevision() || !view.isInTouchMode()) {
+                menu.accept(view, device);
+                return true;
+            }
+            return view.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
+                    new View.DragShadowBuilder(view), device, 0);
+        });
+        tile.setOnDragListener((view, event) -> {
+            if (!(event.getLocalState() instanceof HomeAssistant.Device source)) return false;
+            if (event.getAction() == android.view.DragEvent.ACTION_DROP) {
+                if (!source.id().equals(device.id())) moved.accept(source, device);
+            }
+            return true;
+        });
     }
 
     private static final class DeviceTileRow extends LinearLayout {

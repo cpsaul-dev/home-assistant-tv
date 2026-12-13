@@ -415,13 +415,6 @@ public class HomeActivity extends ComponentActivity {
         favoriteGrid.setOrientation(LinearLayout.VERTICAL);
         favoriteGrid.setVisibility(View.GONE);
         panel.content.addView(favoriteGrid);
-        sensorHeading = panel.section(R.string.home_sensors);
-        panel.foregroundText(sensorHeading);
-        sensorHeading.setVisibility(android.view.View.GONE);
-        sensorGrid = new LinearLayout(this);
-        sensorGrid.setOrientation(LinearLayout.VERTICAL);
-        sensorGrid.setVisibility(android.view.View.GONE);
-        panel.content.addView(sensorGrid);
         if (!isQuickHome()) {
             var placement = new LinearLayout.LayoutParams(-1, -2);
             float density = getResources().getDisplayMetrics().density;
@@ -429,6 +422,13 @@ public class HomeActivity extends ComponentActivity {
             placement.bottomMargin = Math.round(density * 8);
             panel.content.addView(categoryStrip, placement);
         }
+        sensorHeading = panel.section(R.string.home_sensors);
+        panel.foregroundText(sensorHeading);
+        sensorHeading.setVisibility(android.view.View.GONE);
+        sensorGrid = new LinearLayout(this);
+        sensorGrid.setOrientation(LinearLayout.VERTICAL);
+        sensorGrid.setVisibility(android.view.View.GONE);
+        panel.content.addView(sensorGrid);
         deviceHeading = panel.section(R.string.devices_section);
         if (!isQuickHome()) panel.foregroundText(deviceHeading);
         else deviceHeading.setVisibility(View.GONE);
@@ -984,7 +984,7 @@ public class HomeActivity extends ComponentActivity {
                 roomSwipeY = event.getY();
                 watchingRoomSwipe = isPhoneClient() && !isQuickHome() && !guideShowing && closeRoomDrawer == null
                         && entityGrid != null && entityGrid.isAttachedToWindow()
-                        && roomSwipeX >= 0 && roomSwipeX <= devicePanel.phoneRoomEdgeWidth();
+                        && !dashboardDragMode && !categoryStripConsumesRoomSwipe(event);
             }
             case MotionEvent.ACTION_MOVE -> {
                 if (roomSwipeCaptured) return true;
@@ -993,7 +993,7 @@ public class HomeActivity extends ComponentActivity {
                     float dx = event.getX() - roomSwipeX;
                     float dy = Math.abs(event.getY() - roomSwipeY);
                     if (dx < -slop || (dy > slop && dy >= dx)) watchingRoomSwipe = false;
-                    else if (dx >= Math.max(slop * 3, devicePanel.phoneRoomEdgeWidth()) && dx >= 1.5f * dy) {
+                    else if (dx >= slop * 2 && dx >= 1.5f * dy) {
                         watchingRoomSwipe = false;
                         roomSwipeCaptured = true;
                         var cancel = MotionEvent.obtain(event);
@@ -1021,6 +1021,15 @@ public class HomeActivity extends ComponentActivity {
             }
         }
         return super.dispatchTouchEvent(event);
+    }
+
+    private boolean categoryStripConsumesRoomSwipe(MotionEvent event) {
+        if (categoryStrip == null || !categoryStrip.isShown() || !categoryStrip.canScrollHorizontally(-1)) return false;
+        int[] location = new int[2];
+        categoryStrip.getLocationOnScreen(location);
+        var bounds = new android.graphics.Rect(location[0], location[1],
+                location[0] + categoryStrip.getWidth(), location[1] + categoryStrip.getHeight());
+        return bounds.contains((int) event.getRawX(), (int) event.getRawY());
     }
 
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
@@ -1061,7 +1070,8 @@ public class HomeActivity extends ComponentActivity {
         int translucent = 0x80101722;
         panel.heading.setTextSize(phone ? 24 : 26);
         panel.heading.setTextColor(android.graphics.Color.WHITE);
-        panel.content.setPadding(inset, inset * 2, inset, inset);
+        panel.content.setPadding(inset, devicePanel.roomHeadingInset(), inset, inset);
+        panel.content.addView(new View(this), new LinearLayout.LayoutParams(1, Math.round(10 * density)));
         var scroll = new ScrollView(this);
         scroll.setBackgroundColor(translucent);
         scroll.addView(panel.content);
@@ -2051,7 +2061,7 @@ public class HomeActivity extends ComponentActivity {
                 if (updated != null && !updated.equals(displayedSnapshot)) {
                     displayedSnapshot = updated;
                     renderHome(updated);
-                    if (focusFirstDevice && homeResumed) {
+                    if (focusFirstDevice && homeResumed && isTvClient()) {
                         var visible = isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices()))
                                 : visibleDashboardDevices(updated.devices());
                         View first = null;
@@ -2185,9 +2195,23 @@ public class HomeActivity extends ComponentActivity {
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera,
                 (anchor, camera) -> showRenameMenu(anchor, camera.id(), camera.label()));
         HomeAssistant.Weather observation = home.weather();
-        if (observation == null) weather.setText(R.string.home_weather_unavailable);
-        else weather.setText(getString(R.string.home_temperature, observation.temperature(), observation.unit()));
-        if (focusedEntity instanceof String) {
+        if (observation == null) {
+            weather.setText(R.string.home_weather_unavailable);
+            weather.setContentDescription(null);
+            weather.setCompoundDrawablesRelative(null, null, null, null);
+        } else {
+            var condition = WeatherBadge.condition(observation.condition());
+            String temperature = getString(R.string.home_temperature, observation.temperature(), observation.unit());
+            weather.setText(temperature);
+            weather.setContentDescription(getString(condition.label()) + " · " + temperature);
+            var icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(this, condition.icon()).mutate();
+            int size = Math.round(16 * getResources().getDisplayMetrics().density);
+            icon.setBounds(0, 0, size, size);
+            icon.setTint(android.graphics.Color.WHITE);
+            weather.setCompoundDrawablePadding(Math.round(5 * getResources().getDisplayMetrics().density));
+            weather.setCompoundDrawablesRelative(icon, null, null, null);
+        }
+        if (isTvClient() && focusedEntity instanceof String && focus != null && !focus.isAttachedToWindow()) {
             View replacement = favoriteGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = entityGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
@@ -2392,6 +2416,13 @@ public class HomeActivity extends ComponentActivity {
             var connection = assistant;
             if (connection != null) {
                 new KettlePanel(this, connection, device, worker, () -> assistant == connection, isQuickHome()).show();
+            }
+            return;
+        }
+        if (PowerCard.supports(device.id())) {
+            var connection = assistant;
+            if (connection != null) {
+                new PowerCard(this, connection, device, worker, () -> assistant == connection, isQuickHome()).show();
             }
             return;
         }

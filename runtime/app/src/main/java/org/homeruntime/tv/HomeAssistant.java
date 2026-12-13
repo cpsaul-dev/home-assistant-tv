@@ -10,13 +10,9 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 final class HomeAssistant {
-    record Device(String id, String label, String state, Kettle kettle) {
-        Device(String id, String label, String state) {
-            this(id, label, state, null);
-        }
-    }
+    record Device(String id, String label, String state, Kettle kettle, boolean outlet) {}
     record LockDetails(String state, boolean canOpen) {}
-    record Weather(double temperature, String unit) {}
+    record Weather(double temperature, String unit, String condition) {}
     record Sensor(String id, String label, double value, String unit) {}
     record Camera(String id, String label, boolean available) {}
     record Integration(String domain, String title, String state, String entryId, String reason) {}
@@ -417,7 +413,7 @@ final class HomeAssistant {
         kettleDevices.forEach((id, kettle) -> {
             kettle.entities().values().forEach(entity -> kettleEntities.add(entity.optString("entity_id")));
             var water = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
-            result.add(new Device(id, kettleNames.getOrDefault(kettle.deviceId(), "Xiaomi Mi Smart Kettle"), water.optString("state"), kettle));
+            result.add(new Device(id, kettleNames.getOrDefault(kettle.deviceId(), "Xiaomi Mi Smart Kettle"), water.optString("state"), kettle, false));
         });
         Weather homeWeather = null;
         Weather forecastHome = null;
@@ -444,7 +440,7 @@ final class HomeAssistant {
                 double temperature = attributes.optDouble("temperature");
                 String unit = attributes.optString("temperature_unit");
                 if (Double.isFinite(temperature) && ("°C".equals(unit) || "°F".equals(unit))) {
-                    Weather observation = new Weather(temperature, unit);
+                    Weather observation = new Weather(temperature, unit, state);
                     if (id.equals("weather.home")) homeWeather = observation;
                     if (id.equals("weather.forecast_home")) forecastHome = observation;
                     if (weatherSources++ == 0) firstWeather = observation;
@@ -456,7 +452,8 @@ final class HomeAssistant {
             if (dot <= 0 || (!mobile && !DASHBOARD_DOMAINS.contains(id.substring(0, dot)))) continue;
             if (attributes != null && "diagnostic".equals(attributes.optString("entity_category"))) continue;
             String label = attributes == null ? id : attributes.optString("friendly_name", id);
-            result.add(new Device(id, label, item.getString("state")));
+            result.add(new Device(id, label, item.getString("state"), null, id.startsWith("switch.")
+                    && attributes != null && "outlet".equals(attributes.optString("device_class"))));
         }
         result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
         sensors.sort(java.util.Comparator.comparing(Sensor::label, String.CASE_INSENSITIVE_ORDER));
@@ -504,6 +501,27 @@ final class HomeAssistant {
         if (!"on".equals(state.optString("state"))) throw new IOException("Automation disabled");
         request("/api/services/automation/trigger",
                 new JSONObject().put("entity_id", entityId).put("skip_condition", false).toString());
+    }
+
+    JSONObject powerDevice(String id) throws IOException, org.json.JSONException {
+        if (!PowerCard.supports(id)) throw new IllegalArgumentException("Invalid power entity");
+        return new JSONObject(request("/api/states/" + id, null));
+    }
+
+    JSONObject changePowerDevice(String id, PowerCard.Setting setting, Object value) throws Exception {
+        var current = powerDevice(id);
+        if (!PowerCard.available(current) || !setting.accepts(current, id.startsWith("light."), value)) {
+            throw new IllegalArgumentException("Invalid or unavailable device setting");
+        }
+        var body = new JSONObject().put("entity_id", id);
+        String action = "turn_on";
+        if (setting == PowerCard.Setting.POWER) {
+            if (Boolean.FALSE.equals(value)) action = "turn_off";
+        } else {
+            body.put(setting.key, value);
+        }
+        request("/api/services/" + id.substring(0, id.indexOf('.')) + "/" + action, body.toString());
+        return powerDevice(id);
     }
 
     String toggle(String id) throws Exception {

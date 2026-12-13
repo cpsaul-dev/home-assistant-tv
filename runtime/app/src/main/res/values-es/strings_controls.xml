@@ -1,0 +1,31 @@
+<resources>
+    <string name="power_light">Bombilla</string>
+    <string name="power_outlet">Enchufe</string>
+    <string name="power_switch">Interruptor</string>
+    <string name="power_brightness">Brillo</string>
+    <string name="power_white">Temperatura de color</string>
+    <string name="power_color">Color</string>
+    <string name="power_effect">Efecto</string>
+    <string name="power_on">Encender</string>
+    <string name="power_off">Apagar</string>
+    <string name="power_refresh">Actualizar estado</string>
+    <string name="power_loading">Consultando dispositivo…</string>
+    <string name="power_error">No se pudo actualizar el dispositivo</string>
+    <string name="power_apply_and_turn_on">Aplicar y encender</string>
+    <string name="power_red">Rojo</string>
+    <string name="power_amber">Ámbar</string>
+    <string name="power_green">Verde</string>
+    <string name="power_blue">Azul</string>
+    <string name="power_violet">Violeta</string>
+    <string name="power_white_color">Blanco</string>
+    <string name="weather_sunny">Soleado</string>
+    <string name="weather_clear_night">Noche despejada</string>
+    <string name="weather_partly_cloudy">Parcialmente nuboso</string>
+    <string name="weather_rain">Lluvia</string>
+    <string name="weather_storm">Tormenta</string>
+    <string name="weather_frozen">Nieve o granizo</string>
+    <string name="weather_windy">Viento</string>
+    <string name="weather_fog">Niebla</string>
+    <string name="weather_cloudy">Nublado</string>
+    <string name="weather_condition_unknown">Condición no disponible</string>
+</resources>
