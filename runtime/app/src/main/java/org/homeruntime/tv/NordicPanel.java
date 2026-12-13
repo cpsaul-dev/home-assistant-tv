@@ -214,30 +214,53 @@ final class NordicPanel {
         button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
     }
 
-    void styleRoomNavigation(Button button) {
-        button.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{Color.WHITE, INK}));
+    View roomDestination(String label, String accessibleLabel, int image, boolean active,
+                         View.OnClickListener listener) {
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setFocusable(true);
+        row.setFocusableInTouchMode(isTelevision());
+        row.setSelected(active);
+        row.setOnClickListener(listener);
+        row.setContentDescription(accessibleLabel);
+        row.setTooltipText(accessibleLabel);
+        row.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View view,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(view, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+        var icon = new ImageView(activity);
+        icon.setScaleType(ImageView.ScaleType.CENTER);
+        icon.setImageDrawable(actionIcon(image, 20));
+        icon.setDuplicateParentStateEnabled(true);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         var selected = shape(Color.WHITE);
         selected.setStroke(dp(1), 0xffadc3dc);
         var background = new StateListDrawable();
         background.addState(new int[]{android.R.attr.state_focused}, shape(INK_BLUE));
         background.addState(new int[]{android.R.attr.state_selected}, selected);
         background.addState(new int[0], shape(Color.WHITE));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null));
-    }
+        icon.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null));
+        row.addView(icon, new LinearLayout.LayoutParams(0, dp(42), 1f));
 
-    void styleRoomDestination(Button button, int image) {
-        roomIcon(button, image);
-        styleRoomNavigation(button);
-        button.setTextSize(15);
-        button.setSingleLine(true);
-        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        button.setPaddingRelative(dp(12), 0, dp(12), 0);
-        if (button.getLayoutParams() instanceof LinearLayout.LayoutParams placement) {
-            placement.height = dp(42);
-            placement.topMargin = dp(5);
-            button.setLayoutParams(placement);
-        }
+        var name = new TextView(activity);
+        name.setText(label);
+        name.setTextColor(Color.WHITE);
+        name.setTextSize(15);
+        name.setMaxLines(2);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (active) name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        var namePlacement = new LinearLayout.LayoutParams(0, -2, 2f);
+        name.setPaddingRelative(dp(8), 0, 0, 0);
+        row.addView(name, namePlacement);
+
+        var position = new LinearLayout.LayoutParams(-1, -2);
+        position.topMargin = dp(5);
+        content.addView(row, position);
+        return row;
     }
 
     View roomControl(LinearLayout row, int label, int image, View.OnClickListener listener) {

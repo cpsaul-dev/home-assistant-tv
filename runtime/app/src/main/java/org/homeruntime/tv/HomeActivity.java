@@ -990,7 +990,7 @@ public class HomeActivity extends ComponentActivity {
         int inset = Math.round(14 * density);
         var config = getResources().getConfiguration();
         boolean sidebar = isTvClient() || config.smallestScreenWidthDp >= 600;
-        int width = Math.min(config.screenWidthDp - 32, sidebar ? 268 : 320);
+        int width = Math.min(config.screenWidthDp - 32, sidebar ? 210 : 270);
         var rooms = rooms();
         int translucent = 0x80101722;
         panel.heading.setTextSize(sidebar ? 26 : 24);
@@ -1009,7 +1009,7 @@ public class HomeActivity extends ComponentActivity {
                     android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
                     new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
                             0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
-            drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(88 * density), -1));
+            drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(68 * density), -1));
             Runnable previousBack = backAction;
             close = () -> {
                 closeRoomDrawer = null;
@@ -1036,25 +1036,21 @@ public class HomeActivity extends ComponentActivity {
             popup.showAsDropDown(anchor, 0, inset / 2, android.view.Gravity.END);
             close = popup::dismiss;
         }
-        var first = panel.action(R.string.home_rooms_all, view -> chooseRoom(close, null));
-        first.setText(R.string.home_rooms_all_short);
-        first.setContentDescription(getString(R.string.home_rooms_all));
-        first.setSelected(selectedRoom == null);
-        panel.styleRoomDestination(first, R.drawable.ic_room_home);
+        var first = panel.roomDestination(getString(R.string.home_rooms_all_short),
+                getString(R.string.home_rooms_all), R.drawable.ic_room_home, selectedRoom == null,
+                view -> chooseRoom(close, null));
         enableRoomEditing(first, close, null);
         for (var room : rooms) {
-            var button = panel.action(R.string.home_rooms, view -> chooseRoom(close, room.id()));
-            button.setText(room.label());
-            button.setSelected(room.id().equals(selectedRoom));
-            panel.styleRoomDestination(button, room.icon().drawable);
+            boolean active = room.id().equals(selectedRoom);
+            var button = panel.roomDestination(room.label(), room.label(), room.icon().drawable, active,
+                    view -> chooseRoom(close, room.id()));
             enableRoomEditing(button, close, room);
-            if (button.isSelected()) first = button;
+            if (active) first = button;
         }
-        if (isTvClient()) first.setFocusableInTouchMode(true);
         first.post(first::requestFocus);
     }
 
-    private void enableRoomEditing(Button button, Runnable close, Room room) {
+    private void enableRoomEditing(View button, Runnable close, Room room) {
         button.setOnLongClickListener(view -> {
             close.run();
             showRoomList(this::showHome, room);
