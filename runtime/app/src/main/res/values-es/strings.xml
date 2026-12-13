@@ -261,4 +261,9 @@
     <string name="automation_run_short">Ejecutar</string>
     <string name="automation_nfc">Etiqueta NFC</string>
     <string name="automation_tag_id">ID de etiqueta de Home Assistant</string>
+    <string name="automation_manual_controls">Controles manuales</string>
+    <string name="automation_automatic_controls">Controles automáticos</string>
+    <string name="automation_other_controls">Otras reglas</string>
+    <string name="automation_graphical_limited">Puedes cambiar el nombre aquí. Los pasos de esta regla se editan en el editor avanzado.</string>
+    <string name="nfc_write_automation">Grabar etiqueta NFC</string>
 </resources>

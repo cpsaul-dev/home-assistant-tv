@@ -54,6 +54,7 @@ public final class LocalLoginActivity extends ComponentActivity {
                 return super.dispatchKeyEvent(event);
             }
         };
+        web.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_YES);
         var settings = web.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);

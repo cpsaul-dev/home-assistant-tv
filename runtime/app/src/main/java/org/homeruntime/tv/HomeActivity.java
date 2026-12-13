@@ -171,6 +171,10 @@ public class HomeActivity extends ComponentActivity {
         return settings.getString("url", "");
     }
 
+    NfcActions nfcActions() {
+        return nfcActions;
+    }
+
     HomeAssistant nfcConnection(String expectedOrigin) {
         return expectedOrigin != null && !expectedOrigin.isEmpty() && expectedOrigin.equals(nfcOrigin())
                 ? assistant : null;

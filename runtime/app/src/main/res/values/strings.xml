@@ -265,4 +265,9 @@
     <string name="automation_run_short">Run</string>
     <string name="automation_nfc">NFC tag</string>
     <string name="automation_tag_id">Home Assistant tag ID</string>
+    <string name="automation_manual_controls">Manual controls</string>
+    <string name="automation_automatic_controls">Automatic controls</string>
+    <string name="automation_other_controls">Other rules</string>
+    <string name="automation_graphical_limited">You can rename this rule here. Its steps use the advanced editor.</string>
+    <string name="nfc_write_automation">Write NFC tag</string>
 </resources>

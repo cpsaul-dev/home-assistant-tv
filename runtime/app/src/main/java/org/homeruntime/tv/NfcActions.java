@@ -32,6 +32,17 @@ final class NfcActions {
         actions = activity.getSharedPreferences("nfc_actions", Context.MODE_PRIVATE);
     }
 
+    boolean canWrite() {
+        return adapter != null;
+    }
+
+    void writeAutomation(HomeAssistant.AutomationEntity automation, Runnable back) {
+        String origin = activity.nfcOrigin();
+        if (adapter == null || activity.nfcConnection(origin) == null
+                || !HomeAssistant.isAutomation(automation.id()) || !"on".equals(automation.state())) return;
+        write(new Action(origin, automation.id(), automation.label(), true), back);
+    }
+
     void show(Runnable back) {
         var panel = new NordicPanel(activity, R.string.nfc_actions, true);
         var message = panel.status();
