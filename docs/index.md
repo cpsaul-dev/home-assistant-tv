@@ -54,7 +54,7 @@ These captures show the Streamer test build.
 
 - Open **Settings → Integrations** to see installed integrations or start setup.
 - Open **⋯ → Automations** to create, enable, disable or edit rules. The guided editor supports time and state triggers, an optional state condition, and common actions. Existing configurations can be edited in the advanced JSON editor if Home Assistant allows editing.
-- On phones or tablets with NFC, open **Settings → NFC actions** to write a tag for a lock or an enabled automation. Home requires an unlocked device for tag actions. Direct lock actions ask for confirmation when Home cannot verify that you are near the Home zone.
+- On phones or tablets with NFC, choose **NFC tag** in **Automations**. Saving opens the writer. The phone must be unlocked when the tag is read.
 - Use **Settings → Ventilation reminders** to opt into a daily notification. The schedule follows the season and the Home Assistant server time zone. The client uses the Home zone to determine the hemisphere and does not request phone location for these reminders.
 
 ## Add devices
@@ -77,3 +77,7 @@ Keep a safe copy of your Home Assistant configuration and Matter fabric outside 
 | Interface guide on Android TV | Rooms drawer on Android TV | Room icon picker |
 | --- | --- | --- |
 | ![Interface guide on Android TV](screenshots/hogar-guide-tv.png) | ![Rooms drawer on Android TV](screenshots/hogar-rooms-tv.png) | ![Room icon picker](screenshots/hogar-room-icons-tv.png) |
+
+![Room presets on Android TV](screenshots/hogar-room-presets-tv.png)
+
+To write an NFC tag, choose the NFC trigger in Automations and save. The phone writes the tag and replaces its previous NDEF content.

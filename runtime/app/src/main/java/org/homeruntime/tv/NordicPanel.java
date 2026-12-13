@@ -296,10 +296,16 @@ final class NordicPanel {
         var header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         content.removeView(heading);
+        header.setClipChildren(false);
+        header.setClipToPadding(false);
+        heading.setMaxLines(2);
+        heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         var title = new LinearLayout.LayoutParams(0, -2, 1f);
-        title.setMarginEnd(dp(8));
+        title.setMarginEnd(dp(10));
         header.addView(heading, title);
-        header.addView(cornerAction(label, image, listener), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        var action = cornerAction(label, image, listener);
+        action.setElevation(0f);
+        header.addView(action, new LinearLayout.LayoutParams(dp(48), dp(48)));
         content.addView(header, 0);
     }
 

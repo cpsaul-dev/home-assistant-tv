@@ -18,7 +18,7 @@ final class HomeAssistant {
     record Integration(String domain, String title, String state, String entryId, String reason) {}
     record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
     record HomeSnapshot(java.util.List<Device> devices, java.util.List<Sensor> sensors,
-                        java.util.List<Camera> cameras, Weather weather, java.util.List<Device> automations) {}
+                        java.util.List<Camera> cameras, Weather weather) {}
     static final String DEVICES_PATH = "/config/devices/dashboard";
     private static final java.util.Set<String> ENVIRONMENT_CLASSES = java.util.Set.of(
             "temperature", "humidity", "carbon_dioxide", "carbon_monoxide", "aqi", "pm1", "pm25", "pm10",
@@ -333,7 +333,6 @@ final class HomeAssistant {
         var result = new java.util.ArrayList<Device>();
         var sensors = new java.util.ArrayList<Sensor>();
         var cameras = new java.util.ArrayList<Camera>();
-        var automations = new java.util.ArrayList<Device>();
         Weather homeWeather = null;
         Weather forecastHome = null;
         Weather firstWeather = null;
@@ -343,9 +342,6 @@ final class HomeAssistant {
             String id = item.getString("entity_id");
             String state = item.optString("state");
             JSONObject attributes = item.optJSONObject("attributes");
-            if (isAutomation(id) && "on".equals(item.getString("state"))) {
-                automations.add(new Device(id, attributes == null ? id : attributes.optString("friendly_name", id), "on"));
-            }
             if (isCamera(id) && !item.getString("state").equals("unavailable")) {
                 cameras.add(new Camera(id, attributes == null ? id : attributes.optString("friendly_name", id)));
             }
@@ -378,10 +374,9 @@ final class HomeAssistant {
         result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
         sensors.sort(java.util.Comparator.comparing(Sensor::label, String.CASE_INSENSITIVE_ORDER));
         cameras.sort(java.util.Comparator.comparing(Camera::label, String.CASE_INSENSITIVE_ORDER));
-        automations.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
         if (homeWeather == null) homeWeather = forecastHome;
         if (homeWeather == null && weatherSources == 1) homeWeather = firstWeather;
-        return new HomeSnapshot(result, sensors, cameras, homeWeather, automations);
+        return new HomeSnapshot(result, sensors, cameras, homeWeather);
     }
 
     static boolean isCamera(String entityId) {
@@ -451,6 +446,11 @@ final class HomeAssistant {
         }
         entries.sort(java.util.Comparator.comparing(AutomationEntity::label, String.CASE_INSENSITIVE_ORDER));
         return entries;
+    }
+
+    void scanAutomationTag(String tagId) throws IOException, org.json.JSONException {
+        var data = new JSONObject().put("tag_id", tagId).put("device_id", JSONObject.NULL);
+        request("/api/events/tag_scanned", data.toString(), 16384);
     }
 
     JSONObject automationConfig(String id) throws IOException, org.json.JSONException {

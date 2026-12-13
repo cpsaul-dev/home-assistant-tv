@@ -115,10 +115,6 @@ final class AutomationEditor {
         }
         if ("on".equals(entry.state())) {
             panel.action(R.string.home_automation_run, view -> confirmRun(entry));
-            if (manual.contains(entry) && activity.nfcActions().canWrite()) {
-                panel.action(R.string.nfc_write_automation, view ->
-                        activity.nfcActions().writeAutomation(entry, () -> details(entry)));
-            }
         }
         if ("on".equals(entry.state()) || "off".equals(entry.state())) {
             boolean enable = "off".equals(entry.state());
@@ -267,10 +263,23 @@ final class AutomationEditor {
         name.setText(config.optString("alias"));
         if (!type.isEmpty()) section(R.string.automation_when);
         Picker triggerEntity = stateTrigger ? picker(R.string.automation_entity, catalog, false) : null;
-        EditText triggerValue = type.isEmpty() ? null
-                : field(tag ? R.string.automation_tag_id : timed ? R.string.automation_time_hint : R.string.automation_to_state, false);
-        if (draft != null && !type.isEmpty()) {
-            String field = tag ? "tag_id" : timed ? "at" : "to";
+        EditText triggerValue = type.isEmpty() || tag ? null
+                : field(timed ? R.string.automation_time_hint : R.string.automation_to_state, false);
+        String tagId = !tag ? "" : draft == null ? UUID.randomUUID().toString() : draft.trigger().optString("tag_id");
+        var confirmTag = tag ? new android.widget.CheckBox(activity) : null;
+        if (confirmTag != null) {
+            var hint = panel.status();
+            hint.setText(R.string.nfc_write_after_save);
+            if (activity.savedBackdrop() != 0) panel.foregroundText(hint);
+            confirmTag.setText(R.string.nfc_confirm_scan);
+            confirmTag.setChecked(activity.nfcActions().confirmsTag(tagId));
+            confirmTag.setMinHeight(Math.round(44 * activity.getResources().getDisplayMetrics().density));
+            confirmTag.setFocusable(true);
+            if (activity.savedBackdrop() != 0) panel.foregroundText(confirmTag);
+            panel.content.addView(confirmTag);
+        }
+        if (draft != null && triggerValue != null) {
+            String field = timed ? "at" : "to";
             if (!draft.trigger().isNull(field)) triggerValue.setText(draft.trigger().optString(field));
             if (stateTrigger) {
                 catalog.stream().filter(entry -> entry.id().equals(draft.trigger().optString("entity_id")))
@@ -309,7 +318,7 @@ final class AutomationEditor {
         }
         panel.action(R.string.automation_save, view -> {
             String value = triggerValue == null ? "" : input(triggerValue);
-            if (input(name).isEmpty() || target.value == null || (tag && value.isEmpty())
+            if (input(name).isEmpty() || target.value == null || (tag && tagId.isEmpty())
                     || (timed && !value.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?"))
                     || (stateTrigger && triggerEntity.value == null)) {
                 status.setText(R.string.automation_check_fields);
@@ -327,7 +336,7 @@ final class AutomationEditor {
                 if (!type.isEmpty()) {
                     var trigger = draft == null ? new JSONObject().put("trigger", type)
                             : new JSONObject(draft.trigger().toString());
-                    if (tag) trigger.put("tag_id", value);
+                    if (tag) trigger.put("tag_id", tagId);
                     if (timed) trigger.put("at", value.length() == 5 ? value + ":00" : value);
                     if (stateTrigger) {
                         trigger.put("entity_id", triggerEntity.value.id());
@@ -341,7 +350,12 @@ final class AutomationEditor {
                 updated.remove("trigger");
                 updated.remove("action");
                 if (!updated.has("mode")) updated.put("mode", "single");
-                save(id, updated.put("alias", input(name)).put("triggers", triggers).put("actions", steps), (Button) view);
+                String label = input(name);
+                boolean writeTag = tag && (draft == null || !draft.trigger().has("device_id"));
+                boolean confirm = confirmTag == null || confirmTag.isChecked();
+                Runnable after = writeTag
+                        ? () -> activity.nfcActions().writeAutomationTag(tagId, label, confirm, this::show) : this::show;
+                save(id, updated.put("alias", label).put("triggers", triggers).put("actions", steps), (Button) view, after);
             } catch (org.json.JSONException invalid) {
                 status.setText(R.string.automation_check_fields);
             }
@@ -466,12 +480,16 @@ final class AutomationEditor {
     }
 
     private void save(String id, JSONObject config, Button button) {
+        save(id, config, button, this::show);
+    }
+
+    private void save(String id, JSONObject config, Button button, Runnable after) {
         button.setEnabled(false);
         var feedback = status;
         feedback.setText(R.string.automation_saving);
         task(feedback, () -> {
             assistant.saveAutomation(id, config);
-            return this::show;
+            return after;
         }, R.string.automation_write_error, button);
     }
 

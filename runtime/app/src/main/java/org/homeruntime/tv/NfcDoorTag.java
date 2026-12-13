@@ -27,22 +27,17 @@ final class NfcDoorTag {
         }
     }
 
-    static void write(Tag tag, String action) throws IOException, FormatException {
-        var message = new NdefMessage(NdefRecord.createMime(MIME, action.getBytes(StandardCharsets.US_ASCII)));
+    static NdefMessage payload(String action) {
+        return new NdefMessage(NdefRecord.createMime(MIME, action.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    static void write(Tag tag, NdefMessage message) throws IOException, FormatException {
         try (Ndef ndef = Ndef.get(tag)) {
             if (ndef != null) {
                 ndef.connect();
                 if (!ndef.isWritable()) throw new WriteFailure(R.string.nfc_tag_read_only);
                 if (ndef.getMaxSize() < message.toByteArray().length) {
                     throw new WriteFailure(R.string.nfc_tag_capacity);
-                }
-                NdefMessage previous = ndef.getNdefMessage();
-                if (previous != null) {
-                    for (NdefRecord record : previous.getRecords()) {
-                        if (record.getTnf() != NdefRecord.TNF_EMPTY) {
-                            throw new WriteFailure(R.string.nfc_tag_has_data);
-                        }
-                    }
                 }
                 ndef.writeNdefMessage(message);
                 return;

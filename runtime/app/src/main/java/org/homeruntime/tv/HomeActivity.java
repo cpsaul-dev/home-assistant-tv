@@ -519,13 +519,11 @@ public class HomeActivity extends ComponentActivity {
         menu.getMenu().add(0, 1, 0, R.string.home_settings);
         menu.getMenu().add(0, 3, 2, R.string.home_hidden_tiles);
         menu.getMenu().add(0, 4, 3, R.string.home_automations);
-        menu.getMenu().add(0, 5, 4, R.string.nfc_actions);
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1 -> showSettings(this::showHome);
                 case 3 -> showHiddenTiles(this::showHome);
                 case 4 -> showAutomations();
-                case 5 -> nfcActions.show(this::showHome);
                 default -> { return false; }
             }
             return true;
@@ -706,7 +704,6 @@ public class HomeActivity extends ComponentActivity {
             showHome();
         });
         if (!isTvClient()) {
-            panel.action(R.string.nfc_actions, view -> nfcActions.show(() -> showSettings(back)));
             panel.action(R.string.home_location, view -> showHomeLocation(() -> showSettings(back)));
             panel.action(R.string.ventilation_reminders, view -> showVentilation(() -> showSettings(back)));
         }
@@ -1076,7 +1073,7 @@ public class HomeActivity extends ComponentActivity {
         backAction = back;
         var panel = new NordicPanel(this, R.string.home_rooms_edit, true);
         panel.headerAction(R.string.home_room_create, R.drawable.ic_home_add,
-                view -> showRoomEditor(null, () -> showRoomList(back, null)));
+                view -> showRoomPresets(() -> showRoomList(back, null)));
         var rooms = rooms();
         Button focus = null;
         for (int i = 0; i < rooms.size(); i++) {
@@ -1087,7 +1084,10 @@ public class HomeActivity extends ComponentActivity {
             placement.topMargin = Math.round(6 * getResources().getDisplayMetrics().density);
             panel.content.addView(row, placement);
             var edit = panel.compactAction(row, R.string.home_rooms_edit,
-                    view -> showRoomEditor(room, () -> showRoomList(back, room)));
+                    view -> {
+                        Runnable previous = () -> showRoomList(back, room);
+                        showRoomEditor(room, room.icon(), false, previous, previous);
+                    });
             edit.setText(room.label());
             panel.roomIcon(edit, room.icon().drawable);
             int index = i;
@@ -1114,40 +1114,67 @@ public class HomeActivity extends ComponentActivity {
         showRoomList(back, room);
     }
 
-    private void showRoomEditor(Room room, Runnable back) {
+    private void showRoomPresets(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, room == null ? R.string.home_room_create : R.string.home_rooms_edit, true);
-        var icons = new java.util.EnumMap<RoomIcon, View>(RoomIcon.class);
-        panel.section(R.string.home_room_icon);
-        RoomIcon[] selectedIcon = {room == null ? RoomIcon.HOME : room.icon()};
-        RoomIcon[] options = RoomIcon.values();
-        var suggested = new TextView(this);
-        for (int i = 0; i < options.length; i += 3) {
+        var panel = new NordicPanel(this, R.string.home_room_create, true);
+        RoomIcon[] options = {RoomIcon.LIVING, RoomIcon.BEDROOM, RoomIcon.KITCHEN,
+                RoomIcon.BATHROOM, RoomIcon.GARAGE, RoomIcon.HOME};
+        for (int i = 0; i < options.length; i += 2) {
             var row = new LinearLayout(this);
             var position = new LinearLayout.LayoutParams(-1, -2);
             position.topMargin = Math.round(8 * getResources().getDisplayMetrics().density);
             panel.content.addView(row, position);
-            for (int j = i; j < Math.min(i + 3, options.length); j++) {
+            for (int j = i; j < i + 2; j++) {
                 RoomIcon option = options[j];
-                var button = panel.roomIconChoice(row, option.label, option.drawable, view -> {
-                    selectedIcon[0] = option;
-                    icons.forEach((icon, choice) -> choice.setSelected(icon == option));
-                    suggested.setText(option.label);
-                });
-                button.setSelected(option == selectedIcon[0]);
-                icons.put(option, button);
+                boolean custom = option == RoomIcon.HOME;
+                var button = panel.compactAction(row, custom ? R.string.home_room_custom : option.label,
+                        view -> showRoomEditor(null, option, custom, () -> showRoomPresets(back), back));
+                panel.roomIcon(button, custom ? R.drawable.ic_home_edit : option.drawable);
             }
         }
-        panel.formInput(suggested);
-        suggested.setTextSize(15);
-        suggested.setText(selectedIcon[0].label);
-        var custom = categoryCheckbox(panel, getString(R.string.home_room_custom_name),
-                room != null && !room.label().equals(getString(selectedIcon[0].label)));
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void showRoomEditor(Room room, RoomIcon preset, boolean customNew, Runnable back, Runnable afterSave) {
+        backAction = back;
+        var panel = new NordicPanel(this, room == null ? R.string.home_room_create : R.string.home_rooms_edit, true);
+        RoomIcon[] selectedIcon = {preset};
+        var suggested = new TextView(this);
+        if (room != null || customNew) {
+            var icons = new java.util.EnumMap<RoomIcon, View>(RoomIcon.class);
+            panel.section(R.string.home_room_icon);
+            RoomIcon[] options = RoomIcon.values();
+            for (int i = 0; i < options.length; i += 3) {
+                var row = new LinearLayout(this);
+                var position = new LinearLayout.LayoutParams(-1, -2);
+                position.topMargin = Math.round(8 * getResources().getDisplayMetrics().density);
+                panel.content.addView(row, position);
+                for (int j = i; j < Math.min(i + 3, options.length); j++) {
+                    RoomIcon option = options[j];
+                    var button = panel.roomIconChoice(row, option.label, option.drawable, view -> {
+                        selectedIcon[0] = option;
+                        icons.forEach((icon, choice) -> choice.setSelected(icon == option));
+                        suggested.setText(option.label);
+                    });
+                    button.setSelected(option == selectedIcon[0]);
+                    icons.put(option, button);
+                }
+            }
+        }
+        var custom = room == null ? null : categoryCheckbox(panel, getString(R.string.home_room_custom_name),
+                !room.label().equals(getString(preset.label)));
         var name = field(panel, R.string.home_room_name, room == null ? "" : room.label(), InputType.TYPE_CLASS_TEXT);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
-        name.setVisibility(custom.isChecked() ? View.VISIBLE : View.GONE);
-        custom.setOnCheckedChangeListener((button, checked) -> {
+        boolean startsCustom = customNew || (custom != null && custom.isChecked());
+        name.setVisibility(startsCustom ? View.VISIBLE : View.GONE);
+        panel.formInput(suggested);
+        suggested.setTextSize(15);
+        suggested.setText(preset.label);
+        suggested.setVisibility(startsCustom ? View.GONE : View.VISIBLE);
+        if (custom != null) custom.setOnCheckedChangeListener((button, checked) -> {
             name.setVisibility(checked ? View.VISIBLE : View.GONE);
+            suggested.setVisibility(checked ? View.GONE : View.VISIBLE);
             if (checked) name.requestFocus();
         });
         String id = room == null ? java.util.UUID.randomUUID().toString() : room.id();
@@ -1160,7 +1187,8 @@ public class HomeActivity extends ComponentActivity {
             choices.put(member.id(), categoryCheckbox(panel, member.label(), saved.contains(member.id())));
         }
         panel.action(R.string.save, view -> {
-            String label = custom.isChecked() ? name.getText().toString().trim() : getString(selectedIcon[0].label);
+            boolean usesCustomName = customNew || (custom != null && custom.isChecked());
+            String label = usesCustomName ? name.getText().toString().trim() : getString(selectedIcon[0].label);
             if (label.isEmpty()) {
                 name.setError(getString(R.string.home_room_name_required));
                 name.requestFocus();
@@ -1168,7 +1196,7 @@ public class HomeActivity extends ComponentActivity {
             }
             var updated = rooms();
             int index = room == null ? -1 : updated.indexOf(room);
-            if (!custom.isChecked()) {
+            if (!usesCustomName) {
                 var names = new java.util.HashSet<String>();
                 for (var existing : updated) if (!existing.id().equals(id)) names.add(existing.label());
                 String base = label;
@@ -1185,13 +1213,13 @@ public class HomeActivity extends ComponentActivity {
             var editor = settings.edit().putStringSet(key, selected);
             writeRooms(editor, updated);
             editor.apply();
-            back.run();
+            afterSave.run();
         });
         if (room != null) {
             panel.action(R.string.home_room_delete, view -> {
                 var confirm = new NordicPanel(this, R.string.home_room_delete, true);
                 confirm.status().setText(getString(R.string.home_room_delete_confirm, room.label()));
-                Runnable cancel = () -> showRoomEditor(room, back);
+                Runnable cancel = () -> showRoomEditor(room, room.icon(), false, back, afterSave);
                 backAction = cancel;
                 confirm.action(R.string.home_room_delete, action -> {
                     var updated = rooms();

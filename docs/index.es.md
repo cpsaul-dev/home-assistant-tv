@@ -50,7 +50,7 @@ Las capturas muestran la compilación probada en el Streamer.
 - **Matter sobre Thread.** Puedes usar el router Thread integrado del Google TV Streamer. Si el dispositivo ya está en otro ecosistema Matter, compártelo desde ese controlador.
 - **Zigbee.** Necesitas un coordinador compatible. Un coordinador Ethernet puede estar en la misma red que Casa Server. Hogar detectó un anuncio simulado durante las pruebas. El emparejamiento con un coordinador físico sigue pendiente.
 - **Automatizaciones.** En Hogar abre **⋯ → Automatizaciones** para crear, editar, activar o desactivar reglas.
-- **NFC y ventilación.** En móvil o tablet, abre **Ajustes → Acciones NFC** o **Recordatorios para ventilar**.
+- **NFC y ventilación.** En móvil o tablet, elige el disparador **Etiqueta NFC** en Automatizaciones. Los recordatorios para ventilar están en Ajustes.
 
 ## Actualizar o desinstalar
 
@@ -66,3 +66,7 @@ Guarda fuera de la aplicación una copia de la configuración de Home Assistant 
 | Guía de la interfaz en Android TV | Cortinilla de habitaciones en Android TV | Selector de iconos |
 | --- | --- | --- |
 | ![Guía de la interfaz en Android TV](screenshots/hogar-guide-tv.png) | ![Cortinilla de habitaciones en Android TV](screenshots/hogar-rooms-tv.png) | ![Selector de iconos](screenshots/hogar-room-icons-tv.png) |
+
+![Habitaciones predefinidas en Android TV](screenshots/hogar-room-presets-tv.png)
+
+Para grabar una etiqueta, elige el disparador NFC en Automatizaciones y guarda. El móvil graba la etiqueta y reemplaza el contenido NDEF anterior.

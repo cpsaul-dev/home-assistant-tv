@@ -123,22 +123,10 @@
     <string name="pair_phone_code">Home Assistant pairing QR code</string>
     <string name="pair_phone_received">Code received. Return to Casa to check the connection.</string>
     <string name="pair_phone_failed">Pairing expired or failed. Go back and try again.</string>
-    <string name="nfc_actions">NFC actions</string>
     <string name="nfc_enable">Turn on NFC on this device.</string>
-    <string name="nfc_create">Link an NFC tag</string>
-    <string name="nfc_create_for">Link tag · %1$s</string>
-    <string name="nfc_remove">Remove NFC link</string>
-    <string name="nfc_remove_for">Remove tag · %1$s</string>
-    <string name="nfc_hold_blank">Hold a blank NFC tag against the back of your device.</string>
-    <string name="nfc_write_failed">Could not write to this tag. Try a blank writable NFC tag.</string>
+    <string name="nfc_write_failed">Could not write the tag. Hold it against the phone and try again.</string>
     <string name="nfc_unknown">This tag is not linked to this Home Assistant connection.</string>
-    <string name="nfc_no_targets">There are no locks or enabled automations to link.</string>
-    <string name="nfc_choose_target">Choose a lock or automation to link to a blank NFC tag.</string>
     <string name="nfc_created">Tag linked.</string>
-    <string name="nfc_behavior">When you scan the tag</string>
-    <string name="nfc_behavior_for">%1$s · %2$s</string>
-    <string name="nfc_direct">Run when phone is unlocked</string>
-    <string name="nfc_ask">Ask for confirmation</string>
     <string name="nfc_run">Run action</string>
     <string name="nfc_run_question">Run %1$s?</string>
     <string name="nfc_unlock_screen">Set a secure screen lock and unlock your phone before scanning.</string>
@@ -198,7 +186,6 @@
     <string name="home_location_explanation">Hogar checks the network location only when you request to open a lock. It does not use GPS or keep a location history. If it cannot verify that you are home, it asks for confirmation.</string>
     <string name="nfc_missing">This device does not support NFC.</string>
     <string name="nfc_enable_button">Open NFC settings</string>
-    <string name="nfc_direct_home">Run directly near home with the phone unlocked</string>
     <string name="home_tile_unavailable">Unavailable</string>
     <string name="home_edit_automations">Edit configuration</string>
     <string name="home_automations_empty">No automations yet.</string>
@@ -325,9 +312,13 @@
     <string name="home_device_rename_hint">This name is saved in Home Assistant.</string>
     <string name="nfc_tag_read_only">Android reports that this tag is read-only.</string>
     <string name="nfc_tag_capacity">This tag has too little space for a Home action.</string>
-    <string name="nfc_tag_has_data">This tag already contains data. Use a blank tag or erase it first if you no longer need its contents.</string>
     <string name="nfc_tag_unsupported">This phone cannot use this tag in NDEF format.</string>
     <string name="nfc_tag_lost">The tag moved out of range. Keep it against the back of your phone until writing finishes.</string>
-    <string name="nfc_tag_action_failed">The tag was written, but Home could not save the action on this device.</string>
+    <string name="nfc_tag_action_failed">Home could not save the tag link. Try again.</string>
     <string name="nfc_connection_needed">Reconnect to Home Assistant before writing the tag.</string>
+    <string name="nfc_hold_to_replace">Hold the tag against the back of your device. This replaces any data on that tag.</string>
+    <string name="nfc_saved_write_on_phone">Automation saved. Open it on a phone with NFC and save it there to write the tag.</string>
+    <string name="nfc_write_after_save">After saving, hold a tag against your device to link it to this automation.</string>
+    <string name="home_room_custom">Custom room</string>
+    <string name="nfc_confirm_scan">Ask before running this automation</string>
 </resources>

@@ -119,22 +119,10 @@
     <string name="pair_phone_code">Código QR de vinculación con Home Assistant</string>
     <string name="pair_phone_received">Código recibido. Vuelve a Casa para comprobar la conexión.</string>
     <string name="pair_phone_failed">El enlace caducó o falló. Vuelve atrás e inténtalo de nuevo.</string>
-    <string name="nfc_actions">Acciones NFC</string>
     <string name="nfc_enable">Activa NFC en este dispositivo.</string>
-    <string name="nfc_create">Vincular etiqueta NFC</string>
-    <string name="nfc_create_for">Vincular etiqueta · %1$s</string>
-    <string name="nfc_remove">Quitar vínculo NFC</string>
-    <string name="nfc_remove_for">Quitar etiqueta · %1$s</string>
-    <string name="nfc_hold_blank">Acerca una etiqueta NFC vacía a la parte trasera del dispositivo.</string>
-    <string name="nfc_write_failed">No se pudo escribir. Prueba con una etiqueta NFC vacía y grabable.</string>
+    <string name="nfc_write_failed">No se pudo grabar la etiqueta. Mantenla cerca del móvil e inténtalo otra vez.</string>
     <string name="nfc_unknown">Esta etiqueta no está vinculada a esta conexión de Home Assistant.</string>
-    <string name="nfc_no_targets">No hay cerraduras ni automatizaciones activas para vincular.</string>
-    <string name="nfc_choose_target">Elige una cerradura o automatización para vincular a una etiqueta NFC vacía.</string>
     <string name="nfc_created">Etiqueta vinculada.</string>
-    <string name="nfc_behavior">Al leer la etiqueta</string>
-    <string name="nfc_behavior_for">%1$s · %2$s</string>
-    <string name="nfc_direct">Ejecutar con el móvil desbloqueado</string>
-    <string name="nfc_ask">Pedir confirmación</string>
     <string name="nfc_run">Ejecutar acción</string>
     <string name="nfc_run_question">¿Ejecutar %1$s?</string>
     <string name="nfc_unlock_screen">Configura un bloqueo seguro y desbloquea el móvil antes de acercarlo a la etiqueta.</string>
@@ -194,7 +182,6 @@
     <string name="home_location_explanation">Hogar consulta la ubicación por red cuando pides abrir una cerradura. No usa GPS ni guarda un historial. Si no puede verificar que estás en casa, pide confirmación.</string>
     <string name="nfc_missing">Este dispositivo no es compatible con NFC.</string>
     <string name="nfc_enable_button">Abrir ajustes de NFC</string>
-    <string name="nfc_direct_home">Ejecutar cerca de casa con el móvil desbloqueado</string>
     <string name="home_tile_unavailable">No disponible</string>
     <string name="home_edit_automations">Editar configuración</string>
     <string name="home_automations_empty">Todavía no hay automatizaciones.</string>
@@ -321,9 +308,13 @@
     <string name="home_device_rename_hint">El nombre se guarda en Home Assistant.</string>
     <string name="nfc_tag_read_only">Android indica que esta etiqueta está en modo de solo lectura.</string>
     <string name="nfc_tag_capacity">Esta etiqueta no tiene espacio suficiente para una acción de Hogar.</string>
-    <string name="nfc_tag_has_data">La etiqueta ya contiene datos. Usa una vacía o bórrala si ya no necesitas su contenido.</string>
     <string name="nfc_tag_unsupported">Este móvil no puede usar esta etiqueta en formato NDEF.</string>
     <string name="nfc_tag_lost">Se perdió el contacto con la etiqueta. Mantenla junto a la parte trasera del móvil hasta que termine la escritura.</string>
-    <string name="nfc_tag_action_failed">La etiqueta se grabó, pero Hogar no pudo guardar la acción en este dispositivo.</string>
+    <string name="nfc_tag_action_failed">Hogar no pudo guardar el vínculo. Vuelve a intentarlo.</string>
     <string name="nfc_connection_needed">Vuelve a conectarte a Home Assistant antes de grabar la etiqueta.</string>
+    <string name="nfc_hold_to_replace">Acerca la etiqueta a la parte trasera del dispositivo. Se reemplazará cualquier contenido que tenga.</string>
+    <string name="nfc_saved_write_on_phone">Automatización guardada. Ábrela en un móvil con NFC y guárdala allí para grabar la etiqueta.</string>
+    <string name="nfc_write_after_save">Cuando guardes, acerca una etiqueta al dispositivo para vincularla a esta automatización.</string>
+    <string name="home_room_custom">Personalizada</string>
+    <string name="nfc_confirm_scan">Pedir confirmación al leer la etiqueta</string>
 </resources>
