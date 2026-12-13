@@ -33,6 +33,7 @@ public class HomeActivity extends ComponentActivity {
     private NordicPanel devicePanel;
     private LinearLayout entityGrid;
     private LinearLayout sensorGrid;
+    private android.widget.HorizontalScrollView sensorStrip;
     private TextView favoriteHeading;
     private LinearLayout favoriteGrid;
     private TextView sensorHeading;
@@ -476,9 +477,11 @@ public class HomeActivity extends ComponentActivity {
         panel.foregroundText(sensorHeading);
         sensorHeading.setVisibility(android.view.View.GONE);
         sensorGrid = new LinearLayout(this);
-        sensorGrid.setOrientation(LinearLayout.VERTICAL);
-        sensorGrid.setVisibility(android.view.View.GONE);
-        panel.content.addView(sensorGrid);
+        sensorStrip = isQuickHome() ? null : panel.sensorStrip(sensorGrid);
+        View sensorContainer = sensorStrip == null ? sensorGrid : sensorStrip;
+        sensorGrid.setOrientation(isQuickHome() ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        sensorContainer.setVisibility(View.GONE);
+        panel.content.addView(sensorContainer);
         favoriteHeading = panel.section(R.string.home_favorites);
         panel.foregroundText(favoriteHeading);
         favoriteHeading.setVisibility(View.GONE);
@@ -1066,7 +1069,8 @@ public class HomeActivity extends ComponentActivity {
                 roomSwipeY = event.getY();
                 watchingRoomSwipe = isPhoneClient() && !isQuickHome() && !guideShowing && closeRoomDrawer == null
                         && entityGrid != null && entityGrid.isAttachedToWindow()
-                        && !dashboardDragMode && !categoryStripConsumesRoomSwipe(event);
+                        && !dashboardDragMode && !stripConsumesRoomSwipe(categoryStrip, event)
+                        && !stripConsumesRoomSwipe(sensorStrip, event);
             }
             case MotionEvent.ACTION_MOVE -> {
                 if (roomSwipeCaptured) return true;
@@ -1105,12 +1109,12 @@ public class HomeActivity extends ComponentActivity {
         return super.dispatchTouchEvent(event);
     }
 
-    private boolean categoryStripConsumesRoomSwipe(MotionEvent event) {
-        if (categoryStrip == null || !categoryStrip.isShown() || !categoryStrip.canScrollHorizontally(-1)) return false;
+    private boolean stripConsumesRoomSwipe(android.widget.HorizontalScrollView strip, MotionEvent event) {
+        if (strip == null || !strip.isShown() || !strip.canScrollHorizontally(-1)) return false;
         int[] location = new int[2];
-        categoryStrip.getLocationOnScreen(location);
+        strip.getLocationOnScreen(location);
         var bounds = new android.graphics.Rect(location[0], location[1],
-                location[0] + categoryStrip.getWidth(), location[1] + categoryStrip.getHeight());
+                location[0] + strip.getWidth(), location[1] + strip.getHeight());
         return bounds.contains((int) event.getRawX(), (int) event.getRawY());
     }
 
@@ -2324,9 +2328,15 @@ public class HomeActivity extends ComponentActivity {
 
     private void renderSensors(java.util.List<HomeAssistant.Sensor> sensors) {
         sensorHeading.setVisibility(sensors.isEmpty() ? View.GONE : View.VISIBLE);
-        sensorGrid.setVisibility(sensorHeading.getVisibility());
-        devicePanel.showSensorTiles(sensorGrid, sensors, isQuickHome() ? null
-                : (anchor, sensor) -> showSensorMenu(anchor, sensor, sensors));
+        if (sensorStrip == null) {
+            sensorGrid.setVisibility(sensorHeading.getVisibility());
+            devicePanel.showQuickHomeSensors(sensorGrid, sensors);
+        } else {
+            sensorStrip.setVisibility(sensorHeading.getVisibility());
+            devicePanel.showSensorReadings(sensorGrid, sensors,
+                    (anchor, sensor) -> showSensorMenu(anchor, sensor, sensors),
+                    (source, target) -> moveSensor(source.id(), target.id()), dashboardDragMode);
+        }
     }
 
     private String readHomeName(HomeAssistant connection) {
@@ -2360,6 +2370,7 @@ public class HomeActivity extends ComponentActivity {
                 : settings.getStringSet("dashboard_room_members_" + selectedRoom, java.util.Set.of());
         if (roomMembers != null) visibleDevices.removeIf(device -> !roomMembers.contains(device.id()));
         var roomSensors = visibleSensors(home.sensors()).stream()
+                .filter(HomeAssistant.Sensor::environmental)
                 .filter(sensor -> roomMembers == null || roomMembers.contains(sensor.id()))
                 .collect(java.util.stream.Collectors.toList());
         var roomCameras = home.cameras().stream()
@@ -2528,10 +2539,11 @@ public class HomeActivity extends ComponentActivity {
         menu.getMenu().add(0, 1, 1, favorite ? R.string.home_tile_unfavorite : R.string.home_tile_favorite);
         menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
         int index = group.indexOf(device);
-        if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
-        if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
-        if (!isTvClient() && !dashboardDragMode && group.size() > 1) {
-            menu.getMenu().add(0, 5, 4, R.string.home_tile_drag);
+        if (isTvClient()) {
+            if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
+            if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
+        } else if (!dashboardDragMode && group.size() > 1) {
+            menu.getMenu().add(0, 5, 2, R.string.home_tile_drag);
         }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
@@ -2543,10 +2555,7 @@ public class HomeActivity extends ComponentActivity {
                 }
                 case 3 -> reorderDashboardTile(device, group.get(index - 1));
                 case 4 -> reorderDashboardTile(device, group.get(index + 1));
-                case 5 -> {
-                    dashboardDragMode = true;
-                    showHome();
-                }
+                case 5 -> startDashboardDrag();
                 default -> { return false; }
             }
             return true;
@@ -2562,6 +2571,11 @@ public class HomeActivity extends ComponentActivity {
             return true;
         });
         menu.show();
+    }
+
+    private void startDashboardDrag() {
+        dashboardDragMode = true;
+        showHome();
     }
 
     private java.util.List<HomeAssistant.Sensor> orderedSensors(java.util.List<HomeAssistant.Sensor> sensors) {
@@ -2584,8 +2598,12 @@ public class HomeActivity extends ComponentActivity {
         menu.getMenu().add(0, 1, 0, R.string.home_device_rename);
         menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
         int index = group.indexOf(sensor);
-        if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
-        if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
+        if (isTvClient()) {
+            if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
+            if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
+        } else if (!dashboardDragMode && group.size() > 1) {
+            menu.getMenu().add(0, 5, 2, R.string.home_tile_drag);
+        }
         menu.setOnMenuItemClickListener(item -> {
             switch (item.getItemId()) {
                 case 1 -> showDashboardRename(sensor.id(), sensor.label());
@@ -2595,6 +2613,7 @@ public class HomeActivity extends ComponentActivity {
                 }
                 case 3 -> moveSensor(sensor.id(), group.get(index - 1).id());
                 case 4 -> moveSensor(sensor.id(), group.get(index + 1).id());
+                case 5 -> startDashboardDrag();
                 default -> { return false; }
             }
             return true;
@@ -2603,7 +2622,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void moveSensor(String id, String target) {
-        if (displayedSnapshot == null) return;
+        if (displayedSnapshot == null || id.equals(target)) return;
         var order = orderedSensors(displayedSnapshot.sensors()).stream().map(HomeAssistant.Sensor::id)
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         int destination = order.indexOf(target);

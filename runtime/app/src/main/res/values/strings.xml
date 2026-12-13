@@ -114,6 +114,7 @@
     <string name="home_lock_unconfirmed">Home Assistant has not confirmed the lock state change yet.</string>
     <string name="home_lock_command_failed">Home Assistant could not accept this command.</string>
     <string name="home_sensor_tile" translatable="false">%1$s\n%2$s</string>
+    <string name="home_sensor_reading" translatable="false">%1$s · %2$s</string>
     <string name="home_cameras">Cameras</string>
     <string name="home_camera_browser_missing">Open Home Assistant Companion on your phone to view the camera.</string>
     <string name="pair_phone">Link with your phone</string>

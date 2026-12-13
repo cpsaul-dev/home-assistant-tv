@@ -13,6 +13,7 @@ Marca cada control aplicable como **Pasa**, **Falla**, **Bloqueado** o **No apli
 - [ ] Los sensores y cámaras aparecen cuando existen. Un sensor sin lectura muestra su estado y los datos auxiliares y de diagnóstico siguen fuera del panel principal. Los estados de cerradura muestran el candado correspondiente junto al texto.
 - [ ] Las categorías se sitúan en **Dispositivos**, se forman por tipo y admiten editar su contenido y restaurar la selección automática. Los favoritos, el orden y las tarjetas ocultas persisten.
 - [ ] Mantener pulsada una tarjeta abre su menú local. Comprueba nombre sincronizado con Home Assistant, favorito, ocultar y mover. El nombre de la casa procede del servidor y el fondo elegido se conserva al navegar.
+- [ ] En móvil y tablet, comprueba que las pastillas oscuras de sensores forman una sola fila desplazable debajo de «Sensores». Arrastra dispositivos y sensores, vuelve a abrir Hogar y comprueba el orden guardado. Oculta una lectura y recupérala desde Ajustes. Verifica que las tarjetas de dispositivos conservan su tamaño.
 - [ ] La cortinilla de TV se abre con izquierda desde el borde y devuelve el foco con derecha o Atrás. En móvil se abre al deslizar desde la izquierda y carece de botón propio. En tablet se abre desde el lateral. Prueba el gesto Cortinilla/Atrás en un móvil con navegación gestual.
 - [ ] La cortinilla tiene borde degradado suave, ocupa poco ancho, mantiene los nombres legibles y usa el mismo foco que el panel. Mantener pulsada una habitación o **Todas** abre el editor, sin botón de lápiz permanente.
 - [ ] **Editar habitaciones** permite crear, reordenar, cambiar y eliminar. El **+** queda visible, los tipos predefinidos tienen nombre e icono y **Personalizada** deja elegir ambos. Comprueba persistencia y elimina las habitaciones de prueba.
@@ -212,3 +213,30 @@ La medición visual del margen en el emulador quedó pendiente debido a bloqueos
 - [ ] Escanear una etiqueta de prueba con Hogar cerrado y abierto. Confirmar que Home Assistant recibe tag_scanned con el mismo tag_id del disparador y que se ejecuta una acción inocua.
 
 **Hogar 0.3.34**. En móvil emulado, 32 px de margen con la cortinilla abierta y cerrada. Se recorrieron el selector de protocolos, la pantalla Bluetooth, la pulsación larga de un enchufe simulado y el regreso desde segundo plano. En el Streamer se comprobó la navegación de Habitaciones, Matter y el editor y selector de disparadores en 0.3.33. La prueba HTTP de NFC confirmó la ruta tag_scanned y el ID del disparador. La lectura de una etiqueta física y las transiciones de accesorios reales quedan pendientes.
+
+## Casa Server 0.2.11 · Recuperación de Core
+
+- [ ] En un arranque con Matter instalado, verificar estado amarillo mientras inicia y verde tras el primer WebSocket válido. Repetir con Reiniciar servidor y comprobar que la respuesta del proceso anterior no complete el arranque nuevo.
+- [ ] Confirmar que Home Assistant mantiene el puerto 18127 y que un reinicio de Core usa la misma configuración y emparejamientos.
+- [ ] Simular un Core que pierde su escucha pero conserva el supervisor Shroot. Comprobar que, transcurrido el margen de recuperación, Casa Server registra la fase de Core, detiene el proceso y relanza únicamente Core.
+- [ ] Confirmar que una parada explícita no vuelve a iniciar Core y que un reinicio limpio deja terminar el guardado de datos antes de aplicar el plazo del supervisor.
+- [ ] Instalar una integración que solicite reiniciar desde Home Assistant. Verificar que Casa Server registra el reinicio solicitado, Core vuelve al mismo puerto y carga la configuración guardada.
+- [ ] Abrir **Configurar** en Xiaomi Home. El asistente debe llegar al inicio de sesión mientras Core sigue respondiendo. Repetir tras reiniciar y comprobar que el alta muestra las bombillas de la cuenta.
+- [ ] Abrir **Alexa Devices** en Casa Server. Verificar que carga el formulario, completar el inicio de sesión con el código de la app de autenticación y comprobar qué sensores del Amazon Air Quality Monitor aparecen.
+- [ ] Abrir **Dreame Vacuum** con sus dependencias sin instalar. Verificar que el entorno admite el paquete precompilado de `mini-racer`, que V8 ejecuta una expresión de prueba y que el asistente carga sin HTTP 500.
+
+**Casa Server 0.2.12**. Comprobados en el Streamer el arranque en amarillo de ambos servicios, Matter en marcha antes que Core, HTTP 200 en Core y WebSocket 101 en Matter. El botón Diagnóstico creó un informe en Descargas y se validaron sus nueve registros estructurados, sin volcar datos privados ni registros brutos. Queda por observar un nuevo fallo espontáneo con la supervisión habilitada.
+
+**Casa Server 0.2.13**. Los marcadores de arranque y cierre delegan la escritura de disco al ejecutor de Home Assistant. Verificación local de ambos callbacks y firma completadas. La traza de DHCP discovery/Scapy muestra un permiso denegado en la apertura del socket de red tras el arranque. No identifica la causa de la caída anterior ni una excepción de Xiaomi Home.
+
+**Reinicio solicitado por Home Assistant en 0.2.13**. El Streamer registró `stopping_restart`, `exited_restart`, salida 100 y `core_restart_requested`. Core volvió a responder en su puerto en 67 segundos y publicó `running` en 132 segundos. Matter respondió durante el reinicio. Al abrir el asistente de Dreame tras el reinicio, Core leyó sus requisitos e intentó instalar `mini-racer`.
+
+**Casa Server 0.2.14**. Una prueba aislada en el Streamer reprodujo el fallo nativo de `psutil.net_if_addrs()` que invoca Xiaomi Home después de comprobar conectividad. La llamada directa a `getifaddrs()` devolvió `EACCES`. El código de psutil 7.2.2 intenta liberar un puntero sin inicializar al tratar ese error. El adaptador de Casa Server usa las direcciones y los prefijos de la conexión activa de Android. Se verificaron IPv4, IPv6 y loopback en el Streamer, incluida la lectura desde un hilo del ejecutor de Python. La prueba se ejecutó sin credenciales de Xiaomi.
+
+La APK firmada se instaló como actualización sin borrar datos. El primer arranque agotó el plazo del paso de red mientras se importaba el laboratorio. Tras pausar esa importación y reintentar, Core volvió al puerto configurado y Matter respondió en loopback.
+
+En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los formularios de consentimiento y configuración de la cuenta. Alexa Devices abrió el formulario de inicio de sesión. Core devolvió HTTP 200 después de ambos recorridos. Queda la comprobación con cuentas reales y accesorios.
+
+**Dreame Vacuum**. El instalador de Core intentó compilar `mini-racer 0.14.1` y devolvió HTTP 500. En el Streamer, el paquete precompilado oficial necesitó `gcompat` para cargar V8. Tras añadirlo solo en el laboratorio, V8 evaluó correctamente `2+2`. Queda pendiente instalar esa dependencia mediante el flujo habitual y comprobar que el asistente de Dreame se abre.
+
+**Hogar 0.3.35**. En un emulador de teléfono con Home Assistant simulado se verificó la fila única de pastillas oscuras, el arrastre de un sensor y un dispositivo, la conservación de ambos órdenes tras cerrar y volver a abrir la app y el ocultamiento de una lectura. Las dimensiones de las tarjetas de dispositivos siguen definidas por el mismo layout.

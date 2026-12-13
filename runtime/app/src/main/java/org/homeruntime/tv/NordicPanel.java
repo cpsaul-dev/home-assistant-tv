@@ -616,7 +616,9 @@ final class NordicPanel {
                                 java.util.function.BiConsumer<View, HomeAssistant.Device> menu,
                                 java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
                                 boolean dragEnabled) {
-        tile.setOnClickListener(view -> selected.accept(device));
+        tile.setOnClickListener(view -> {
+            if (!dragEnabled) selected.accept(device);
+        });
         tile.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View view,
                     android.view.accessibility.AccessibilityNodeInfo info) {
@@ -654,20 +656,25 @@ final class NordicPanel {
         String compactDetail = !kettle && stateLabel == R.string.home_status_unavailable
                 ? activity.getString(R.string.home_tile_unavailable) : detail;
         updateText((TextView) description.getChildAt(1), compactDetail);
-        if (menu == null) return;
+        if (menu != null) bindTileDrag(tile, device, HomeAssistant.Device.class, menu, moved, dragEnabled);
+    }
+
+    private <T> void bindTileDrag(View tile, T item, Class<T> type,
+                                  java.util.function.BiConsumer<View, T> menu,
+                                  java.util.function.BiConsumer<T, T> moved, boolean dragEnabled) {
         tile.setOnLongClickListener(view -> {
-            if (!dragEnabled || isTelevision() || !view.isInTouchMode()) {
-                menu.accept(view, device);
+            if (!dragEnabled || moved == null || isTelevision() || !view.isInTouchMode()) {
+                menu.accept(view, item);
                 return true;
             }
             return view.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
-                    new View.DragShadowBuilder(view), device, 0);
+                    new View.DragShadowBuilder(view), item, 0);
         });
-        if (moved == null) return;
-        tile.setOnDragListener((view, event) -> {
-            if (!(event.getLocalState() instanceof HomeAssistant.Device source)) return false;
+        tile.setOnDragListener(!dragEnabled || moved == null ? null : (view, event) -> {
+            if (!type.isInstance(event.getLocalState())) return false;
             if (event.getAction() == android.view.DragEvent.ACTION_DROP) {
-                if (!source.id().equals(device.id())) moved.accept(source, device);
+                T source = type.cast(event.getLocalState());
+                if (!source.equals(item)) view.post(() -> moved.accept(source, item));
             }
             return true;
         });
@@ -748,10 +755,73 @@ final class NordicPanel {
         return background;
     }
 
-    void showSensorTiles(LinearLayout grid, java.util.List<HomeAssistant.Sensor> sensors,
-                         java.util.function.BiConsumer<View, HomeAssistant.Sensor> menu) {
-        int width = activity.getResources().getConfiguration().screenWidthDp;
-        int columns = quickHome ? 2 : width >= 800 ? 3 : width >= 480 ? 2 : 1;
+    HorizontalScrollView sensorStrip(LinearLayout row) {
+        var strip = new HorizontalScrollView(activity) {
+            @Override public boolean dispatchDragEvent(android.view.DragEvent event) {
+                if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION
+                        && event.getLocalState() instanceof HomeAssistant.Sensor) {
+                    if (event.getX() < dp(24)) scrollBy(-dp(12), 0);
+                    else if (event.getX() > getWidth() - dp(24)) scrollBy(dp(12), 0);
+                }
+                return super.dispatchDragEvent(event);
+            }
+        };
+        row.setBaselineAligned(false);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        return strip;
+    }
+
+    void showSensorReadings(LinearLayout row, java.util.List<HomeAssistant.Sensor> sensors,
+                            java.util.function.BiConsumer<View, HomeAssistant.Sensor> menu,
+                            java.util.function.BiConsumer<HomeAssistant.Sensor, HomeAssistant.Sensor> moved,
+                            boolean dragEnabled) {
+        var ids = sensors.stream().map(HomeAssistant.Sensor::id).collect(java.util.stream.Collectors.toList());
+        boolean reuse = ids.equals(row.getTag());
+        if (!reuse) {
+            row.setTag(ids);
+            row.removeAllViews();
+        }
+        var number = java.text.NumberFormat.getNumberInstance(activity.getResources()
+                .getConfiguration().getLocales().get(0));
+        number.setMaximumFractionDigits(2);
+        for (int i = 0; i < sensors.size(); i++) {
+            var sensor = sensors.get(i);
+            TextView reading;
+            if (reuse) reading = (TextView) row.getChildAt(i);
+            else {
+                reading = new TextView(activity);
+                reading.setTag(sensor.id());
+                reading.setTextColor(Color.WHITE);
+                reading.setTextSize(13);
+                reading.setGravity(Gravity.CENTER_VERTICAL);
+                reading.setSingleLine(true);
+                reading.setMinHeight(dp(40));
+                reading.setPaddingRelative(dp(8), 0, dp(8), 0);
+                reading.setFocusable(true);
+                var background = new StateListDrawable();
+                background.addState(new int[]{android.R.attr.state_focused}, shape(INK_BLUE));
+                background.addState(new int[0], shape(0xe628303d));
+                reading.setBackground(background);
+                var placement = new LinearLayout.LayoutParams(-2, -2);
+                if (i != 0) placement.setMarginStart(dp(6));
+                row.addView(reading, placement);
+            }
+            updateText(reading, activity.getString(R.string.home_sensor_reading, sensor.label(),
+                    sensorReading(sensor, number)));
+            bindTileDrag(reading, sensor, HomeAssistant.Sensor.class, menu, moved, dragEnabled);
+        }
+    }
+
+    private String sensorReading(HomeAssistant.Sensor sensor, java.text.NumberFormat number) {
+        if (!Double.isFinite(sensor.value())) return activity.getString(R.string.home_tile_unavailable);
+        String reading = number.format(sensor.value());
+        return sensor.unit().isBlank() ? reading : reading + " " + sensor.unit();
+    }
+
+    void showQuickHomeSensors(LinearLayout grid, java.util.List<HomeAssistant.Sensor> sensors) {
+        int columns = 2;
         var ids = sensors.stream().map(HomeAssistant.Sensor::id).collect(java.util.stream.Collectors.toList());
         var layout = java.util.List.of(ids, columns);
         boolean reuse = layout.equals(grid.getTag());
@@ -779,34 +849,20 @@ final class NordicPanel {
             } else {
                 tile = new TextView(activity);
                 tile.setTag(sensor.id());
-                tile.setTextColor(quickHome ? Color.WHITE : INK);
+                tile.setTextColor(Color.WHITE);
                 tile.setTextSize(15);
                 tile.setGravity(Gravity.CENTER_VERTICAL);
                 tile.setMinHeight(dp(58));
                 tile.setPadding(dp(12), dp(8), dp(12), dp(8));
-                tile.setBackground(shape(quickHome ? 0x18ffffff : 0xfffffbf4));
-                if (menu != null) {
-                    tile.setFocusable(true);
-                    var focusColors = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                            new int[]{Color.WHITE, INK});
-                    tile.setTextColor(focusColors);
-                    tile.setBackground(buttonBackground());
-                }
+                tile.setBackground(shape(0x18ffffff));
                 var placement = new LinearLayout.LayoutParams(0, -2, 1);
                 if (column > 0) placement.setMarginStart(dp(8));
                 row.addView(tile, placement);
             }
-            if (menu != null) tile.setOnLongClickListener(view -> {
-                menu.accept(view, sensor);
-                return true;
-            });
-            boolean available = Double.isFinite(sensor.value());
-            String reading = available ? number.format(sensor.value())
-                    : activity.getString(R.string.home_tile_unavailable);
-            if (available && !sensor.unit().isBlank()) reading += " " + sensor.unit();
-            updateText(tile, activity.getString(R.string.home_sensor_tile, sensor.label(), reading));
+            updateText(tile, activity.getString(R.string.home_sensor_tile, sensor.label(),
+                    sensorReading(sensor, number)));
         }
-        if (!reuse && quickHome && row != null && sensors.size() % columns != 0) {
+        if (!reuse && row != null && sensors.size() % columns != 0) {
             var space = new LinearLayout.LayoutParams(0, 0, 1);
             space.setMarginStart(dp(8));
             row.addView(new android.widget.Space(activity), space);
