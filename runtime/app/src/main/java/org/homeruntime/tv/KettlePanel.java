@@ -34,6 +34,11 @@ final class KettlePanel {
     private final EnumMap<Kettle.Control, SettingSlider> sliders = new EnumMap<>(Kettle.Control.class);
     private Kettle kettle;
     private boolean busy;
+    private LinearLayout presetPicker;
+    private java.util.List<String> presetOptions = java.util.List.of();
+    private final java.util.Map<String, Button> presetButtons = new java.util.LinkedHashMap<>();
+    private Button customTemperatureButton;
+    private boolean customTemperature;
 
     KettlePanel(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device, Executor worker,
                 BooleanSupplier connected, boolean quickHome) {
@@ -59,12 +64,17 @@ final class KettlePanel {
                 && (configuration.uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                     != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
         if (touchLayout) {
-            addSlider(Kettle.Control.KEEP_WARM_TEMPERATURE);
             addSlider(Kettle.Control.KEEP_WARM_TIME_LIMIT);
+            presetPicker = new LinearLayout(activity);
+            presetPicker.setOrientation(LinearLayout.VERTICAL);
+            panel.content.addView(presetPicker);
+            addSlider(Kettle.Control.KEEP_WARM_TEMPERATURE);
+            var mode = controlRow();
+            addControl(mode, Kettle.Control.KEEP_WARM_TYPE, R.string.kettle_mode);
         } else {
             addPair(Kettle.Control.KEEP_WARM_TEMPERATURE, Kettle.Control.KEEP_WARM_TIME_LIMIT);
+            addPair(Kettle.Control.PRESET, Kettle.Control.KEEP_WARM_TYPE);
         }
-        addPair(Kettle.Control.PRESET, Kettle.Control.KEEP_WARM_TYPE);
         var bottom = controlRow();
         addControl(bottom, Kettle.Control.TURN_OFF_AFTER_BOIL, R.string.kettle_short_auto_off);
         var advanced = new LinearLayout(activity);
@@ -128,6 +138,7 @@ final class KettlePanel {
 
     private final class SettingSlider implements SeekBar.OnSeekBarChangeListener {
         private final Kettle.Control control;
+        private final LinearLayout container;
         private final TextView value;
         private final SeekBar bar;
         private final Runnable commit = this::commitDraft;
@@ -140,6 +151,9 @@ final class KettlePanel {
 
         SettingSlider(Kettle.Control control) {
             this.control = control;
+            container = new LinearLayout(activity);
+            container.setOrientation(LinearLayout.VERTICAL);
+            panel.content.addView(container);
             var header = new LinearLayout(activity);
             header.setGravity(android.view.Gravity.CENTER_VERTICAL);
             var label = new TextView(activity);
@@ -153,7 +167,7 @@ final class KettlePanel {
             value.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
             panel.foregroundText(value);
             header.addView(value);
-            panel.content.addView(header);
+            container.addView(header);
 
             bar = new SeekBar(activity);
             bar.setContentDescription(activity.getString(control.label));
@@ -161,7 +175,7 @@ final class KettlePanel {
             bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff23395b));
             bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd9d4cd));
             int height = Math.round(48 * activity.getResources().getDisplayMetrics().density);
-            panel.content.addView(bar, new LinearLayout.LayoutParams(-1, height));
+            container.addView(bar, new LinearLayout.LayoutParams(-1, height));
             bar.setOnSeekBarChangeListener(this);
             bar.setOnTouchListener((view, event) -> {
                 if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
@@ -184,7 +198,7 @@ final class KettlePanel {
             limits.addView(high);
             var spacing = new LinearLayout.LayoutParams(-1, -2);
             spacing.bottomMargin = Math.round(12 * activity.getResources().getDisplayMetrics().density);
-            panel.content.addView(limits, spacing);
+            container.addView(limits, spacing);
             lowLimit = low;
             highLimit = high;
         }
@@ -259,6 +273,71 @@ final class KettlePanel {
         }
     }
 
+    private void renderPresets() {
+        if (presetPicker == null) return;
+        var preset = kettle.entities().get(Kettle.Control.PRESET);
+        var slider = sliders.get(Kettle.Control.KEEP_WARM_TEMPERATURE);
+        var labels = preset == null ? null : Kettle.attributes(preset).optJSONArray("options");
+        var choices = new java.util.ArrayList<String>();
+        if (labels != null) for (int i = 0; i < labels.length(); i++) {
+            String choice = labels.optString(i);
+            if (!choice.isBlank()) choices.add(choice);
+        }
+        if (!choices.equals(presetOptions)) {
+            presetOptions = java.util.List.copyOf(choices);
+            presetPicker.removeAllViews();
+            presetButtons.clear();
+            customTemperatureButton = null;
+            if (!choices.isEmpty()) buildPresetButtons(choices, slider != null);
+        }
+        presetPicker.setVisibility(choices.isEmpty() ? View.GONE : View.VISIBLE);
+        String selected = preset == null ? "" : preset.optString("state");
+        boolean custom = choices.isEmpty() || customTemperature || !choices.contains(selected);
+        if (slider != null) slider.container.setVisibility(custom ? View.VISIBLE : View.GONE);
+        if (customTemperatureButton != null) markPreset(customTemperatureButton, custom);
+        presetButtons.forEach((choice, button) -> {
+            button.setEnabled(preset != null && !"unavailable".equals(selected));
+            markPreset(button, !custom && choice.equals(selected));
+        });
+    }
+
+    private void buildPresetButtons(java.util.List<String> choices, boolean allowCustom) {
+        LinearLayout row = null;
+        int count = choices.size() + (allowCustom ? 1 : 0);
+        for (int i = 0; i < count; i++) {
+            if (i % 3 == 0) {
+                row = new LinearLayout(activity);
+                row.setBaselineAligned(false);
+                var spacing = new LinearLayout.LayoutParams(-1, -2);
+                spacing.bottomMargin = Math.round(6 * activity.getResources().getDisplayMetrics().density);
+                presetPicker.addView(row, spacing);
+            }
+            if (i == choices.size()) {
+                customTemperatureButton = panel.compactAction(row, R.string.kettle_custom_temperature, view -> {
+                    customTemperature = true;
+                    renderPresets();
+                    panel.resizeCompactDialog(dialog);
+                });
+                continue;
+            }
+            String choice = choices.get(i);
+            var button = panel.compactAction(row, 0, view -> {
+                if (busy) return;
+                customTemperature = false;
+                load(Kettle.Control.PRESET, choice);
+            });
+            button.setText(stateLabel(activity, choice));
+            button.setSingleLine(false);
+            presetButtons.put(choice, button);
+        }
+    }
+
+    private static void markPreset(Button button, boolean selected) {
+        button.setSelected(selected);
+        button.setTypeface(android.graphics.Typeface.DEFAULT,
+                selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+    }
+
     private void load(Kettle.Control control, Object value) {
         if (busy || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
         handler.removeCallbacks(poll);
@@ -290,6 +369,7 @@ final class KettlePanel {
                 if (observation == null) {
                     buttons.values().forEach(button -> button.setEnabled(false));
                     sliders.values().forEach(slider -> slider.bar.setEnabled(false));
+                    presetButtons.values().forEach(button -> button.setEnabled(false));
                     message(accepted ? R.string.kettle_sent
                             : control == null ? R.string.kettle_read_error : R.string.kettle_write_error);
                 } else if (control != null) {
@@ -299,6 +379,7 @@ final class KettlePanel {
                     status.setVisibility(android.view.View.GONE);
                     panel.resizeCompactDialog(dialog);
                 }
+                panel.resizeCompactDialog(dialog);
                 handler.postDelayed(poll, 12_000);
             });
         });
@@ -323,6 +404,7 @@ final class KettlePanel {
         lines.add(activity.getString(R.string.kettle_physical_start));
         details.setText(String.join("\n", lines));
         sliders.forEach((control, slider) -> slider.render(kettle.entities().get(control)));
+        renderPresets();
         buttons.forEach((control, button) -> {
             var entity = kettle.entities().get(control);
             String label = activity.getString(labels.get(control));

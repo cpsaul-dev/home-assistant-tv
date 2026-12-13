@@ -43,4 +43,5 @@
     <string name="kettle_short_warm">Calentar</string>
     <string name="kettle_more">Opciones</string>
     <string name="kettle_less">Ocultar opciones</string>
+    <string name="kettle_custom_temperature">Personalizado</string>
 </resources>
