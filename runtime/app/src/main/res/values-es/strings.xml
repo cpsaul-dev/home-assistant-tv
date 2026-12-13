@@ -255,4 +255,10 @@
     <string name="ventilation_spring">Aviso de primavera. Es hora de ventilar la casa.</string>
     <string name="ventilation_summer">Aviso de verano. Es hora de ventilar la casa.</string>
     <string name="ventilation_autumn">Aviso de otoño. Es hora de ventilar la casa.</string>
+    <string name="pair_phone_server_unreachable">Home Assistant no responde en esta dirección. Comprueba la URL y el acceso desde la red local.</string>
+    <string name="automation_manual">Control manual</string>
+    <string name="automation_add_action">Añadir una acción</string>
+    <string name="automation_run_short">Ejecutar</string>
+    <string name="automation_nfc">Etiqueta NFC</string>
+    <string name="automation_tag_id">ID de etiqueta de Home Assistant</string>
 </resources>

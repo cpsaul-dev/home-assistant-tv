@@ -1,6 +1,5 @@
 package org.homeruntime.tv;
 
-import android.app.AlertDialog;
 import android.text.InputType;
 import android.view.Gravity;
 import android.widget.Button;
@@ -57,14 +56,7 @@ final class AutomationEditor {
         var grid = new android.widget.LinearLayout(activity);
         grid.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(grid);
-        panel.showMenuTiles(grid, automations, entry -> {
-            int state = switch (entry.state()) {
-                case "on" -> R.string.automation_enabled;
-                case "off" -> R.string.automation_disabled;
-                default -> R.string.automation_unavailable;
-            };
-            return activity.getString(R.string.automation_list_item, entry.label(), activity.getString(state));
-        }, this::details);
+        panel.showAutomationTiles(grid, automations, this::details, this::confirmRun);
         finish(back);
     }
 
@@ -82,15 +74,7 @@ final class AutomationEditor {
             });
         }
         if ("on".equals(entry.state())) {
-            panel.action(R.string.home_automation_run, view ->
-                    new AlertDialog.Builder(activity).setTitle(entry.label())
-                            .setNegativeButton(android.R.string.cancel, null)
-                            .setPositiveButton(R.string.home_automation_run, (dialog, selected) ->
-                                    task(status, () -> {
-                                        assistant.triggerAutomation(entry.id());
-                                        return () -> status.setText(R.string.nfc_action_sent);
-                                    }, R.string.nfc_action_failed))
-                            .show());
+            panel.action(R.string.home_automation_run, view -> confirmRun(entry));
         }
         if ("on".equals(entry.state()) || "off".equals(entry.state())) {
             boolean enable = "off".equals(entry.state());
@@ -105,9 +89,107 @@ final class AutomationEditor {
         finish(this::showList);
     }
 
+    private void confirmRun(HomeAssistant.AutomationEntity entry) {
+        var dialog = new android.app.Dialog(activity);
+        var confirmation = new NordicPanel(activity, R.string.home_automation_run, true);
+        confirmation.status().setText(entry.label());
+        confirmation.action(R.string.home_automation_run, view -> {
+            dialog.dismiss();
+            task(status, () -> {
+                assistant.triggerAutomation(entry.id());
+                return () -> status.setText(R.string.nfc_action_sent);
+            }, R.string.nfc_action_failed);
+        }).setFilterTouchesWhenObscured(true);
+        var cancel = confirmation.action(R.string.setup_guide_back, view -> dialog.dismiss());
+        confirmation.showCompactDialog(dialog);
+        cancel.requestFocus();
+    }
+
+    private void chooseOption(int title, CharSequence[] labels, java.util.function.IntConsumer selected) {
+        var dialog = new android.app.Dialog(activity);
+        var options = new NordicPanel(activity, title, true);
+        if (labels.length == 0) options.status().setText(R.string.automation_no_entities);
+        for (int i = 0; i < labels.length; i++) {
+            int index = i;
+            options.compactAction(options.content, 0, view -> {
+                dialog.dismiss();
+                selected.accept(index);
+            }).setText(labels[i]);
+        }
+        options.compactAction(options.content, R.string.setup_guide_back, view -> dialog.dismiss());
+        options.showCompactDialog(dialog);
+    }
+
+    private void manualControl(boolean tag) {
+        screen(tag ? R.string.automation_nfc : R.string.automation_manual, this::chooseTrigger);
+        var name = field(R.string.automation_name, false);
+        if (tag) {
+            panel.section(R.string.automation_when);
+        }
+        EditText tagId = tag ? field(R.string.automation_tag_id, false) : null;
+        panel.section(R.string.automation_then);
+        var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
+            case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
+            default -> false;
+        }).toList();
+        Picker target = picker(R.string.automation_add_action, targets, false);
+        String[] service = {""};
+        Button action = panel.action(0, view -> {
+            String type = domain(target.value);
+            var labels = type.equals("lock")
+                    ? new CharSequence[]{activity.getText(R.string.home_unlock_action), activity.getText(R.string.home_lock_action)}
+                    : new CharSequence[]{activity.getText(R.string.automation_turn_on), activity.getText(R.string.automation_turn_off)};
+            chooseOption(R.string.automation_then, labels, index -> {
+                service[0] = type + (type.equals("lock") ? (index == 0 ? ".unlock" : ".lock")
+                        : (index == 0 ? ".turn_on" : ".turn_off"));
+                actionLabel((Button) view, service[0]);
+            });
+        });
+        action.setVisibility(android.view.View.GONE);
+        target.changed = () -> {
+            String type = domain(target.value);
+            service[0] = type + (type.equals("lock") ? ".unlock" : ".turn_on");
+            action.setVisibility(type.equals("scene") || type.equals("script") ? android.view.View.GONE : android.view.View.VISIBLE);
+            actionLabel(action, service[0]);
+        };
+        String id = UUID.randomUUID().toString();
+        panel.action(R.string.automation_save, view -> {
+            if (input(name).isEmpty() || target.value == null || (tag && input(tagId).isEmpty())) {
+                status.setText(R.string.automation_check_fields);
+                return;
+            }
+            try {
+                var steps = new JSONArray();
+                String entity = target.value.id();
+                if (service[0].equals("lock.unlock")) {
+                    steps.put(new JSONObject().put("condition", "state").put("entity_id", entity).put("state", "locked"));
+                }
+                steps.put(new JSONObject().put("action", service[0])
+                        .put("target", new JSONObject().put("entity_id", entity)));
+                var triggers = new JSONArray();
+                if (tag) triggers.put(new JSONObject().put("trigger", "tag").put("tag_id", input(tagId)));
+                save(id, new JSONObject().put("alias", input(name)).put("mode", "single")
+                        .put("triggers", triggers).put("actions", steps), (Button) view);
+            } catch (org.json.JSONException invalid) {
+                status.setText(R.string.automation_check_fields);
+            }
+        });
+        finish(this::chooseTrigger);
+    }
+
+    private void actionLabel(Button button, String service) {
+        button.setText(switch (service) {
+            case "lock.unlock" -> R.string.home_unlock_action;
+            case "lock.lock" -> R.string.home_lock_action;
+            default -> service.endsWith(".turn_off") ? R.string.automation_turn_off : R.string.automation_turn_on;
+        });
+    }
+
     private void chooseTrigger() {
         screen(R.string.automation_create, this::showList);
         panel.section(R.string.automation_when);
+        panel.action(R.string.automation_manual, view -> manualControl(false));
+        panel.action(R.string.automation_nfc, view -> manualControl(true));
         panel.action(R.string.automation_time, view -> guided(true));
         panel.action(R.string.automation_state_change, view -> guided(false));
         panel.action(R.string.automation_advanced, view ->
@@ -138,13 +220,12 @@ final class AutomationEditor {
         Button action = panel.action(R.string.automation_turn_on, view -> {
             boolean offAvailable = target.value != null && !"scene".equals(domain(target.value));
             if (!offAvailable) return;
-            new AlertDialog.Builder(activity).setTitle(R.string.automation_then)
-                    .setItems(new CharSequence[]{activity.getText(R.string.automation_turn_on),
-                            activity.getText(R.string.automation_turn_off)},
-                            (dialog, index) -> {
-                                turnOn[0] = index == 0;
-                                ((Button) view).setText(turnOn[0] ? R.string.automation_turn_on : R.string.automation_turn_off);
-                            }).show();
+            chooseOption(R.string.automation_then,
+                    new CharSequence[]{activity.getText(R.string.automation_turn_on),
+                            activity.getText(R.string.automation_turn_off)}, index -> {
+                        turnOn[0] = index == 0;
+                        ((Button) view).setText(turnOn[0] ? R.string.automation_turn_on : R.string.automation_turn_off);
+                    });
         });
         target.changed = () -> {
             turnOn[0] = true;
@@ -224,13 +305,13 @@ final class AutomationEditor {
 
     private void screen(int title, Runnable previous) {
         activity.setPanelBack(previous);
-        panel = new NordicPanel(activity, title, true);
+        panel = new NordicPanel(activity, title, false);
         status = panel.status();
     }
 
     private void finish(Runnable previous) {
         panel.action(R.string.setup_guide_back, view -> previous.run());
-        panel.show();
+        panel.showFullPage();
     }
 
     private EditText field(int hint, boolean multiline) {
@@ -266,16 +347,12 @@ final class AutomationEditor {
                 labels[i + (optional ? 1 : 0)] = entry.label().equals(entry.id())
                         ? entry.label() : entry.label() + " · " + entry.id();
             }
-            var dialog = new AlertDialog.Builder(activity).setTitle(label)
-                    .setNegativeButton(android.R.string.cancel, null);
-            if (labels.length == 0) dialog.setMessage(R.string.automation_no_entities);
-            else dialog.setItems(labels, (ignored, index) -> {
+            chooseOption(label, labels, index -> {
                 picker.value = optional && index == 0 ? null : options.get(index - (optional ? 1 : 0));
                 if (picker.value == null) ((Button) view).setText(label);
                 else ((Button) view).setText(picker.value.label());
                 picker.changed.run();
             });
-            dialog.show();
         });
         return picker;
     }

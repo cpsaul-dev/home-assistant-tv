@@ -29,6 +29,7 @@ final class NordicPanel {
     final LinearLayout content;
     final TextView heading;
     private final boolean centered;
+    private final boolean quickHome;
     private LinearLayout homeActions;
 
     NordicPanel(Activity activity, int title) {
@@ -36,8 +37,13 @@ final class NordicPanel {
     }
 
     NordicPanel(Activity activity, int title, boolean centered) {
+        this(activity, title, centered, false);
+    }
+
+    NordicPanel(Activity activity, int title, boolean centered, boolean quickHome) {
         this.activity = activity;
         this.centered = centered;
+        this.quickHome = quickHome;
         content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         int inset = dp(activity.getResources().getConfiguration().screenWidthDp >= 720 ? 48 : 24);
@@ -46,7 +52,7 @@ final class NordicPanel {
         heading.setText(title);
         heading.setTextSize(centered ? 27 : isTelevision() ? 32 : 29);
         heading.setTypeface(Typeface.create("serif", Typeface.NORMAL));
-        heading.setTextColor(INK);
+        heading.setTextColor(quickHome ? Color.WHITE : INK);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         if (centered) heading.setGravity(Gravity.CENTER);
         content.addView(heading);
@@ -57,7 +63,7 @@ final class NordicPanel {
     }
 
     void foregroundText(TextView view) {
-        view.setTextColor(centered ? INK : Color.WHITE);
+        view.setTextColor(centered && !quickHome ? INK : Color.WHITE);
         view.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
     }
 
@@ -86,7 +92,7 @@ final class NordicPanel {
 
     TextView status() {
         TextView view = new TextView(activity);
-        view.setTextColor(INK);
+        view.setTextColor(quickHome ? Color.WHITE : INK);
         view.setTextSize(17);
         if (centered) view.setGravity(Gravity.CENTER);
         view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -114,7 +120,7 @@ final class NordicPanel {
     TextView section(int label) {
         TextView view = new TextView(activity);
         if (label != 0) view.setText(label);
-        view.setTextColor(INK);
+        view.setTextColor(quickHome ? Color.WHITE : INK);
         view.setTextSize(19);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         view.setPadding(0, dp(16), 0, 0);
@@ -199,7 +205,7 @@ final class NordicPanel {
         Drawable icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(activity, resource).mutate();
         icon.setBounds(0, 0, dp(size), dp(size));
         icon.setTintList(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{Color.WHITE, INK}));
+                new int[]{quickHome ? INK : Color.WHITE, quickHome ? Color.WHITE : INK}));
         return icon;
     }
 
@@ -208,9 +214,12 @@ final class NordicPanel {
                          java.util.function.BiConsumer<View, HomeAssistant.Device> menu,
                          java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
                          boolean dragEnabled) {
-        grid.removeAllViews();
         int width = activity.getResources().getConfiguration().screenWidthDp;
         int columns = isTelevision() && width >= 720 ? 3 : width >= 360 ? 2 : 1;
+        var layout = java.util.List.of(devices, columns, dragEnabled);
+        if (layout.equals(grid.getTag())) return;
+        grid.setTag(layout);
+        grid.removeAllViews();
         LinearLayout row = null;
         for (int i = 0; i < devices.size(); i++) {
             if (i % columns == 0) {
@@ -244,7 +253,7 @@ final class NordicPanel {
             var icon = new ImageView(activity);
             icon.setDuplicateParentStateEnabled(true);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            icon.setImageDrawable(actionIcon(lock ? R.drawable.ic_home_lock : R.drawable.ic_home_phone, 20));
+            icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state()) : R.drawable.ic_home_phone, 20));
             tile.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
             var description = new LinearLayout(activity);
             description.setOrientation(LinearLayout.VERTICAL);
@@ -299,20 +308,36 @@ final class NordicPanel {
         text.setIncludeFontPadding(false);
         text.setDuplicateParentStateEnabled(true);
         text.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{Color.WHITE, INK}));
+                new int[]{quickHome ? INK : Color.WHITE, quickHome ? Color.WHITE : INK}));
         return text;
+    }
+
+    private static int lockIcon(String state) {
+        return "unlocked".equals(state) || "open".equals(state)
+                ? R.drawable.ic_home_lock_open : R.drawable.ic_home_lock;
+    }
+
+    void showLockStatus(String state) {
+        var label = status();
+        label.setText(HomeActivity.deviceState(state));
+        var placement = (LinearLayout.LayoutParams) label.getLayoutParams();
+        placement.width = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+        placement.gravity = Gravity.CENTER_HORIZONTAL;
+        label.setLayoutParams(placement);
+        label.setCompoundDrawablePadding(dp(8));
+        label.setCompoundDrawablesRelative(actionIcon(lockIcon(state), 20), null, null, null);
     }
 
     void showQuickHome() {
         var scroll = new ScrollView(activity);
-        scroll.setBackground(shape(PAPER));
-        content.setPadding(dp(24), dp(20), dp(24), dp(20));
+        scroll.setBackground(quickHomeBackground());
+        content.setPadding(dp(14), dp(12), dp(14), dp(12));
         heading.setTextSize(28);
         scroll.addView(content);
         activity.setContentView(scroll);
         var window = activity.getWindow();
         window.setBackgroundDrawableResource(android.R.color.transparent);
-        window.setDimAmount(.22f);
+        window.setDimAmount(0f);
         window.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         var attributes = window.getAttributes();
         attributes.x = dp(24);
@@ -321,10 +346,21 @@ final class NordicPanel {
         window.setLayout(dp(Math.min(520, width - 48)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
+    private Drawable quickHomeBackground() {
+        var background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xff2a2a2e, 0xff161618});
+        background.setCornerRadius(dp(20));
+        background.setStroke(dp(1), 0x33ffffff);
+        return background;
+    }
+
     void showSensorTiles(LinearLayout grid, java.util.List<HomeAssistant.Sensor> sensors) {
-        grid.removeAllViews();
         int width = activity.getResources().getConfiguration().screenWidthDp;
-        int columns = width >= 800 ? 3 : width >= 480 ? 2 : 1;
+        int columns = quickHome ? 2 : width >= 800 ? 3 : width >= 480 ? 2 : 1;
+        var layout = java.util.List.of(sensors, columns);
+        if (layout.equals(grid.getTag())) return;
+        grid.setTag(layout);
+        grid.removeAllViews();
         var number = java.text.NumberFormat.getNumberInstance(activity.getResources()
                 .getConfiguration().getLocales().get(0));
         number.setMaximumFractionDigits(2);
@@ -339,12 +375,12 @@ final class NordicPanel {
             String reading = number.format(sensor.value());
             if (!sensor.unit().trim().isEmpty()) reading += " " + sensor.unit();
             tile.setText(activity.getString(R.string.home_sensor_tile, sensor.label(), reading));
-            tile.setTextColor(INK);
+            tile.setTextColor(quickHome ? Color.WHITE : INK);
             tile.setTextSize(15);
             tile.setGravity(Gravity.CENTER_VERTICAL);
             tile.setMinHeight(dp(58));
             tile.setPadding(dp(12), dp(8), dp(12), dp(8));
-            tile.setBackground(shape(0xfffffbf4));
+            tile.setBackground(shape(quickHome ? 0x18ffffff : 0xfffffbf4));
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
             if (i % columns > 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
@@ -390,13 +426,14 @@ final class NordicPanel {
         button.setPadding(dp(18), dp(10), dp(18), dp(10));
         int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
         button.setBackground(buttonBackground());
-        button.setTextColor(new ColorStateList(states, new int[]{0xff625a56, Color.WHITE, INK}));
+        button.setTextColor(new ColorStateList(states, quickHome ? new int[]{0xffa4a4ab, INK, Color.WHITE} : new int[]{0xff625a56, Color.WHITE, INK}));
         button.setOnClickListener(listener);
         return button;
     }
 
     private RippleDrawable buttonBackground() {
-        int[] fills = {0xffe6ded5, INK_BLUE, 0xfffffbf4};
+        int[] fills = quickHome ? new int[]{0xff303035, 0xfff5f5f5, 0x18ffffff}
+                : new int[]{0xffe6ded5, INK_BLUE, 0xfffffbf4};
         int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
         StateListDrawable background = new StateListDrawable();
         for (int i = 0; i < states.length; i++) background.addState(states[i], shape(fills[i]));
@@ -405,7 +442,7 @@ final class NordicPanel {
 
     void showDialog(android.app.Dialog dialog) {
         ScrollView scroll = new ScrollView(activity);
-        scroll.setBackground(shape(PAPER));
+        scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
         dialog.setContentView(scroll);
         dialog.show();
@@ -422,7 +459,7 @@ final class NordicPanel {
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
         heading.setTextSize(23);
         var scroll = new ScrollView(activity);
-        scroll.setBackground(shape(PAPER));
+        scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
         dialog.setContentView(scroll);
         dialog.show();
@@ -480,6 +517,50 @@ final class NordicPanel {
         }
     }
 
+    void showAutomationTiles(LinearLayout grid, java.util.List<HomeAssistant.AutomationEntity> items,
+                             java.util.function.Consumer<HomeAssistant.AutomationEntity> manage,
+                             java.util.function.Consumer<HomeAssistant.AutomationEntity> run) {
+        int columns = isTelevision() ? 3 : 2;
+        for (int first = 0; first < items.size(); first += columns) {
+            var row = new LinearLayout(activity);
+            row.setBaselineAligned(false);
+            add(grid, row);
+            for (int column = 0; column < columns; column++) {
+                int index = first + column;
+                var position = new LinearLayout.LayoutParams(0, -1, 1f);
+                if (column > 0) position.setMarginStart(dp(8));
+                if (index >= items.size()) {
+                    row.addView(new View(activity), position);
+                    continue;
+                }
+                var item = items.get(index);
+                var card = new LinearLayout(activity);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(8), dp(4), dp(8), dp(8));
+                card.setBackground(shape(0xffded8d2));
+                row.addView(card, position);
+                var title = compactAction(card, 0, view -> manage.accept(item));
+                title.setText(item.label());
+                title.setMinHeight(dp(58));
+                title.setMaxLines(2);
+                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                var state = new TextView(activity);
+                state.setText(switch (item.state()) {
+                    case "on" -> R.string.automation_enabled;
+                    case "off" -> R.string.automation_disabled;
+                    default -> R.string.automation_unavailable;
+                });
+                state.setTextColor(INK);
+                state.setGravity(Gravity.CENTER);
+                state.setTextSize(13);
+                add(card, state);
+                var execute = compactAction(card, R.string.automation_run_short, view -> run.accept(item));
+                execute.setContentDescription(activity.getString(R.string.home_automation_run) + " · " + item.label());
+                execute.setEnabled("on".equals(item.state()));
+            }
+        }
+    }
+
     private int contentHeight(ScrollView scroll) {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(dp(550), View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -491,6 +572,14 @@ final class NordicPanel {
     }
 
     void show(int landscape) {
+        show(landscape, false);
+    }
+
+    void showFullPage() {
+        show(0, true);
+    }
+
+    private void show(int landscape, boolean fullPage) {
         ScrollView scroll = new ScrollView(activity);
         scroll.setBackgroundColor(PAPER);
         scroll.setFillViewport(true);
@@ -507,10 +596,10 @@ final class NordicPanel {
         });
         FrameLayout frame = new FrameLayout(activity);
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
-        int maximumWidth = centered ? 550 : 760;
-        int gutter = screenWidth >= 800 ? 96 : centered ? 32 : 12;
+        int maximumWidth = fullPage ? 960 : centered ? 550 : 760;
+        int gutter = screenWidth >= 800 ? 96 : fullPage ? 0 : centered ? 32 : 12;
         int width = dp(Math.min(maximumWidth, screenWidth - gutter));
-        if (centered) {
+        if (centered && !fullPage) {
             int panelInset = dp(screenWidth >= 720 ? 32 : 24);
             content.setPadding(panelInset, dp(32), panelInset, dp(32));
             content.setBackground(shape(PAPER));
@@ -582,11 +671,6 @@ final class NordicPanel {
         } else {
             layers.removeViews(1, layers.getChildCount() - 1);
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
-                content.setTranslationY(dp(6));
-                content.animate().translationY(0).setDuration(150)
-                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-            }
         }
     }
 

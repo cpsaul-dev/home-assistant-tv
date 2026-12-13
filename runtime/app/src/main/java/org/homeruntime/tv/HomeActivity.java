@@ -325,7 +325,7 @@ public class HomeActivity extends ComponentActivity {
     private void showHome() {
         backAction = null;
         connectionRetryMs = 2_000;
-        NordicPanel panel = new NordicPanel(this, R.string.home);
+        NordicPanel panel = new NordicPanel(this, R.string.home, false, isQuickHome());
         devicePanel = panel;
         displayedSnapshot = null;
         lastHomeNameReadMs = 0;
@@ -1148,10 +1148,8 @@ public class HomeActivity extends ComponentActivity {
         java.util.function.Consumer<String> finish = address -> {
             if (isDestroyed() || !pending[0]) return;
             pending[0] = false;
+            stopDiscovery = null;
             configure(address);
-            if (!address.isEmpty() && HomeAssistant.privateIpv4(java.net.URI.create(address).getHost())) {
-                launchServerLogin(address, true);
-            }
         };
         Runnable timeout = () -> finish.accept("");
         stopDiscovery = () -> {
@@ -1175,7 +1173,22 @@ public class HomeActivity extends ComponentActivity {
                     java.net.InetAddress host = info.getHost();
                     String address = host instanceof java.net.Inet4Address && info.getPort() > 0
                             ? "http://" + host.getHostAddress() + ":" + info.getPort() : "";
-                    main.post(() -> finish.accept(address));
+                    if (address.isEmpty() || !HomeAssistant.privateIpv4(host.getHostAddress())) {
+                        main.post(timeout);
+                        return;
+                    }
+                    main.post(() -> {
+                        if (!pending[0] || isDestroyed()) return;
+                        main.removeCallbacks(timeout);
+                        main.postDelayed(timeout, 6000);
+                        worker.execute(() -> {
+                            boolean reachable = LocalHomeLogin.serverResponds(address);
+                            main.post(() -> {
+                                main.removeCallbacks(timeout);
+                                finish.accept(reachable ? address : "");
+                            });
+                        });
+                    });
                 }
             });
         } catch (IllegalArgumentException | SecurityException exception) {
@@ -1326,6 +1339,15 @@ public class HomeActivity extends ComponentActivity {
         panel.action(R.string.setup_guide_back, view -> backAction.run());
         panel.show();
         new Thread(() -> {
+            if (!LocalHomeLogin.serverResponds(address)) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed() && qr.isAttachedToWindow()) {
+                        qr.setVisibility(View.GONE);
+                        message.setText(R.string.pair_phone_server_unreachable);
+                    }
+                });
+                return;
+            }
             try (LanHomePairing session = new LanHomePairing(address, privateAddress)) {
                 android.graphics.Bitmap image = pairingQr(session.login.authorize());
                 runOnUiThread(() -> {
@@ -1494,6 +1516,12 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
+    private void renderSensors(java.util.List<HomeAssistant.Sensor> sensors) {
+        sensorHeading.setVisibility(sensors.isEmpty() ? View.GONE : View.VISIBLE);
+        sensorGrid.setVisibility(sensorHeading.getVisibility());
+        devicePanel.showSensorTiles(sensorGrid, sensors);
+    }
+
     private String readHomeName(HomeAssistant connection) {
         try {
             return connection.homeName();
@@ -1507,6 +1535,7 @@ public class HomeActivity extends ComponentActivity {
         Object focusedEntity = focus == null ? null : focus.getTag();
         var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
+            renderSensors(home.sensors());
             devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null, false);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement != null) replacement.requestFocus();
@@ -1549,9 +1578,7 @@ public class HomeActivity extends ComponentActivity {
             devices = devices.stream().filter(device -> !favorites.contains(device))
                     .collect(java.util.stream.Collectors.toList());
         }
-        sensorHeading.setVisibility(sensors.isEmpty() ? View.GONE : View.VISIBLE);
-        sensorGrid.setVisibility(sensorHeading.getVisibility());
-        devicePanel.showSensorTiles(sensorGrid, sensors);
+        renderSensors(sensors);
         deviceHeading.setVisibility(devices.isEmpty() ? View.GONE : View.VISIBLE);
         entityGrid.setVisibility(deviceHeading.getVisibility());
         var remaining = devices;
@@ -1718,9 +1745,9 @@ public class HomeActivity extends ComponentActivity {
         }
         status.setText("");
         var dialog = new android.app.Dialog(this);
-        var panel = new NordicPanel(this, R.string.home_device_lock, true);
+        var panel = new NordicPanel(this, R.string.home_device_lock, true, isQuickHome());
         panel.heading.setText(device.label());
-        panel.status().setText(deviceState(state));
+        panel.showLockStatus(state);
         panel.compactAction(panel.content, action.label, view -> {
             dialog.dismiss();
             requestLockChange(device, action);
@@ -1749,7 +1776,7 @@ public class HomeActivity extends ComponentActivity {
         HomeAssistant connection = assistant;
         if (connection == null) return;
         var dialog = new android.app.Dialog(this);
-        var panel = new NordicPanel(this, R.string.device_history, true);
+        var panel = new NordicPanel(this, R.string.device_history, true, isQuickHome());
         panel.heading.setText(device.label());
         var message = panel.status();
         message.setText(R.string.checking);

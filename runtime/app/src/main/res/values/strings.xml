@@ -259,4 +259,10 @@
     <string name="ventilation_spring">Spring reminder. Time to ventilate your home.</string>
     <string name="ventilation_summer">Summer reminder. Time to ventilate your home.</string>
     <string name="ventilation_autumn">Autumn reminder. Time to ventilate your home.</string>
+    <string name="pair_phone_server_unreachable">Home Assistant did not respond at this address. Check the URL and local network access.</string>
+    <string name="automation_manual">Manual control</string>
+    <string name="automation_add_action">Add an action</string>
+    <string name="automation_run_short">Run</string>
+    <string name="automation_nfc">NFC tag</string>
+    <string name="automation_tag_id">Home Assistant tag ID</string>
 </resources>

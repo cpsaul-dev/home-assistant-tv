@@ -38,6 +38,45 @@ final class LocalHomeLogin {
         return "http://127.0.0.1:" + port;
     }
 
+    static boolean serverResponds(String origin) {
+        HttpURLConnection connection = null;
+        try {
+            var uri = java.net.URI.create(origin);
+            if (!"https".equals(uri.getScheme()) && !("http".equals(uri.getScheme())
+                    && HomeAssistant.privateIpv4(uri.getHost()))) return false;
+            connection = (HttpURLConnection) uri.resolve("/auth/providers").toURL().openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(2500);
+            connection.setReadTimeout(2500);
+            if (connection.getResponseCode() != 200) return false;
+            try (var stream = connection.getInputStream()) {
+                var response = new ByteArrayOutputStream();
+                var buffer = new byte[2048];
+                int count;
+                while ((count = stream.read(buffer)) != -1) {
+                    if (response.size() + count > 16 * 1024) return false;
+                    response.write(buffer, 0, count);
+                }
+                var payload = new org.json.JSONTokener(
+                        new String(response.toByteArray(), StandardCharsets.UTF_8)).nextValue();
+                var providers = payload instanceof org.json.JSONObject object
+                        ? object.optJSONArray("providers")
+                        : payload instanceof org.json.JSONArray array ? array : null;
+                if (providers == null) return false;
+                for (int i = 0; i < providers.length(); i++) {
+                    var provider = providers.optJSONObject(i);
+                    if (provider != null && !provider.optString("type").isBlank()
+                            && !provider.optString("name").isBlank()) return true;
+                }
+            }
+        } catch (IOException | JSONException | IllegalArgumentException ignored) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+        return false;
+    }
+
     String origin() {
         return origin;
     }
