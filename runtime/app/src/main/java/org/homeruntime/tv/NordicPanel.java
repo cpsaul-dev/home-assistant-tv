@@ -186,7 +186,24 @@ final class NordicPanel {
         return label;
     }
 
+    void headerAction(int label, int image, View.OnClickListener listener) {
+        var header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        content.removeView(heading);
+        var title = new LinearLayout.LayoutParams(0, -2, 1f);
+        title.setMarginEnd(dp(8));
+        header.addView(heading, title);
+        header.addView(cornerAction(label, image, listener), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        content.addView(header, 0);
+    }
+
     private void addCornerAction(int label, int image, View.OnClickListener listener, int gap) {
+        var placement = new LinearLayout.LayoutParams(dp(50), dp(50));
+        placement.setMarginStart(gap);
+        homeActions.addView(cornerAction(label, image, listener), placement);
+    }
+
+    private android.widget.ImageButton cornerAction(int label, int image, View.OnClickListener listener) {
         var button = new android.widget.ImageButton(activity);
         button.setStateListAnimator(null);
         button.setOnClickListener(listener);
@@ -196,9 +213,7 @@ final class NordicPanel {
         button.setImageDrawable(actionIcon(image, 24));
         button.setScaleType(ImageView.ScaleType.CENTER);
         button.setElevation(dp(2));
-        var placement = new LinearLayout.LayoutParams(dp(50), dp(50));
-        placement.setMarginStart(gap);
-        homeActions.addView(button, placement);
+        return button;
     }
 
     private Drawable actionIcon(int resource, int size) {
@@ -520,15 +535,16 @@ final class NordicPanel {
     void showAutomationTiles(LinearLayout grid, java.util.List<HomeAssistant.AutomationEntity> items,
                              java.util.function.Consumer<HomeAssistant.AutomationEntity> manage,
                              java.util.function.Consumer<HomeAssistant.AutomationEntity> run) {
-        int columns = isTelevision() ? 3 : 2;
+        int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
+        int columns = screenWidth >= 720 ? 3 : screenWidth >= 320 ? 2 : 1;
         for (int first = 0; first < items.size(); first += columns) {
             var row = new LinearLayout(activity);
             row.setBaselineAligned(false);
             add(grid, row);
             for (int column = 0; column < columns; column++) {
                 int index = first + column;
-                var position = new LinearLayout.LayoutParams(0, -1, 1f);
-                if (column > 0) position.setMarginStart(dp(8));
+                var position = new LinearLayout.LayoutParams(0, -2, 1f);
+                if (column > 0) position.setMarginStart(dp(10));
                 if (index >= items.size()) {
                     row.addView(new View(activity), position);
                     continue;
@@ -536,29 +552,46 @@ final class NordicPanel {
                 var item = items.get(index);
                 var card = new LinearLayout(activity);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setPadding(dp(8), dp(4), dp(8), dp(8));
-                card.setBackground(shape(0xffded8d2));
+                card.setPadding(dp(12), dp(12), dp(12), dp(12));
+                card.setBackground(shape(0xffede7e0));
                 row.addView(card, position);
-                var title = compactAction(card, 0, view -> manage.accept(item));
-                title.setText(item.label());
-                title.setMinHeight(dp(58));
-                title.setMaxLines(2);
-                title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                var state = new TextView(activity);
-                state.setText(switch (item.state()) {
+
+                var title = deviceTileText(item.label(), 16, 2);
+                title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                card.addView(title);
+                var state = deviceTileText(activity.getString(switch (item.state()) {
                     case "on" -> R.string.automation_enabled;
                     case "off" -> R.string.automation_disabled;
                     default -> R.string.automation_unavailable;
-                });
-                state.setTextColor(INK);
-                state.setGravity(Gravity.CENTER);
-                state.setTextSize(13);
+                }), 13, 1);
+                state.setTextColor(0xff58515c);
                 add(card, state);
-                var execute = compactAction(card, R.string.automation_run_short, view -> run.accept(item));
+
+                var controls = new LinearLayout(activity);
+                controls.setGravity(Gravity.CENTER_VERTICAL);
+                add(card, controls);
+                var options = new android.widget.ImageButton(activity);
+                options.setImageDrawable(actionIcon(R.drawable.ic_home_more, 20));
+                options.setBackground(buttonBackground());
+                options.setContentDescription(activity.getString(R.string.home_settings) + " · " + item.label());
+                options.setOnClickListener(view -> manage.accept(item));
+                controls.addView(options, new LinearLayout.LayoutParams(dp(42), dp(48)));
+                var execute = compactAction(controls, R.string.automation_run_short, view -> run.accept(item));
+                execute.setMinWidth(0);
+                execute.setMinimumWidth(0);
+                execute.setMaxLines(1);
+                execute.setTextSize(13);
                 execute.setContentDescription(activity.getString(R.string.home_automation_run) + " · " + item.label());
                 execute.setEnabled("on".equals(item.state()));
             }
         }
+    }
+
+    void fullPageInput(View field) {
+        formInput(field);
+        field.setBackgroundTintList(null);
+        field.setBackground(shape(0xfff8f3ec));
+        field.setPadding(dp(14), dp(12), dp(14), dp(12));
     }
 
     private int contentHeight(ScrollView scroll) {
@@ -576,7 +609,7 @@ final class NordicPanel {
     }
 
     void showFullPage() {
-        show(0, true);
+        show(activity instanceof HomeActivity home ? home.savedBackdrop() : 0, true);
     }
 
     private void show(int landscape, boolean fullPage) {
@@ -634,7 +667,7 @@ final class NordicPanel {
         }
         scroll.addView(frame);
         if (landscape != 0) {
-            scroll.setBackgroundColor(Color.TRANSPARENT);
+            scroll.setBackgroundColor(fullPage ? 0x4010151c : Color.TRANSPARENT);
             if (!centered) foregroundText(heading);
             if (screenWidth < 800 && homeActions == null) {
                 placement.topMargin = dp(16);

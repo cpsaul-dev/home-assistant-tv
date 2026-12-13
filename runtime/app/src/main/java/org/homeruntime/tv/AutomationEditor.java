@@ -50,7 +50,7 @@ final class AutomationEditor {
 
     private void showList() {
         screen(R.string.home_automations, back);
-        panel.action(R.string.automation_create, view -> chooseTrigger());
+        panel.headerAction(R.string.automation_create, R.drawable.ic_home_add, view -> chooseTrigger());
         var automations = catalog.stream().filter(entry -> HomeAssistant.isAutomation(entry.id())).toList();
         if (automations.isEmpty()) status.setText(R.string.home_automations_empty);
         var grid = new android.widget.LinearLayout(activity);
@@ -124,10 +124,10 @@ final class AutomationEditor {
         screen(tag ? R.string.automation_nfc : R.string.automation_manual, this::chooseTrigger);
         var name = field(R.string.automation_name, false);
         if (tag) {
-            panel.section(R.string.automation_when);
+            section(R.string.automation_when);
         }
         EditText tagId = tag ? field(R.string.automation_tag_id, false) : null;
-        panel.section(R.string.automation_then);
+        section(R.string.automation_then);
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
             default -> false;
@@ -187,7 +187,7 @@ final class AutomationEditor {
 
     private void chooseTrigger() {
         screen(R.string.automation_create, this::showList);
-        panel.section(R.string.automation_when);
+        section(R.string.automation_when);
         panel.action(R.string.automation_manual, view -> manualControl(false));
         panel.action(R.string.automation_nfc, view -> manualControl(true));
         panel.action(R.string.automation_time, view -> guided(true));
@@ -200,17 +200,17 @@ final class AutomationEditor {
     private void guided(boolean timed) {
         screen(R.string.automation_create, this::chooseTrigger);
         var name = field(R.string.automation_name, false);
-        panel.section(R.string.automation_when);
+        section(R.string.automation_when);
         Picker trigger = timed ? null : picker(R.string.automation_entity, catalog, false);
         EditText at = field(timed ? R.string.automation_time_hint : R.string.automation_to_state, false);
         if (timed) at.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
-        panel.section(R.string.automation_condition);
+        section(R.string.automation_condition);
         Picker condition = picker(R.string.automation_no_condition, catalog, true);
         EditText conditionState = field(R.string.automation_required_state, false);
         conditionState.setVisibility(android.view.View.GONE);
         condition.changed = () -> conditionState.setVisibility(condition.value == null
                 ? android.view.View.GONE : android.view.View.VISIBLE);
-        panel.section(R.string.automation_then);
+        section(R.string.automation_then);
         var targets = catalog.stream().filter(item -> switch (domain(item)) {
             case "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
             default -> false;
@@ -307,6 +307,12 @@ final class AutomationEditor {
         activity.setPanelBack(previous);
         panel = new NordicPanel(activity, title, false);
         status = panel.status();
+        if (activity.savedBackdrop() != 0) panel.foregroundText(status);
+    }
+
+    private void section(int title) {
+        var label = panel.section(title);
+        if (activity.savedBackdrop() != 0) panel.foregroundText(label);
     }
 
     private void finish(Runnable previous) {
@@ -325,7 +331,7 @@ final class AutomationEditor {
             field.setMaxLines(12);
             field.setTypeface(android.graphics.Typeface.MONOSPACE);
         }
-        panel.formInput(field);
+        panel.fullPageInput(field);
         return field;
     }
 
