@@ -204,4 +204,5 @@
     <string name="nfc_missing">Este dispositivo no es compatible con NFC.</string>
     <string name="nfc_enable_button">Abrir ajustes de NFC</string>
     <string name="nfc_direct_home">Ejecutar cerca de casa con el móvil desbloqueado</string>
+    <string name="home_tile_unavailable">No disponible</string>
 </resources>

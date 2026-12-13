@@ -182,6 +182,7 @@ final class NordicPanel {
 
     private void addCornerAction(int label, int image, View.OnClickListener listener, int gap) {
         var button = new android.widget.ImageButton(activity);
+        button.setStateListAnimator(null);
         button.setOnClickListener(listener);
         button.setContentDescription(activity.getString(label));
         button.setTooltipText(activity.getString(label));
@@ -214,31 +215,52 @@ final class NordicPanel {
         for (int i = 0; i < devices.size(); i++) {
             if (i % columns == 0) {
                 row = new LinearLayout(activity);
+                row.setBaselineAligned(false);
                 add(grid, row);
             }
             HomeAssistant.Device device = devices.get(i);
-            Button tile = control(0, view -> selected.accept(device));
-
+            var tile = new LinearLayout(activity);
+            tile.setGravity(Gravity.CENTER_VERTICAL);
+            tile.setPadding(dp(10), dp(7), dp(10), dp(7));
+            tile.setBackground(buttonBackground());
+            tile.setClipToOutline(true);
+            tile.setFocusable(true);
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(device.id());
+            tile.setOnClickListener(view -> selected.accept(device));
+            tile.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+                @Override public void onInitializeAccessibilityNodeInfo(View view,
+                        android.view.accessibility.AccessibilityNodeInfo info) {
+                    super.onInitializeAccessibilityNodeInfo(view, info);
+                    info.setClassName(Button.class.getName());
+                }
+            });
             boolean lock = device.id().startsWith("lock.");
             int type = lock ? R.string.home_device_lock : R.string.home_device_mobile;
             String detail = activity.getString(HomeActivity.deviceState(device.state()));
-            var label = new android.text.SpannableString(device.label() + "\n" + detail);
-            label.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, device.label().length(),
-                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            tile.setText(label);
             tile.setContentDescription(activity.getString(R.string.home_tile_description,
                     activity.getString(type), device.label(), detail));
-            tile.setCompoundDrawablesRelative(actionIcon(lock ? R.drawable.ic_home_lock : R.drawable.ic_home_phone,
-                    20), null, null, null);
-            tile.setTextSize(14);
-            tile.setCompoundDrawablePadding(dp(8));
-            tile.setMinHeight(dp(54));
-            tile.setMaxLines(4);
-            tile.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            tile.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            tile.setPadding(dp(10), dp(7), dp(10), dp(7));
+
+            var icon = new ImageView(activity);
+            icon.setDuplicateParentStateEnabled(true);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            icon.setImageDrawable(actionIcon(lock ? R.drawable.ic_home_lock : R.drawable.ic_home_phone, 20));
+            tile.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            var description = new LinearLayout(activity);
+            description.setOrientation(LinearLayout.VERTICAL);
+            description.setDuplicateParentStateEnabled(true);
+            description.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            var descriptionPlacement = new LinearLayout.LayoutParams(0, -2, 1);
+            descriptionPlacement.setMarginStart(dp(8));
+            tile.addView(description, descriptionPlacement);
+
+            var title = deviceTileText(device.label(), 14, 2);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            description.addView(title);
+            int stateLabel = HomeActivity.deviceState(device.state());
+            String compactDetail = stateLabel == R.string.home_status_unavailable
+                    ? activity.getString(R.string.home_tile_unavailable) : detail;
+            description.addView(deviceTileText(compactDetail, 13, 1));
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % columns != 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
@@ -266,6 +288,19 @@ final class NordicPanel {
                 return true;
             });
         }
+    }
+
+    private TextView deviceTileText(String label, int size, int lines) {
+        var text = new TextView(activity);
+        text.setText(label);
+        text.setTextSize(size);
+        text.setLines(lines);
+        text.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        text.setIncludeFontPadding(false);
+        text.setDuplicateParentStateEnabled(true);
+        text.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{Color.WHITE, INK}));
+        return text;
     }
 
     void showQuickHome() {

@@ -208,4 +208,5 @@
     <string name="nfc_missing">This device does not support NFC.</string>
     <string name="nfc_enable_button">Open NFC settings</string>
     <string name="nfc_direct_home">Run directly near home with the phone unlocked</string>
+    <string name="home_tile_unavailable">Unavailable</string>
 </resources>
