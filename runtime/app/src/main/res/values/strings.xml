@@ -209,7 +209,7 @@
     <string name="automation_condition">Only if</string>
     <string name="automation_no_condition">No condition</string>
     <string name="automation_required_state">Required state</string>
-    <string name="automation_then">Do this</string>
+    <string name="automation_then">Action</string>
 
     <string name="automation_turn_on">Turn on or start</string>
     <string name="automation_turn_off">Turn off or stop</string>
@@ -265,7 +265,7 @@
     <string name="home_pair_zigbee_topic">Zigbee2MQTT base topic</string>
     <string name="home_pair_zigbee_topic_invalid">Enter the Zigbee2MQTT base topic without wildcards.</string>
     <string name="home_pair_zigbee_mqtt_failed">Zigbee2MQTT did not confirm that pairing opened. Check the bridge and its base topic.</string>
-    <string name="home_pair_matter_on_network">For a device already on Thread or Wi-Fi, enable sharing in its current app and enter the new Matter code. A new Bluetooth-only device needs initial setup on your phone.</string>
+    <string name="home_pair_matter_on_network">For a Matter device already connected through Thread or Wi-Fi, open its current app, choose Share, then scan the new QR code or enter the pairing code.</string>
     <string name="home_pair_matter_code">Matter setup code</string>
     <string name="home_pair_matter_join">Add to Home Assistant</string>
     <string name="home_pair_matter_invalid">Enter the Matter setup code or paste the text from its QR code.</string>
@@ -349,4 +349,6 @@
     <string name="home_device_off">Off</string>
     <string name="home_device_idle">Idle</string>
     <string name="home_device_closed">Closed</string>
+    <string name="automation_target_device">Device</string>
+    <string name="automation_select_device">Select device</string>
 </resources>

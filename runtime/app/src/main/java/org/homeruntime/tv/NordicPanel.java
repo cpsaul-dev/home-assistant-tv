@@ -255,6 +255,25 @@ final class NordicPanel {
         return button;
     }
 
+    Button primaryAction(int label, View.OnClickListener listener) {
+        return coloredAction(label, listener, INK_BLUE, 0xff46658b);
+    }
+
+    Button navigationAction(int label, View.OnClickListener listener) {
+        return coloredAction(label, listener, 0xff4b5663, 0xff627180);
+    }
+
+    private Button coloredAction(int label, View.OnClickListener listener, int fill, int focusedFill) {
+        Button button = action(label, listener);
+        int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
+        int[] fills = {0xffe6ded5, focusedFill, fill};
+        var background = new StateListDrawable();
+        for (int i = 0; i < states.length; i++) background.addState(states[i], shape(fills[i]));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), background, null));
+        button.setTextColor(new ColorStateList(states, new int[]{0xff625a56, Color.WHITE, Color.WHITE}));
+        return button;
+    }
+
     void homeActions(View.OnClickListener rooms, View.OnClickListener add, View.OnClickListener settings) {
         homeActions = new LinearLayout(activity);
         homeActions.setGravity(Gravity.CENTER_VERTICAL);

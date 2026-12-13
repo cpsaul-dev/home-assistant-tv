@@ -34,7 +34,7 @@ final class DevicePairing {
         panel.roomIcon(matter, R.drawable.ic_protocol_matter);
         var bluetooth = panel.action(R.string.home_protocol_bluetooth, view -> showBluetooth());
         panel.roomIcon(bluetooth, R.drawable.ic_protocol_bluetooth);
-        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
         zigbee.requestFocus();
     }
@@ -47,7 +47,7 @@ final class DevicePairing {
                 message.setVisibility(android.view.View.GONE);
                 panel.action(R.string.home_pair_zha, view -> showZha());
                 panel.action(R.string.home_pair_zigbee_mqtt, view -> showMqtt());
-                panel.action(R.string.setup_guide_back, view -> back.run());
+                panel.navigationAction(R.string.setup_guide_back, view -> back.run());
             } else message.setText(R.string.home_pair_zigbee_unavailable);
         });
     }
@@ -67,7 +67,7 @@ final class DevicePairing {
         var panel = screen(title, back);
         var message = status(panel);
         message.setText(connection == null ? R.string.setup_required : R.string.checking);
-        var backButton = panel.action(R.string.setup_guide_back, view -> back.run());
+        var backButton = panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
         if (connection == null) return;
         worker.execute(() -> {
@@ -95,7 +95,7 @@ final class DevicePairing {
         list.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(list);
         if (connection != null) panel.action(R.string.home_pair_bluetooth_refresh, view -> showBluetooth());
-        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
         if (connection == null) return;
         worker.execute(() -> {
@@ -205,7 +205,7 @@ final class DevicePairing {
     }
 
     private void end(NordicPanel panel) {
-        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
     }
 

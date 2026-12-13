@@ -1154,7 +1154,9 @@ public class HomeActivity extends ComponentActivity {
         int translucent = 0x80101722;
         panel.heading.setTextSize(phone ? 24 : 26);
         panel.heading.setTextColor(android.graphics.Color.WHITE);
-        panel.content.setPadding(inset, devicePanel.roomHeadingInset(), inset, inset);
+        // The dashboard keeps its own inset after translating by the drawer width.
+        // On phones, align the room buttons to that boundary.
+        panel.content.setPadding(inset, devicePanel.roomHeadingInset(), phone ? 0 : inset, inset);
         panel.content.addView(new View(this), new LinearLayout.LayoutParams(1, Math.round(10 * density)));
         var scroll = new ScrollView(this);
         scroll.setBackgroundColor(translucent);

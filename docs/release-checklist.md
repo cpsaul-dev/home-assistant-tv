@@ -190,3 +190,9 @@ En tamaño tablet, la pulsación larga abrió los ajustes de brillo sin accionar
 - [ ] En Inicio, comprobar que un único sensor mantiene el ancho de una celda. Mostrar temperatura ambiente, humedad, COV, partículas y monóxido de carbono si Home Assistant expone las lecturas. El índice AQI y los sensores de hervidores reconocidos quedan fuera del resumen.
 
 **Hogar 0.3.29**. Android Lint y las pruebas unitarias se ejecutan antes de publicar. Las excepciones de lint se limitan al despacho de eventos de Activity, a las coordenadas físicas de la interfaz y al deslizador con colores aplicados por código.
+- [ ] En móvil, medir desde el borde derecho de los botones de Habitaciones hasta el inicio del título Casa. La distancia coincide con el margen izquierdo del título con la cortinilla cerrada. Confirmar que abrir y cerrar solo desplaza el contenido.
+- [ ] En el editor de automatizaciones, comprobar que Añadir disparador, Dispositivo y Acción se identifican claramente. Guardar usa el azul de acción principal, mantiene contraste con foco y se desactiva durante el guardado.
+- [ ] En Automatizaciones, Volver se distingue de las acciones y de Guardar mediante un gris azulado. Comprobar contraste con foco en TV y que regresa a la pantalla previa.
+- [ ] En Matter, comprobar que el texto describe compartir un dispositivo conectado por Thread o Wi-Fi y que Volver usa el color de navegación. El alta Bluetooth conserva su pantalla propia.
+
+**Hogar 0.3.30**. Compilación, lint y pruebas unitarias aprobados. Los botones Guardar y Volver superan 4,5:1 de contraste con texto blanco, también con foco.

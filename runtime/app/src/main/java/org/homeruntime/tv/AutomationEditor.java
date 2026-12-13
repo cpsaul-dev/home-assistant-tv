@@ -251,7 +251,7 @@ final class AutomationEditor {
                 return () -> status.setText(R.string.nfc_action_sent);
             }, R.string.nfc_action_failed);
         }).setFilterTouchesWhenObscured(true);
-        var cancel = confirmation.action(R.string.setup_guide_back, view -> dialog.dismiss());
+        var cancel = confirmation.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
         confirmation.showCompactDialog(dialog);
         cancel.requestFocus();
     }
@@ -267,7 +267,7 @@ final class AutomationEditor {
                 selected.accept(index);
             }).setText(labels[i]);
         }
-        options.compactAction(options.content, R.string.setup_guide_back, view -> dialog.dismiss());
+        options.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
         options.showCompactDialog(dialog);
     }
 
@@ -332,7 +332,7 @@ final class AutomationEditor {
         if (triggerEditor == null) summarize(starts, "trigger", "platform");
         section(R.string.automation_then);
         summarize(block(config, "actions", "action"), "action", "service");
-        panel.action(R.string.automation_save, view -> {
+        panel.primaryAction(R.string.automation_save, view -> {
             try {
                 if (input(name).isEmpty()) {
                     status.setText(R.string.automation_check_fields);
@@ -386,14 +386,15 @@ final class AutomationEditor {
             requiredState.setVisibility(View.GONE);
             condition.changed = () -> requiredState.setVisibility(condition.value == null ? View.GONE : View.VISIBLE);
         } else summarize(existingConditions, "condition", "condition");
-        section(R.string.automation_then);
+        section(R.string.automation_target_device);
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
             default -> false;
         }).collect(java.util.stream.Collectors.toList());
-        Picker target = picker(R.string.automation_add_action, targets, false);
+        Picker target = picker(R.string.automation_select_device, targets, false);
+        section(R.string.automation_then);
         String[] service = {""};
-        Button action = panel.action(0, view -> {
+        Button action = panel.action(R.string.automation_add_action, view -> {
             if (target.value == null) return;
             List<String> services = actionsFor(target.value);
             CharSequence[] labels = services.stream().map(value -> activity.getText(actionLabel(value)))
@@ -403,11 +404,11 @@ final class AutomationEditor {
                 ((Button) view).setText(actionLabel(service[0]));
             });
         });
-        action.setVisibility(View.GONE);
+        action.setEnabled(false);
         target.changed = () -> {
             List<String> services = actionsFor(target.value);
             service[0] = services.get(0);
-            action.setVisibility(services.size() > 1 ? View.VISIBLE : View.GONE);
+            action.setEnabled(services.size() > 1);
             action.setText(actionLabel(service[0]));
         };
         if (draft != null) {
@@ -417,7 +418,7 @@ final class AutomationEditor {
                 action.setText(actionLabel(service[0]));
             }
         }
-        panel.action(R.string.automation_save, view -> {
+        panel.primaryAction(R.string.automation_save, view -> {
             String label = input(name);
             if (label.isEmpty() || target.value == null || service[0].isEmpty()
                     || (condition != null && condition.value != null && input(requiredState).isEmpty())) {
@@ -488,7 +489,7 @@ final class AutomationEditor {
             finish(previous);
             return;
         }
-        panel.action(R.string.automation_save, view -> {
+        panel.primaryAction(R.string.automation_save, view -> {
             try {
                 var parser = new JSONTokener(input(editor));
                 if (!(parser.nextValue() instanceof JSONObject data) || parser.nextClean() != 0
@@ -535,7 +536,7 @@ final class AutomationEditor {
     }
 
     private void finish(Runnable previous) {
-        panel.action(R.string.setup_guide_back, view -> previous.run());
+        panel.navigationAction(R.string.setup_guide_back, view -> previous.run());
         panel.showFullPage();
     }
 

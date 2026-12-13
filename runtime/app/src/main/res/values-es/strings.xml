@@ -261,7 +261,7 @@
     <string name="home_pair_zigbee_topic">Tema base de Zigbee2MQTT</string>
     <string name="home_pair_zigbee_topic_invalid">Introduce el tema base de Zigbee2MQTT sin comodines.</string>
     <string name="home_pair_zigbee_mqtt_failed">Zigbee2MQTT no confirmó la apertura. Comprueba el puente y su tema base.</string>
-    <string name="home_pair_matter_on_network">Si el dispositivo ya está en Thread o Wi-Fi, activa Compartir en su app actual e introduce el nuevo código Matter. Los dispositivos nuevos que solo aparecen por Bluetooth requieren el alta inicial desde el móvil.</string>
+    <string name="home_pair_matter_on_network">Si el dispositivo Matter ya está conectado por Thread o Wi-Fi, abre su app actual, elige Compartir y escanea el nuevo QR o introduce el código de emparejamiento.</string>
     <string name="home_pair_matter_code">Código de configuración Matter</string>
     <string name="home_pair_matter_join">Añadir a Home Assistant</string>
     <string name="home_pair_matter_invalid">Introduce el código Matter o pega el texto de su QR.</string>
@@ -345,4 +345,6 @@
     <string name="home_device_off">Apagado</string>
     <string name="home_device_idle">En reposo</string>
     <string name="home_device_closed">Cerrado</string>
+    <string name="automation_target_device">Dispositivo</string>
+    <string name="automation_select_device">Elegir dispositivo</string>
 </resources>
