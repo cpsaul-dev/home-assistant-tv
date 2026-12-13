@@ -69,8 +69,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 39
-        versionName = "0.3.33"
+        versionCode = 40
+        versionName = "0.3.34"
     }
 }
 
@@ -98,8 +98,12 @@ tasks.register("verifyServerApk") {
 }
 
 dependencies {
+    // Keep the scanner on its validated CameraX version until the QR device smoke test is rerun.
+    //noinspection GradleDependency
     implementation("androidx.camera:camera-camera2:1.6.2")
+    //noinspection GradleDependency
     implementation("androidx.camera:camera-lifecycle:1.6.2")
+    //noinspection GradleDependency
     implementation("androidx.camera:camera-view:1.6.2")
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.google.android.material:material:1.14.0")
@@ -109,4 +113,7 @@ dependencies {
     add("serverImplementation", "dev.rikka.shizuku:api:13.1.5")
     add("serverImplementation", "dev.rikka.shizuku:provider:13.1.5")
     testImplementation("junit:junit:4.13.2")
+    // This host-test dependency supplies the Android org.json API subset used by the fixture.
+    //noinspection NewerVersionAvailable
+    testImplementation("org.json:json:20250517")
 }

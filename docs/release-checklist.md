@@ -208,3 +208,7 @@ La medición visual del margen en el emulador quedó pendiente debido a bloqueos
 - [ ] Desvincular una etiqueta de Hogar con confirmación. Verificar que sus copias ya no se resuelven en ese móvil y que el disparador, otras etiquetas y el contenido de la etiqueta siguen disponibles. Guardar la automatización no debe pedir grabar la etiqueta desvinculada. Regrabar explícitamente permite usarla de nuevo.
 
 **Hogar 0.3.33**. Lint, pruebas unitarias y compilación aprobados. Prueba con etiqueta física pendiente.
+- [ ] En Google TV, verificar la cortinilla ampliada con el mando. El degradado sigue siendo visible, los botones no se recortan y las tarjetas principales solo se trasladan.
+- [ ] Escanear una etiqueta de prueba con Hogar cerrado y abierto. Confirmar que Home Assistant recibe tag_scanned con el mismo tag_id del disparador y que se ejecuta una acción inocua.
+
+**Hogar 0.3.34**. En móvil emulado, 32 px de margen con la cortinilla abierta y cerrada. Se recorrieron el selector de protocolos, la pantalla Bluetooth, la pulsación larga de un enchufe simulado y el regreso desde segundo plano. En el Streamer se comprobó la navegación de Habitaciones, Matter y el editor y selector de disparadores en 0.3.33. La prueba HTTP de NFC confirmó la ruta tag_scanned y el ID del disparador. La lectura de una etiqueta física y las transiciones de accesorios reales quedan pendientes.

@@ -96,7 +96,9 @@ final class NfcDoorTag {
         try (Ndef ndef = Ndef.get(tag)) {
             if (ndef == null) return null;
             ndef.connect();
-            message = ndef.getNdefMessage();
+            // The dispatch already includes an NDEF snapshot. Validate contact, then avoid a second RF read.
+            message = ndef.getCachedNdefMessage();
+            if (message == null) message = ndef.getNdefMessage();
         }
         if (message == null) return null;
         NdefRecord[] records = message.getRecords();

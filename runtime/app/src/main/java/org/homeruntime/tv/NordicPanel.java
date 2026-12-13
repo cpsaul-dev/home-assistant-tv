@@ -339,7 +339,7 @@ final class NordicPanel {
         button.setTypeface(Typeface.DEFAULT, active ? Typeface.BOLD : Typeface.NORMAL);
         button.setContentDescription(accessibleLabel);
         button.setTooltipText(accessibleLabel);
-        button.setMinHeight(dp(44));
+        button.setMinHeight(dp(isTelevision() ? 52 : 44));
         button.setPaddingRelative(dp(12), dp(6), dp(12), dp(6));
         roomIcon(button, image);
         var position = new LinearLayout.LayoutParams(-1, -2);
@@ -406,7 +406,8 @@ final class NordicPanel {
                     Gravity.TOP | drawerEdge));
         }
         int direction = phone || layers.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL ? 1 : -1;
-        int offset = dp(widthDp);
+        // A separate gutter keeps the title clear of the TV drawer without compressing its fade.
+        int offset = dp(widthDp + (drawer != null && isTelevision() ? 16 : 0));
         dashboardScroll.setTranslationX(direction * offset);
         if (isTelevision() && homeActions != null) {
             int extra = drawer == null ? 0 : Math.max(0, homeActions.getWidth() + dp(56) - offset);

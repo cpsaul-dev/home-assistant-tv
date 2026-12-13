@@ -141,6 +141,7 @@ public class HomeActivity extends ComponentActivity {
                 ? getIntent().getIntExtra("local_server_port", 0) : 0;
         rememberLocalServer(localPort);
         restoreDashboard(saved);
+        nfcActions.handle(getIntent());
         showEntry();
         if (saved != null && assistant != null && dashboardScope().equals(saved.getString("cache_scope"))) {
             var list = saved.getBundle("automation_list");
@@ -150,7 +151,6 @@ public class HomeActivity extends ComponentActivity {
                 automationEditor.restore(list);
             }
         }
-        nfcActions.handle(getIntent());
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -1148,8 +1148,9 @@ public class HomeActivity extends ComponentActivity {
         int inset = Math.round(14 * density);
         var config = getResources().getConfiguration();
         boolean phone = isPhoneClient();
-        int width = phone ? Math.min(config.screenWidthDp * 68 / 100, 230) : 210;
-        int fadeWidth = phone ? 36 : 68;
+        boolean tv = isTvClient();
+        int width = phone ? Math.min(config.screenWidthDp * 68 / 100, 230) : tv ? 248 : 210;
+        int fadeWidth = phone ? 36 : tv ? 88 : 68;
         var rooms = rooms();
         int translucent = 0x80101722;
         panel.heading.setTextSize(phone ? 24 : 26);
