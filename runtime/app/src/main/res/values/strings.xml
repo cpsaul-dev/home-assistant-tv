@@ -357,4 +357,7 @@
     <string name="nfc_password_unlock">Read tag</string>
     <string name="nfc_password_length">Use a password of at least 12 characters.</string>
     <string name="nfc_password_failed">This password could not unlock the tag on this phone.</string>
+    <string name="automation_nfc_unpair">Unpair from Home</string>
+    <string name="automation_nfc_unpair_message">Remove this NFC link from this phone? The tag contents and Home Assistant trigger will stay as they are.</string>
+    <string name="automation_nfc_unpaired">NFC tag unpaired from this phone.</string>
 </resources>

@@ -149,7 +149,7 @@ final class NfcActions {
                 saved = save(id, action, !passphrase.isEmpty());
                 if (!saved) throw new NfcDoorTag.WriteFailure(R.string.nfc_tag_action_failed);
                 NfcDoorTag.write(tag, payload);
-                retirePreviousBindings(id, action);
+                removeBindings(action.server(), java.util.Set.of(action.tagId()), id);
                 if (!key.isEmpty()) usedTags.add(key);
                 tagBehavior.edit().putBoolean(tagBehaviorKey(origin, tagId), confirm).apply();
                 activity.runOnUiThread(() -> {
@@ -190,14 +190,22 @@ final class NfcActions {
         }
     }
 
-    private void retirePreviousBindings(String activeId, Action binding) {
+    void unpairTags(java.util.List<String> ids) {
+        String origin = activity.nfcOrigin();
+        removeBindings(origin, java.util.Set.copyOf(ids), null);
+        var edit = tagBehavior.edit();
+        for (String id : ids) edit.remove(tagBehaviorKey(origin, id));
+        edit.apply();
+    }
+
+    private void removeBindings(String origin, java.util.Set<String> tagIds, String keepId) {
         var edit = actions.edit();
         actions.getAll().forEach((id, value) -> {
-            if (activeId.equals(id) || !(value instanceof String text)) return;
+            if (id.equals(keepId) || !(value instanceof String text)) return;
             try {
                 var old = new org.json.JSONObject(text);
-                if (binding.server().equals(old.optString("server"))
-                        && binding.tagId().equals(old.optString("tag_id"))) edit.remove(id);
+                if (origin.equals(old.optString("server"))
+                        && tagIds.contains(old.optString("tag_id"))) edit.remove(id);
             } catch (org.json.JSONException ignored) {
                 // A malformed local entry cannot resolve to a valid action.
             }

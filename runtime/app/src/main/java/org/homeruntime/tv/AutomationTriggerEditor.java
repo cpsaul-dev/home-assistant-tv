@@ -187,6 +187,10 @@ final class AutomationTriggerEditor {
                 rewriteTags.addAll(tags);
                 dialog.dismiss();
             });
+            body.action(R.string.automation_nfc_unpair, view -> {
+                dialog.dismiss();
+                confirmUnpair(index, trigger, tags);
+            });
         }
         body.action(R.string.automation_remove_trigger, view -> {
             triggers.remove(index);
@@ -194,6 +198,26 @@ final class AutomationTriggerEditor {
             dialog.dismiss();
         });
         close(body, dialog);
+    }
+
+    private void confirmUnpair(int index, JSONObject trigger, List<String> tags) {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, R.string.automation_nfc_unpair, true);
+        body.status().setText(R.string.automation_nfc_unpair_message);
+        body.primaryAction(R.string.automation_nfc_unpair, view -> {
+            activity.nfcActions().unpairTags(tags);
+            rewriteTags.removeAll(tags);
+            refreshRows();
+            dialog.dismiss();
+            android.widget.Toast.makeText(activity, R.string.automation_nfc_unpaired,
+                    android.widget.Toast.LENGTH_SHORT).show();
+        }).setFilterTouchesWhenObscured(true);
+        var back = body.navigationAction(R.string.setup_guide_back, view -> {
+            dialog.dismiss();
+            inspectTrigger(index, trigger);
+        });
+        body.showCompactDialog(dialog);
+        back.requestFocus();
     }
 
     private void chooseTrigger() {

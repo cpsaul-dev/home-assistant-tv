@@ -205,3 +205,6 @@ La medición visual del margen en el emulador quedó pendiente debido a bloqueos
 - [ ] Grabar una etiqueta protegida con una contraseña de al menos 12 caracteres. Probar contraseña errónea y correcta, la misma carga copiada a otra etiqueta, una instalación sin vínculo local y la lectura de etiquetas anteriores. Verificar que la validación de cercanía y confirmación de acciones sigue activa.
 
 **Hogar 0.3.32**. Pruebas unitarias de NFC verifican contraseña incorrecta, copia a un UID distinto y compatibilidad con los formatos anteriores. La prueba de escritura física y la revisión visual completa quedan pendientes.
+- [ ] Desvincular una etiqueta de Hogar con confirmación. Verificar que sus copias ya no se resuelven en ese móvil y que el disparador, otras etiquetas y el contenido de la etiqueta siguen disponibles. Guardar la automatización no debe pedir grabar la etiqueta desvinculada. Regrabar explícitamente permite usarla de nuevo.
+
+**Hogar 0.3.33**. Lint, pruebas unitarias y compilación aprobados. Prueba con etiqueta física pendiente.
