@@ -73,3 +73,7 @@ Keep a safe copy of your Home Assistant configuration and Matter fabric outside 
 - **Remote access.** The current server includes a Cloudflare connector and token settings. A live tunnel through Cloudflare Access still needs end-to-end testing.
 - **Mobile.** Background event alerts and physical phone, tablet and NFC validation remain pending.
 - **Hardware.** Zigbee pairing on a physical coordinator, a clean installation walkthrough using only the TV remote, and a separate Casa Server edition for tablets.
+
+| Interface guide on Android TV | Rooms drawer on Android TV | Room icon picker |
+| --- | --- | --- |
+| ![Interface guide on Android TV](screenshots/hogar-guide-tv.png) | ![Rooms drawer on Android TV](screenshots/hogar-rooms-tv.png) | ![Room icon picker](screenshots/hogar-room-icons-tv.png) |

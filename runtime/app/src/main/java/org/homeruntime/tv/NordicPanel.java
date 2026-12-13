@@ -31,6 +31,13 @@ final class NordicPanel {
     private final boolean centered;
     private final boolean quickHome;
     private LinearLayout homeActions;
+    private View roomRail;
+    private View roomGuideAnchor;
+    private View addGuideAnchor;
+    private TextView connectionIndicator;
+    private ScrollView dashboardScroll;
+    private int dashboardWidth;
+    private View roomDrawer;
 
     NordicPanel(Activity activity, int title) {
         this(activity, title, false);
@@ -152,38 +159,137 @@ final class NordicPanel {
         return button;
     }
 
-    void homeActions(View.OnClickListener add, View.OnClickListener settings) {
+    void homeActions(View.OnClickListener rooms, View.OnClickListener add, View.OnClickListener settings) {
         homeActions = new LinearLayout(activity);
-        addCornerAction(R.string.home_add_device, R.drawable.ic_home_add, add, 0);
+        homeActions.setGravity(Gravity.CENTER_VERTICAL);
+        boolean television = isTelevision();
+        boolean tablet = activity.getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        boolean phone = !television && !tablet;
+        if (!television && tablet) {
+            roomRail = cornerAction(R.string.home_rooms, R.drawable.ic_home_rooms, rooms);
+        }
+        if (phone) roomGuideAnchor = addCornerAction(R.string.home_rooms, R.drawable.ic_home_rooms, rooms, 0);
+        else roomGuideAnchor = roomRail;
+        if (connectionIndicator != null) {
+            var status = new LinearLayout.LayoutParams(-2, dp(50));
+            status.setMarginStart(phone ? dp(8) : 0);
+            status.setMarginEnd(dp(10));
+            homeActions.addView(connectionIndicator, status);
+        }
+        addGuideAnchor = addCornerAction(R.string.home_add_device, R.drawable.ic_home_add, add, 0);
         addCornerAction(R.string.home_settings, R.drawable.ic_home_more, settings, dp(8));
     }
 
     TextView homeConnectionLabel() {
         var header = new LinearLayout(activity);
         int width = activity.getResources().getConfiguration().screenWidthDp;
-        boolean compact = width < 600;
-        header.setOrientation(compact ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        header.setGravity(compact ? Gravity.START : Gravity.CENTER_VERTICAL);
+        boolean phone = !isTelevision() && activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
         content.removeView(heading);
         heading.setMaxLines(2);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (compact) header.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        else header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
-        var label = new TextView(activity);
-        label.setText(R.string.home_assistant_connected);
-        label.setTextSize(13);
-        label.setGravity(compact ? Gravity.START : Gravity.END);
-        label.setMaxLines(2);
-        foregroundText(label);
-        var position = new LinearLayout.LayoutParams(-2, -2);
-        if (!compact) position.setMarginStart(dp(14));
-        header.addView(label, position);
-        label.setVisibility(View.GONE);
+        header.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+        if (width < 1100) header.setPaddingRelative(0, 0, dp(phone ? 180 : 240), 0);
         content.addView(header, 0);
-        if (width < 920) {
-            header.setPaddingRelative(0, 0, dp(92), 0);
-        }
+        var label = new TextView(activity);
+        if (!phone) label.setText(R.string.home_assistant_name);
+        label.setContentDescription(activity.getString(R.string.home_assistant_connected));
+        label.setTextSize(13);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        label.setSingleLine(true);
+        var dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(0xff70de95);
+        dot.setBounds(0, 0, dp(8), dp(8));
+        label.setCompoundDrawablesRelative(null, null, dot, null);
+        label.setCompoundDrawablePadding(dp(6));
+        foregroundText(label);
+        label.setVisibility(View.GONE);
+        connectionIndicator = label;
         return label;
+    }
+
+    void roomIcon(Button button, int image) {
+        button.setCompoundDrawablesRelative(actionIcon(image, 20), null, null, null);
+        button.setCompoundDrawablePadding(dp(8));
+        button.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+    }
+
+    void styleRoomNavigation(Button button) {
+        button.setTextColor(INK);
+        for (Drawable icon : button.getCompoundDrawablesRelative()) {
+            if (icon != null) icon.setTintList(ColorStateList.valueOf(INK));
+        }
+        var focused = shape(Color.WHITE);
+        focused.setStroke(dp(3), 0xff47668e);
+        var selected = shape(Color.WHITE);
+        selected.setStroke(dp(1), 0xffadc3dc);
+        var background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, focused);
+        background.addState(new int[]{android.R.attr.state_selected}, selected);
+        background.addState(new int[0], shape(Color.WHITE));
+        button.setBackground(background);
+    }
+
+    void styleRoomDestination(Button button, int image) {
+        roomIcon(button, image);
+        styleRoomNavigation(button);
+        button.setTextSize(15);
+        button.setSingleLine(true);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setPaddingRelative(dp(12), 0, dp(12), 0);
+        if (button.getLayoutParams() instanceof LinearLayout.LayoutParams placement) {
+            placement.height = dp(42);
+            placement.topMargin = dp(5);
+            button.setLayoutParams(placement);
+        }
+    }
+
+    View roomControl(LinearLayout row, int label, int image, View.OnClickListener listener) {
+        var control = cornerAction(label, image, listener);
+        control.setElevation(0f);
+        var position = new LinearLayout.LayoutParams(dp(42), dp(42));
+        if (row.getChildCount() > 0) position.setMarginStart(dp(6));
+        row.addView(control, position);
+        return control;
+    }
+
+    View roomIconChoice(LinearLayout row, int label, int image, View.OnClickListener listener) {
+        var choice = cornerAction(label, image, listener);
+        choice.setElevation(0f);
+        var selected = shape(Color.WHITE);
+        selected.setStroke(dp(2), 0xff47668e);
+        var background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, shape(INK_BLUE));
+        background.addState(new int[]{android.R.attr.state_selected}, selected);
+        background.addState(new int[0], shape(0xfffaf7f1));
+        choice.setBackground(background);
+        var layout = new LinearLayout.LayoutParams(0, dp(48), 1f);
+        if (row.getChildCount() > 0) layout.setMarginStart(dp(8));
+        row.addView(choice, layout);
+        return choice;
+    }
+
+    void setRoomDrawer(View drawer, int widthDp) {
+        if (dashboardScroll == null || !(dashboardScroll.getParent() instanceof FrameLayout layers)) return;
+        var transition = new android.transition.TransitionSet()
+                .addTransition(new android.transition.ChangeBounds())
+                .addTransition(new android.transition.Slide(Gravity.START))
+                .setDuration(180);
+        android.transition.TransitionManager.beginDelayedTransition(layers, transition);
+        if (roomDrawer != null) layers.removeView(roomDrawer);
+        roomDrawer = drawer;
+        if (drawer != null) layers.addView(drawer, new FrameLayout.LayoutParams(-2, -1,
+                Gravity.TOP | Gravity.START));
+        var page = (FrameLayout.LayoutParams) dashboardScroll.getLayoutParams();
+        page.setMarginStart(dp(widthDp));
+        dashboardScroll.setLayoutParams(page);
+        dashboardScroll.setDescendantFocusability(drawer == null
+                ? android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS : android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        var placement = (FrameLayout.LayoutParams) content.getLayoutParams();
+        int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
+        placement.width = drawer == null ? dashboardWidth : Math.min(dashboardWidth, dp(screenWidth - widthDp - 80));
+        content.setLayoutParams(placement);
+        if (roomRail != null) roomRail.setVisibility(drawer == null ? View.VISIBLE : View.GONE);
     }
 
     void headerAction(int label, int image, View.OnClickListener listener) {
@@ -197,10 +303,16 @@ final class NordicPanel {
         content.addView(header, 0);
     }
 
-    private void addCornerAction(int label, int image, View.OnClickListener listener, int gap) {
+    View roomGuideAnchor() { return roomGuideAnchor; }
+
+    View addGuideAnchor() { return addGuideAnchor; }
+
+    private View addCornerAction(int label, int image, View.OnClickListener listener, int gap) {
         var placement = new LinearLayout.LayoutParams(dp(50), dp(50));
         placement.setMarginStart(gap);
-        homeActions.addView(cornerAction(label, image, listener), placement);
+        View action = cornerAction(label, image, listener);
+        homeActions.addView(action, placement);
+        return action;
     }
 
     private android.widget.ImageButton cornerAction(int label, int image, View.OnClickListener listener) {
@@ -248,6 +360,7 @@ final class NordicPanel {
             tile.setPadding(dp(10), dp(7), dp(10), dp(7));
             tile.setBackground(buttonBackground());
             tile.setClipToOutline(true);
+            tile.setMinimumHeight(Math.round(dp(64) * Math.max(1f, activity.getResources().getConfiguration().fontScale)));
             tile.setFocusable(true);
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(device.id());
@@ -369,7 +482,8 @@ final class NordicPanel {
         return background;
     }
 
-    void showSensorTiles(LinearLayout grid, java.util.List<HomeAssistant.Sensor> sensors) {
+    void showSensorTiles(LinearLayout grid, java.util.List<HomeAssistant.Sensor> sensors,
+                         java.util.function.BiConsumer<View, HomeAssistant.Sensor> menu) {
         int width = activity.getResources().getConfiguration().screenWidthDp;
         int columns = quickHome ? 2 : width >= 800 ? 3 : width >= 480 ? 2 : 1;
         var layout = java.util.List.of(sensors, columns);
@@ -396,6 +510,18 @@ final class NordicPanel {
             tile.setMinHeight(dp(58));
             tile.setPadding(dp(12), dp(8), dp(12), dp(8));
             tile.setBackground(shape(quickHome ? 0x18ffffff : 0xfffffbf4));
+            if (menu != null) {
+                tile.setTag(sensor.id());
+                tile.setFocusable(true);
+                tile.setOnLongClickListener(view -> {
+                    menu.accept(view, sensor);
+                    return true;
+                });
+                var focusColors = new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                        new int[]{Color.WHITE, INK});
+                tile.setTextColor(focusColors);
+                tile.setBackground(buttonBackground());
+            }
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
             if (i % columns > 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
@@ -403,13 +529,18 @@ final class NordicPanel {
     }
 
     void showCameraTiles(LinearLayout grid, java.util.List<HomeAssistant.Camera> cameras,
-                         java.util.function.Consumer<HomeAssistant.Camera> onOpen) {
+                         java.util.function.Consumer<HomeAssistant.Camera> onOpen,
+                         java.util.function.BiConsumer<View, HomeAssistant.Camera> menu) {
         grid.removeAllViews();
         for (HomeAssistant.Camera camera : cameras) {
             Button tile = control(0, view -> onOpen.accept(camera));
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(camera.id());
             tile.setText(camera.label());
+            tile.setOnLongClickListener(view -> {
+                menu.accept(view, camera);
+                return true;
+            });
             add(grid, tile);
         }
     }
@@ -631,7 +762,7 @@ final class NordicPanel {
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
         int maximumWidth = fullPage ? 960 : centered ? 550 : 760;
         int gutter = screenWidth >= 800 ? 96 : fullPage ? 0 : centered ? 32 : 12;
-        int width = dp(Math.min(maximumWidth, screenWidth - gutter));
+        int width = dp(Math.min(maximumWidth, screenWidth - (roomRail == null ? gutter : Math.max(gutter, 86))));
         if (centered && !fullPage) {
             int panelInset = dp(screenWidth >= 720 ? 32 : 24);
             content.setPadding(panelInset, dp(32), panelInset, dp(32));
@@ -645,9 +776,9 @@ final class NordicPanel {
             content.setPaddingRelative(side, 0, side,
                     content.getPaddingBottom());
             placement.topMargin = dp(18);
-            if (screenWidth >= 800) {
+            if (roomRail != null || screenWidth >= 800) {
                 placement.gravity = Gravity.TOP | Gravity.START;
-                placement.setMarginStart(dp(40));
+                placement.setMarginStart(dp(roomRail == null ? 40 : 64));
             }
         }
         if (content.getParent() instanceof android.view.ViewGroup previousFrame) {
@@ -665,7 +796,20 @@ final class NordicPanel {
             corner.topMargin = dp(14);
             frame.addView(homeActions, corner);
         }
+        if (roomRail != null) {
+            if (roomRail.getParent() instanceof android.view.ViewGroup previousFrame) {
+                previousFrame.removeView(roomRail);
+            }
+            var rail = new FrameLayout.LayoutParams(dp(42), dp(48), Gravity.TOP | Gravity.START);
+            rail.setMarginStart(dp(12));
+            rail.topMargin = dp(90);
+            frame.addView(roomRail, rail);
+        }
         scroll.addView(frame);
+        if (homeActions != null) {
+            dashboardScroll = scroll;
+            dashboardWidth = width;
+        }
         if (landscape != 0) {
             scroll.setBackgroundColor(fullPage ? 0x4010151c : Color.TRANSPARENT);
             if (!centered) foregroundText(heading);

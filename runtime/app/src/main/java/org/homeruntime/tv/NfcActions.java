@@ -152,9 +152,11 @@ final class NfcActions {
         reader = tag -> {
             if (!writing.compareAndSet(false, true)) return;
             try {
-                if (activity.nfcConnection(action.server()) == null) throw new java.io.IOException();
+                if (activity.nfcConnection(action.server()) == null) {
+                    throw new NfcDoorTag.WriteFailure(R.string.nfc_connection_needed);
+                }
                 NfcDoorTag.write(tag, id);
-                if (!save(id, action)) throw new java.io.IOException();
+                if (!save(id, action)) throw new NfcDoorTag.WriteFailure(R.string.nfc_tag_action_failed);
                 activity.runOnUiThread(() -> {
                     if (!message.isAttachedToWindow()) return;
                     reader = null;
@@ -162,8 +164,14 @@ final class NfcActions {
                     message.setText(R.string.nfc_created);
                 });
             } catch (Exception exception) {
+                int reason = R.string.nfc_write_failed;
+                if (exception instanceof NfcDoorTag.WriteFailure failure) reason = failure.message;
+                else if (exception instanceof android.nfc.TagLostException) reason = R.string.nfc_tag_lost;
+                int errorMessage = reason;
                 writing.set(false);
-                activity.runOnUiThread(() -> message.setText(R.string.nfc_write_failed));
+                activity.runOnUiThread(() -> {
+                    if (message.isAttachedToWindow()) message.setText(errorMessage);
+                });
             }
         };
         resume();

@@ -13,7 +13,7 @@ final class HomeAssistant {
     record Device(String id, String label, String state) {}
     record LockDetails(String state, boolean canOpen) {}
     record Weather(double temperature, String unit) {}
-    record Sensor(String label, double value, String unit) {}
+    record Sensor(String id, String label, double value, String unit) {}
     record Camera(String id, String label) {}
     record Integration(String domain, String title, String state, String entryId, String reason) {}
     record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
@@ -186,6 +186,33 @@ final class HomeAssistant {
         return changes;
     }
 
+    record RenameTarget(String entityId, RegisteredDevice device, String name) {}
+
+    RenameTarget renameTarget(String entityId, String label) throws IOException, org.json.JSONException {
+        JSONObject entry = registryEntityCommand("get", entityId, new JSONObject()).getJSONObject("result");
+        String deviceId = entry.isNull("device_id") ? "" : entry.optString("device_id");
+        boolean namedEntity = !entry.isNull("name") && !entry.optString("name").isBlank();
+        if (!deviceId.isEmpty() && !namedEntity && !entityId.startsWith("sensor.")) {
+            for (var device : registeredDevices()) {
+                if (device.id().equals(deviceId)) return new RenameTarget(entityId, device, device.name());
+            }
+        }
+        return new RenameTarget(entityId, null, label);
+    }
+
+    void rename(RenameTarget target, String name) throws IOException, org.json.JSONException {
+        if (target.device() != null) renameDevice(target.device(), name);
+        else registryEntityCommand("update", target.entityId(), new JSONObject().put("name", name));
+    }
+
+    private JSONObject registryEntityCommand(String action, String entityId, JSONObject command)
+            throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                command.put("type", "config/entity_registry/" + action).put("entity_id", entityId));
+    }
+
     void renameDevice(RegisteredDevice device, String name) throws IOException, org.json.JSONException {
         deviceCommand("update", device, new JSONObject().put("name_by_user", name));
     }
@@ -233,19 +260,60 @@ final class HomeAssistant {
         return "/api/config/config_entries/flow/" + flow;
     }
 
-    boolean canPairZigbee() throws IOException, org.json.JSONException {
-        JSONArray domains = new JSONArray(request("/api/services", null, 4 * 1024 * 1024));
+    record PairingSupport(boolean zha, boolean mqtt, boolean matter) {}
+
+    PairingSupport pairingSupport() throws IOException, org.json.JSONException {
+        var domains = new JSONArray(request("/api/services", null, 4 * 1024 * 1024));
+        boolean zha = false;
+        boolean mqtt = false;
         for (int i = 0; i < domains.length(); i++) {
-            JSONObject group = domains.getJSONObject(i);
-            if (!"zha".equals(group.optString("domain"))) continue;
-            JSONObject services = group.optJSONObject("services");
-            return services != null && services.has("permit");
+            var group = domains.getJSONObject(i);
+            var services = group.optJSONObject("services");
+            if (services == null) continue;
+            if ("zha".equals(group.optString("domain"))) zha = services.has("permit");
+            if ("mqtt".equals(group.optString("domain"))) mqtt = services.has("publish");
         }
-        return false;
+        boolean matter = integrations().stream().anyMatch(entry -> entry.domain().equals("matter")
+                && entry.state().equals("loaded"));
+        return new PairingSupport(zha, mqtt, matter);
     }
 
     void startZigbeePairing() throws IOException, org.json.JSONException {
         request("/api/services/zha/permit", new JSONObject().put("duration", 60).toString());
+    }
+
+    static boolean validZigbeeTopic(String topic) {
+        return topic.matches("[A-Za-z0-9_][A-Za-z0-9_-]*(/[A-Za-z0-9_][A-Za-z0-9_-]*)*") && topic.length() <= 120;
+    }
+
+    void startZigbeeMqttPairing(String topic) throws IOException, org.json.JSONException {
+        if (!validZigbeeTopic(topic)) throw new IllegalArgumentException("Invalid Zigbee2MQTT base topic");
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        String transaction = java.util.UUID.randomUUID().toString();
+        String payload = new JSONObject().put("time", 60).put("transaction", transaction).toString();
+        String publish = new JSONObject().put("topic", topic + "/bridge/request/permit_join")
+                .put("payload", payload).put("retain", false).toString();
+        var reply = HomeSocket.mqttReply(server.resolve("/api/websocket").toString(), token,
+                topic + "/bridge/response/permit_join", transaction,
+                () -> request("/api/services/mqtt/publish", publish));
+        if (!"ok".equals(reply.optString("status"))) throw new IOException("Zigbee2MQTT rejected the request");
+    }
+
+    static String matterCode(String input) {
+        if (input == null) return "";
+        String code = input.strip();
+        if (code.matches("[0-9 -]{11,31}")) code = code.replace(" ", "").replace("-", "");
+        return code.matches("[0-9]{11}|[0-9]{21}|MT:[0-9A-Z.\\-]{16,250}") ? code : "";
+    }
+
+    void pairMatterOnNetwork(String code) throws IOException, org.json.JSONException {
+        code = matterCode(code);
+        if (code.isEmpty()) throw new IllegalArgumentException("Invalid Matter setup code");
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "matter/commission").put("code", code).put("network_only", true), 120);
     }
 
     String state(String id) throws Exception {
@@ -286,7 +354,7 @@ final class HomeAssistant {
                     && !"diagnostic".equals(attributes.optString("entity_category"))) {
                 double value = item.optDouble("state");
                 if (Double.isFinite(value)) {
-                    sensors.add(new Sensor(attributes.optString("friendly_name", id), value,
+                    sensors.add(new Sensor(id, attributes.optString("friendly_name", id), value,
                             attributes.optString("unit_of_measurement")));
                 }
             }

@@ -34,6 +34,35 @@ final class HomeSocket {
     }
 
     static JSONObject request(String address, String token, JSONObject command) throws IOException, JSONException {
+        return request(address, token, command, 12);
+    }
+
+    static JSONObject request(String address, String token, JSONObject command, int timeout)
+            throws IOException, JSONException {
+        return exchange(address, token, command, timeout, null, null);
+    }
+
+    interface Publish {
+        void run() throws IOException;
+    }
+
+    static JSONObject mqttReply(String address, String token, String topic, String transaction, Publish publish)
+            throws IOException, JSONException {
+        var subscription = new JSONObject().put("type", "mqtt/subscribe").put("topic", topic);
+        return exchange(address, token, subscription, 12, publish, message -> {
+            if (!topic.equals(message.optString("topic"))) return null;
+            var payload = new JSONObject(message.optString("payload"));
+            return transaction.equals(payload.optString("transaction")) ? payload : null;
+        });
+    }
+
+    private interface EventResult {
+        JSONObject read(JSONObject event) throws JSONException;
+    }
+
+    private static JSONObject exchange(String address, String token, JSONObject command, int timeout,
+                                       Publish publish, EventResult eventResult) throws IOException, JSONException {
+        var ready = new CompletableFuture<Void>();
         var result = new CompletableFuture<JSONObject>();
         String payload = command.put("id", 1).toString();
         var auth = new JSONObject().put("type", "auth").put("access_token", token).toString();
@@ -44,30 +73,51 @@ final class HomeSocket {
                     switch (message.optString("type")) {
                         case "auth_required" -> connection.send(auth);
                         case "auth_ok" -> connection.send(payload);
-                        case "auth_invalid" -> result.completeExceptionally(new IOException("Unauthorized WebSocket access"));
+                        case "auth_invalid" -> fail(new IOException("Unauthorized WebSocket access"));
                         case "result" -> {
                             if (message.optInt("id") != 1) return;
-                            if (message.optBoolean("success")) result.complete(message);
-                            else result.completeExceptionally(new IOException("Home Assistant rejected the request"));
+                            if (!message.optBoolean("success")) fail(new IOException("Home Assistant rejected the request"));
+                            else if (eventResult == null) result.complete(message);
+                            else ready.complete(null);
+                        }
+                        case "event" -> {
+                            if (eventResult == null || message.optInt("id") != 1) return;
+                            var event = message.optJSONObject("event");
+                            if (event == null) return;
+                            try {
+                                var match = eventResult.read(event);
+                                if (match != null) result.complete(match);
+                            } catch (JSONException invalidEvent) {
+                                // A broker can publish unrelated, non-JSON messages on this topic.
+                            }
                         }
                         default -> { }
                     }
                 } catch (JSONException exception) {
-                    result.completeExceptionally(exception);
+                    fail(exception);
                 }
             }
 
+            private void fail(Throwable error) {
+                ready.completeExceptionally(error);
+                result.completeExceptionally(error);
+            }
+
             @Override public void onClosing(WebSocket connection, int code, String reason) {
-                result.completeExceptionally(new IOException("Home Assistant disconnected"));
+                fail(new IOException("Home Assistant disconnected"));
                 connection.close(1000, null);
             }
 
             @Override public void onFailure(WebSocket connection, Throwable error, Response response) {
-                result.completeExceptionally(error);
+                fail(error);
             }
         });
         try {
-            return result.get(12, TimeUnit.SECONDS);
+            if (publish != null) {
+                ready.get(8, TimeUnit.SECONDS);
+                publish.run();
+            }
+            return result.get(timeout, TimeUnit.SECONDS);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IOException("Home Assistant WebSocket interrupted", exception);

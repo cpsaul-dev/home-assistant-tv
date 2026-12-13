@@ -62,3 +62,7 @@ Guarda fuera de la aplicación una copia de la configuración de Home Assistant 
 - Emparejamiento con un coordinador Zigbee físico e instalación completa del servidor usando solo el mando.
 - Cloudflare Access y recuperación del servidor desde una copia cifrada.
 - Rama de Casa Server para tablets y pruebas físicas de las etiquetas NFC.
+
+| Guía de la interfaz en Android TV | Cortinilla de habitaciones en Android TV | Selector de iconos |
+| --- | --- | --- |
+| ![Guía de la interfaz en Android TV](screenshots/hogar-guide-tv.png) | ![Cortinilla de habitaciones en Android TV](screenshots/hogar-rooms-tv.png) | ![Selector de iconos](screenshots/hogar-room-icons-tv.png) |

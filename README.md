@@ -46,7 +46,7 @@ The goal is a Home Assistant setup that looks good on the TV and gives older And
 | --- | --- | --- |
 | ![Hogar settings on Google TV](docs/screenshots/hogar-tv.png) | ![Casa Server cards with Home Assistant and Matter running](docs/screenshots/casa-server.png) | ![Clean Your TV with the Hogar tile selected](docs/screenshots/clean-your-tv.png) |
 
-The phone and tablet screenshots use an example home in an Android emulator. The TV screenshots were captured on the Google TV Streamer. The Casa Server screen shows the Bluetooth test build.
+The phone and tablet screenshots use an example home in an Android emulator. The original TV screenshots were captured on the Google TV Streamer. The Rooms and interface guide screenshots were captured on a TCL Android TV. The Casa Server screen shows the Bluetooth test build.
 
 ## What the server needs
 
@@ -60,11 +60,25 @@ Casa Server runs Shroot as an ordinary Android app. Shroot uses the existing And
 | Matter over Thread | A Thread border router. The Google TV Streamer has one built in. The Aqara U200 Lite has been observed online after restoring the Matter fabric. |
 | Zigbee | A compatible coordinator, such as an Ethernet coordinator. The Streamer’s internal radio serves its Thread role. Pairing with a physical Zigbee adapter remains to be verified for this build. |
 
+| Interface guide on Android TV | Rooms drawer on Android TV | Room icon picker |
+| --- | --- | --- |
+| ![Interface guide on Android TV](docs/screenshots/hogar-guide-tv.png) | ![Rooms drawer on Android TV](docs/screenshots/hogar-rooms-tv.png) | ![Room icon picker](docs/screenshots/hogar-room-icons-tv.png) |
+
+## Organize your dashboard
+
+Open **Rooms** and select the pencil at the bottom to create, edit, reorder, or delete a room. Choose an icon and suggested name and assign device tiles. On TV, press Left at the left edge of the dashboard to open Rooms, then Right to close it. The drawer moves the dashboard aside. Tablets open Rooms at the left edge. On a phone, the Rooms button sits beside **+**. Rooms and category selections are stored on each client.
+
+In **Settings → Edit device categories**, select a category and choose the devices it should display. You can restore automatic selection at any time.
+
+Hold a device tile and choose **Rename** to update its name in Home Assistant. This requires an administrator account.
+
+A skippable interface guide opens after the first connection. Find it again under **Settings → Interface guide**.
+
 ## Current downloads
 
 | App | Android devices | GitHub | Obtainium |
 | --- | --- | --- | --- |
-| **Hogar / Home 0.3.10** | Phone, tablet and TV | [Download APK](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/hogar-v0.3.10/hogar.apk) | [<img src="docs/assets/badge_obtainium.png" alt="Add Hogar to Obtainium" width="155">](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522org.homeruntime.tv%2522%252C%2522name%2522%253A%2522Hogar%2520%252F%2520Home%2522%252C%2522author%2522%253A%2522Casa%2520Project%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fcpsaul-dev%252Fhome-assistant-tv%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EHogar%2520%252F%2520Home%2520%255B0-9%255D%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Ehogar%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522verifyLatestTag%255C%2522%253Afalse%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255B0-9%255D%252B%2528%253F%253A%255C%255C%255C%255C.%255B0-9%255D%252B%2529%252B%2524%255C%2522%257D%2522%257D) |
+| **Hogar / Home 0.3.11** | Phone, tablet and TV | [Download APK](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/hogar-v0.3.11/hogar.apk) | [<img src="docs/assets/badge_obtainium.png" alt="Add Hogar to Obtainium" width="155">](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522org.homeruntime.tv%2522%252C%2522name%2522%253A%2522Hogar%2520%252F%2520Home%2522%252C%2522author%2522%253A%2522Casa%2520Project%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fcpsaul-dev%252Fhome-assistant-tv%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EHogar%2520%252F%2520Home%2520%255B0-9%255D%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Ehogar%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522verifyLatestTag%255C%2522%253Afalse%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255B0-9%255D%252B%2528%253F%253A%255C%255C%255C%255C.%255B0-9%255D%252B%2529%252B%2524%255C%2522%257D%2522%257D) |
 | **Clean Your TV for Casa 3.6.3** | TV | [Download APK](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/clean-your-tv-v3.6.3/clean-your-tv.apk) | [<img src="docs/assets/badge_obtainium.png" alt="Add Clean Your TV to Obtainium" width="155">](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.gathin.tvhome%2522%252C%2522name%2522%253A%2522Clean%2520Your%2520TV%2520for%2520Casa%2522%252C%2522author%2522%253A%2522Casa%2520Project%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fcpsaul-dev%252Fhome-assistant-tv%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EClean%2520Your%2520TV%2520for%2520Casa%2520%255B0-9%255D%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Eclean-your-tv%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522verifyLatestTag%255C%2522%253Afalse%252C%255C%2522versionExtractionRegEx%255C%2522%253A%255C%2522%255B0-9%255D%252B%2528%253F%253A%255C%255C%255C%255C.%255B0-9%255D%252B%2529%252B%2524%255C%2522%257D%2522%257D) |
 | **Casa Server 0.2.0** | Google TV Streamer | [Signed offline installer](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/v0.2.0-preview.2/casa-server.apk) | |
 

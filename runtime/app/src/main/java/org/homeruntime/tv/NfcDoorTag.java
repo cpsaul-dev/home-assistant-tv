@@ -19,19 +19,28 @@ final class NfcDoorTag {
 
     private NfcDoorTag() {}
 
+    static final class WriteFailure extends IOException {
+        final int message;
+
+        WriteFailure(int message) {
+            this.message = message;
+        }
+    }
+
     static void write(Tag tag, String action) throws IOException, FormatException {
         var message = new NdefMessage(NdefRecord.createMime(MIME, action.getBytes(StandardCharsets.US_ASCII)));
         try (Ndef ndef = Ndef.get(tag)) {
             if (ndef != null) {
                 ndef.connect();
-                if (!ndef.isWritable() || ndef.getMaxSize() < message.toByteArray().length) {
-                    throw new IOException("Tag is read only or too small");
+                if (!ndef.isWritable()) throw new WriteFailure(R.string.nfc_tag_read_only);
+                if (ndef.getMaxSize() < message.toByteArray().length) {
+                    throw new WriteFailure(R.string.nfc_tag_capacity);
                 }
                 NdefMessage previous = ndef.getNdefMessage();
                 if (previous != null) {
                     for (NdefRecord record : previous.getRecords()) {
                         if (record.getTnf() != NdefRecord.TNF_EMPTY) {
-                            throw new IOException("Tag already contains data");
+                            throw new WriteFailure(R.string.nfc_tag_has_data);
                         }
                     }
                 }
@@ -40,7 +49,7 @@ final class NfcDoorTag {
             }
         }
         try (NdefFormatable blank = NdefFormatable.get(tag)) {
-            if (blank == null) throw new IOException("Tag does not support NDEF");
+            if (blank == null) throw new WriteFailure(R.string.nfc_tag_unsupported);
             blank.connect();
             blank.format(message);
         }

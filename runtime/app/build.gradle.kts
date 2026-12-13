@@ -69,8 +69,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 16
-        versionName = "0.3.10"
+        versionCode = 17
+        versionName = "0.3.11"
     }
 }
 
@@ -98,6 +98,7 @@ tasks.register("verifyServerApk") {
 }
 
 dependencies {
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.google.android.material:material:1.14.0")
     // OkHttp 5.5 requires compileSdk 37. This project builds against SDK 36.
