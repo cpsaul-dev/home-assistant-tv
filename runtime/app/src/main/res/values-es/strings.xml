@@ -266,4 +266,7 @@
     <string name="automation_other_controls">Otras reglas</string>
     <string name="automation_graphical_limited">Puedes cambiar el nombre aquí. Los pasos de esta regla se editan en el editor avanzado.</string>
     <string name="nfc_write_automation">Grabar etiqueta NFC</string>
+    <string name="home_connection_failed">No se pudo conectar con Home Assistant</string>
+    <string name="home_search_server">Buscar Home Assistant</string>
+    <string name="home_search_no_server">No respondió ningún Home Assistant en esta red. Puedes introducir su dirección.</string>
 </resources>

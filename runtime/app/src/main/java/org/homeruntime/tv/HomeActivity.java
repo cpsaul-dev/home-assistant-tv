@@ -70,6 +70,7 @@ public class HomeActivity extends ComponentActivity {
                 if (status != null) status.setText(result);
             });
     private Button refresh;
+    private Button findServer;
     private SharedPreferences settings;
     private volatile HomeAssistant assistant;
     private NfcActions nfcActions;
@@ -234,33 +235,43 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void discoverExisting() {
-        discoveryScreen(R.string.resolving_home);
+        discoverExisting(this::showWelcome);
+    }
+
+    private void discoverExisting(Runnable back) {
+        discoveryScreen(back);
         stopDiscovery = scanNetwork(true, result -> {
             stopDiscovery = null;
-            if (result.homes().isEmpty()) configure("");
-            else if (result.homes().size() == 1) resolveHome(result.homes().get(0));
-            else showNetworkChoices(result.homes());
+            if (result.homes().isEmpty()) configureDiscovered("");
+            else if (result.homes().size() == 1) resolveHome(result.homes().get(0), back);
+            else showNetworkChoices(result.homes(), back);
         });
     }
 
-    private void discoveryScreen(int description) {
-        backAction = this::showWelcome;
+    private void discoveryScreen(Runnable back) {
+        backAction = () -> {
+            if (stopDiscovery != null) {
+                stopDiscovery.run();
+                stopDiscovery = null;
+            }
+            back.run();
+        };
         NordicPanel panel = new NordicPanel(this, R.string.setup_discover, true);
-        panel.status().setText(description);
+        panel.status().setText(R.string.resolving_home);
         panel.progress().setIndeterminate(true);
         panel.show();
     }
 
-    private void showNetworkChoices(List<NsdServiceInfo> servers) {
-        backAction = this::showWelcome;
+    private void showNetworkChoices(List<NsdServiceInfo> servers, Runnable back) {
+        backAction = back;
         NordicPanel panel = new NordicPanel(this, R.string.pair_existing, true);
         Button first = null;
         for (NsdServiceInfo server : servers) {
-            Button use = panel.action(R.string.pair_existing, view -> resolveHome(server));
+            Button use = panel.action(R.string.pair_existing, view -> resolveHome(server, () -> showNetworkChoices(servers, back)));
             use.setText(server.getServiceName());
             if (first == null) first = use;
         }
-        panel.action(R.string.manual_address, view -> configure(""));
+        panel.action(R.string.manual_address, view -> configure("", !settings.contains("url")));
         panel.show();
         if (first != null) first.requestFocus();
     }
@@ -416,7 +427,10 @@ public class HomeActivity extends ComponentActivity {
         cameraGrid.setVisibility(android.view.View.GONE);
         panel.content.addView(cameraGrid);
         refresh = panel.action(R.string.retry_connection, view -> refreshDevices());
-        refresh.setVisibility(android.view.View.GONE);
+        refresh.setVisibility(View.GONE);
+        findServer = isQuickHome() || usesLocalRuntime() ? null
+                : panel.action(R.string.home_search_server, view -> discoverExisting(this::showHome));
+        if (findServer != null) findServer.setVisibility(View.GONE);
         Button configure;
         if (isQuickHome()) {
             panel.action(R.string.setup_open_home, view -> {
@@ -453,9 +467,13 @@ public class HomeActivity extends ComponentActivity {
         } catch (Exception exception) {
             assistant = null;
         }
-        status.setText(R.string.setup_required);
+        boolean hasAddress = settings.contains("url");
+        status.setText(hasAddress ? R.string.home_connection_failed : R.string.setup_required);
         refresh.setEnabled(false);
-        if (configure != null) configure.requestFocus();
+        if (hasAddress && findServer != null) {
+            findServer.setVisibility(View.VISIBLE);
+            findServer.requestFocus();
+        } else if (configure != null) configure.requestFocus();
     }
 
     private void configureLocal() {
@@ -559,6 +577,8 @@ public class HomeActivity extends ComponentActivity {
         NordicPanel panel = new NordicPanel(this, R.string.home_settings, true);
         status = panel.status();
         Button first = panel.action(R.string.configure, view -> configureLocal());
+        if (!usesLocalRuntime()) panel.action(R.string.home_search_server,
+                view -> discoverExisting(() -> showSettings(back)));
         if (isTvClient()) {
             try {
                 Intent server = serverIntent();
@@ -1145,22 +1165,21 @@ public class HomeActivity extends ComponentActivity {
     }
 
     @SuppressWarnings("deprecation")
-    private void resolveHome(NsdServiceInfo server) {
-        discoveryScreen(R.string.resolving_home);
+    private void resolveHome(NsdServiceInfo server, Runnable back) {
+        discoveryScreen(back);
         Handler main = new Handler(Looper.getMainLooper());
         boolean[] pending = {true};
         java.util.function.Consumer<String> finish = address -> {
             if (isDestroyed() || !pending[0]) return;
             pending[0] = false;
             stopDiscovery = null;
-            configure(address);
+            configureDiscovered(address);
         };
         Runnable timeout = () -> finish.accept("");
         stopDiscovery = () -> {
             pending[0] = false;
             main.removeCallbacks(timeout);
         };
-        backAction = this::showWelcome;
         main.postDelayed(timeout, 6000);
         NsdManager nsd = getSystemService(NsdManager.class);
         if (nsd == null) {
@@ -1214,11 +1233,20 @@ public class HomeActivity extends ComponentActivity {
         configure(suggestedAddress, status == null);
     }
 
+    private void configureDiscovered(String address) {
+        configure(address, !settings.contains("url"), address.isEmpty());
+    }
+
     private void configure(String suggestedAddress, boolean onboarding) {
+        configure(suggestedAddress, onboarding, false);
+    }
+
+    private void configure(String suggestedAddress, boolean onboarding, boolean noServerFound) {
         if (!onboarding) backAction = this::showHome;
         else if (settings.getBoolean("local_ready", false)) backAction = this::showLocalHome;
         else backAction = this::showWelcome;
         NordicPanel form = new NordicPanel(this, R.string.connection, true);
+        if (noServerFound) form.status().setText(R.string.home_search_no_server);
         EditText url = field(form, R.string.server_url, suggestedAddress, InputType.TYPE_TEXT_VARIATION_URI);
         EditText token = field(form, R.string.access_token, "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
         CheckBox allowHttp = new CheckBox(this);
@@ -1505,14 +1533,15 @@ public class HomeActivity extends ComponentActivity {
                 if (homeConnectionLabel != null) {
                     homeConnectionLabel.setVisibility(updated == null ? View.GONE : View.VISIBLE);
                 }
-                int statusText = updated == null ? R.string.entity_error
+                int statusText = updated == null ? R.string.home_connection_failed
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
                         : visibleDashboardDevices(updated.devices()).isEmpty() ? R.string.home_devices_empty : 0;
                 status.setText(statusText == 0 ? "" : getText(statusText));
                 boolean confirmingLock = confirmLockState(connection, updated);
                 refresh.setEnabled(true);
-                refresh.setVisibility(updated == null ? android.view.View.VISIBLE : android.view.View.GONE);
+                refresh.setVisibility(updated == null ? View.VISIBLE : View.GONE);
+                if (findServer != null) findServer.setVisibility(refresh.getVisibility());
                 long delay = updated == null ? connectionRetryMs : confirmingLock ? 750 : 20_000;
                 connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
                 if (homeResumed) refreshHandler.postDelayed(refreshVisibleHome, delay);

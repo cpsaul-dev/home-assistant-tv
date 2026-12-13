@@ -270,4 +270,7 @@
     <string name="automation_other_controls">Other rules</string>
     <string name="automation_graphical_limited">You can rename this rule here. Its steps use the advanced editor.</string>
     <string name="nfc_write_automation">Write NFC tag</string>
+    <string name="home_connection_failed">Could not connect to Home Assistant</string>
+    <string name="home_search_server">Find Home Assistant</string>
+    <string name="home_search_no_server">No Home Assistant server responded on this network. You can enter its address.</string>
 </resources>
