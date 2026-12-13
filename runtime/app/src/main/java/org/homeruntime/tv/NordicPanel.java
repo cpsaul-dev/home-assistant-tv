@@ -397,7 +397,7 @@ final class NordicPanel {
         LinearLayout row = null;
         for (int i = 0; i < devices.size(); i++) {
             if (i % columns == 0) {
-                row = new LinearLayout(activity);
+                row = new DeviceTileRow(activity);
                 row.setBaselineAligned(false);
                 add(grid, row);
             }
@@ -420,7 +420,8 @@ final class NordicPanel {
                 }
             });
             boolean lock = device.id().startsWith("lock.");
-            int type = lock ? R.string.home_device_lock : R.string.home_device_mobile;
+            boolean mobile = device.id().startsWith("device_tracker.") || device.id().startsWith("person.");
+            int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
             String detail = activity.getString(HomeActivity.deviceState(device.state()));
             tile.setContentDescription(activity.getString(R.string.home_tile_description,
                     activity.getString(type), device.label(), detail));
@@ -428,7 +429,8 @@ final class NordicPanel {
             var icon = new ImageView(activity);
             icon.setDuplicateParentStateEnabled(true);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state()) : R.drawable.ic_home_phone, 20));
+            icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state())
+                    : mobile ? R.drawable.ic_home_phone : R.drawable.ic_home_device, 20));
             tile.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
             var description = new LinearLayout(activity);
             description.setOrientation(LinearLayout.VERTICAL);
@@ -445,7 +447,7 @@ final class NordicPanel {
             String compactDetail = stateLabel == R.string.home_status_unavailable
                     ? activity.getString(R.string.home_tile_unavailable) : detail;
             description.addView(deviceTileText(compactDetail, 13, 1));
-            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
+            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % columns != 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
             if (i == devices.size() - 1) {
@@ -471,6 +473,26 @@ final class NordicPanel {
                 }
                 return true;
             });
+        }
+    }
+
+    private static final class DeviceTileRow extends LinearLayout {
+        DeviceTileRow(Activity activity) {
+            super(activity);
+            setOrientation(HORIZONTAL);
+        }
+
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            super.onMeasure(widthSpec, heightSpec);
+            int height = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
+            for (int i = 0; i < getChildCount(); i++) {
+                View child = getChildAt(i);
+                if (child.isShown() && child.getLayoutParams().height == LayoutParams.WRAP_CONTENT
+                        && child.getMeasuredHeight() < height) {
+                    child.measure(MeasureSpec.makeMeasureSpec(child.getMeasuredWidth(), MeasureSpec.EXACTLY),
+                            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+                }
+            }
         }
     }
 
@@ -543,13 +565,15 @@ final class NordicPanel {
         LinearLayout row = null;
         for (int i = 0; i < sensors.size(); i++) {
             if (i % columns == 0) {
-                row = new LinearLayout(activity);
+                row = new DeviceTileRow(activity);
                 add(grid, row);
             }
             var sensor = sensors.get(i);
             TextView tile = new TextView(activity);
-            String reading = number.format(sensor.value());
-            if (!sensor.unit().trim().isEmpty()) reading += " " + sensor.unit();
+            boolean available = Double.isFinite(sensor.value());
+            String reading = available ? number.format(sensor.value())
+                    : activity.getString(R.string.home_tile_unavailable);
+            if (available && !sensor.unit().isBlank()) reading += " " + sensor.unit();
             tile.setText(activity.getString(R.string.home_sensor_tile, sensor.label(), reading));
             tile.setTextColor(quickHome ? Color.WHITE : INK);
             tile.setTextSize(15);
@@ -569,7 +593,7 @@ final class NordicPanel {
                 tile.setTextColor(focusColors);
                 tile.setBackground(buttonBackground());
             }
-            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
+            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % columns > 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
         }
@@ -583,7 +607,7 @@ final class NordicPanel {
             Button tile = control(0, view -> onOpen.accept(camera));
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(camera.id());
-            tile.setText(camera.label());
+            tile.setText(camera.available() ? camera.label() : activity.getString(R.string.home_camera_offline, camera.label()));
             tile.setOnLongClickListener(view -> {
                 menu.accept(view, camera);
                 return true;
@@ -638,14 +662,14 @@ final class NordicPanel {
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
         dialog.setContentView(scroll);
-        dialog.show();
         android.view.Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
             var screen = activity.getResources().getConfiguration();
-            window.setLayout(dp(Math.min(550, screen.screenWidthDp - 48)),
-                    Math.min(contentHeight(scroll), dp(screen.screenHeightDp - 64)));
+            sizeDialog(window, scroll, dp(Math.min(550, screen.screenWidthDp - 48)),
+                    dp(screen.screenHeightDp - 64));
         }
+        dialog.show();
     }
 
     void showCompactDialog(android.app.Dialog dialog) {
@@ -656,23 +680,28 @@ final class NordicPanel {
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
         dialog.setContentView(scroll);
-        dialog.show();
         var window = dialog.getWindow();
-        if (window == null) return;
-        window.setBackgroundDrawableResource(android.R.color.transparent);
-        window.setDimAmount(0.24f);
-        resizeCompactDialog(dialog);
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setDimAmount(0.24f);
+            resizeCompactDialog(dialog);
+        }
+        dialog.show();
     }
 
     void resizeCompactDialog(android.app.Dialog dialog) {
         var window = dialog.getWindow();
         var scroll = compactDialogScroll;
-        if (window == null || scroll == null || !dialog.isShowing()) return;
+        if (window == null || scroll == null) return;
         var screen = activity.getResources().getConfiguration();
-        int width = dp(Math.min(360, screen.screenWidthDp - 32));
+        sizeDialog(window, scroll, dp(Math.min(360, screen.screenWidthDp - 32)),
+                dp(screen.screenHeightDp - 40));
+    }
+
+    private void sizeDialog(android.view.Window window, ScrollView scroll, int width, int maxHeight) {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        window.setLayout(width, Math.min(scroll.getMeasuredHeight(), dp(screen.screenHeightDp - 40)));
+        window.setLayout(width, Math.min(scroll.getMeasuredHeight(), maxHeight));
     }
 
     Button compactAction(LinearLayout parent, int label, View.OnClickListener listener) {
@@ -778,12 +807,6 @@ final class NordicPanel {
         field.setBackgroundTintList(null);
         field.setBackground(shape(0xfff8f3ec));
         field.setPadding(dp(14), dp(12), dp(14), dp(12));
-    }
-
-    private int contentHeight(ScrollView scroll) {
-        scroll.measure(View.MeasureSpec.makeMeasureSpec(dp(550), View.MeasureSpec.AT_MOST),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-        return scroll.getMeasuredHeight();
     }
 
     void show() {

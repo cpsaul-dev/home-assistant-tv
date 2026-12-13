@@ -14,7 +14,7 @@ final class HomeAssistant {
     record LockDetails(String state, boolean canOpen) {}
     record Weather(double temperature, String unit) {}
     record Sensor(String id, String label, double value, String unit) {}
-    record Camera(String id, String label) {}
+    record Camera(String id, String label, boolean available) {}
     record Integration(String domain, String title, String state, String entryId, String reason) {}
     record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
     record HomeSnapshot(java.util.List<Device> devices, java.util.List<Sensor> sensors,
@@ -23,6 +23,9 @@ final class HomeAssistant {
     private static final java.util.Set<String> ENVIRONMENT_CLASSES = java.util.Set.of(
             "temperature", "humidity", "carbon_dioxide", "carbon_monoxide", "aqi", "pm1", "pm25", "pm10",
             "volatile_organic_compounds", "volatile_organic_compounds_parts", "nitrogen_dioxide", "radon");
+    private static final java.util.Set<String> DASHBOARD_DOMAINS = java.util.Set.of(
+            "lock", "light", "switch", "fan", "climate", "cover", "media_player", "vacuum",
+            "binary_sensor", "humidifier", "water_heater", "lawn_mower", "person", "alarm_control_panel");
     private final URI server;
     interface Credential { String access() throws IOException; }
     private final Credential credential;
@@ -346,17 +349,15 @@ final class HomeAssistant {
             String id = item.getString("entity_id");
             String state = item.optString("state");
             JSONObject attributes = item.optJSONObject("attributes");
-            if (isCamera(id) && !item.getString("state").equals("unavailable")) {
-                cameras.add(new Camera(id, attributes == null ? id : attributes.optString("friendly_name", id)));
+            if (isCamera(id)) {
+                cameras.add(new Camera(id, attributes == null ? id : attributes.optString("friendly_name", id),
+                        !"unavailable".equals(state) && !"unknown".equals(state)));
             }
             if (id.startsWith("sensor.") && attributes != null
                     && ENVIRONMENT_CLASSES.contains(attributes.optString("device_class"))
                     && !"diagnostic".equals(attributes.optString("entity_category"))) {
-                double value = item.optDouble("state");
-                if (Double.isFinite(value)) {
-                    sensors.add(new Sensor(id, attributes.optString("friendly_name", id), value,
-                            attributes.optString("unit_of_measurement")));
-                }
+                sensors.add(new Sensor(id, attributes.optString("friendly_name", id), item.optDouble("state"),
+                        attributes.optString("unit_of_measurement")));
             }
             if (id.startsWith("weather.") && attributes != null
                     && !"unknown".equals(state) && !"unavailable".equals(state)) {
@@ -371,7 +372,9 @@ final class HomeAssistant {
             }
             boolean mobile = id.startsWith("device_tracker.") && attributes != null
                     && "gps".equals(attributes.optString("source_type"));
-            if (!id.startsWith("lock.") && !mobile) continue;
+            int dot = id.indexOf('.');
+            if (dot <= 0 || (!mobile && !DASHBOARD_DOMAINS.contains(id.substring(0, dot)))) continue;
+            if (attributes != null && "diagnostic".equals(attributes.optString("entity_category"))) continue;
             String label = attributes == null ? id : attributes.optString("friendly_name", id);
             result.add(new Device(id, label, item.getString("state")));
         }

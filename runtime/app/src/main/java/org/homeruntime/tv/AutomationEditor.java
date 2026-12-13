@@ -185,6 +185,8 @@ final class AutomationEditor {
         options.showCompactDialog(dialog);
     }
 
+    private static final String COMBINED_LOCK_ALIAS = "Unlock and open";
+
     private record ControlDraft(String entity, String service) {}
 
     private ControlDraft editableControl(JSONObject config) {
@@ -192,7 +194,11 @@ final class AutomationEditor {
         var steps = block(config, "actions", "action");
         if (steps == null || steps.length() < 1 || steps.length() > 2) return null;
         var step = steps.optJSONObject(steps.length() - 1);
-        if (step == null || step.length() != 2) return null;
+        if (step == null) return null;
+        boolean combinedLockAction = steps.length() == 1 && step.length() == 3
+                && "lock.open".equals(step.optString("action", step.optString("service")))
+                && COMBINED_LOCK_ALIAS.equals(step.optString("alias"));
+        if (step.length() != 2 && !combinedLockAction) return null;
         var target = step.optJSONObject("target");
         if (target == null || target.length() != 1) return null;
         String entity = target.optString("entity_id");
@@ -219,7 +225,7 @@ final class AutomationEditor {
                     || !"state".equals(first.optString("condition")) || !"locked".equals(first.optString("state"))
                     || !entity.equals(first.optString("entity_id"))) return null;
         }
-        return new ControlDraft(entity, service);
+        return new ControlDraft(entity, combinedLockAction ? "lock.unlock_and_open" : service);
     }
 
     private void editGraphically(HomeAssistant.AutomationEntity entry, JSONObject config) {
@@ -335,8 +341,7 @@ final class AutomationEditor {
                     steps.put(new JSONObject().put("condition", "state").put("entity_id", entity).put("state", "locked"));
                 }
                 if (service[0].equals("lock.unlock_and_open")) {
-                    steps.put(serviceCall("lock.unlock", entity));
-                    steps.put(serviceCall("lock.open", entity));
+                    steps.put(serviceCall("lock.open", entity).put("alias", COMBINED_LOCK_ALIAS));
                 } else steps.put(serviceCall(service[0], entity));
                 var updated = new JSONObject(config.toString());
                 updated.remove("id");

@@ -110,7 +110,7 @@
     <string name="home_weather_unavailable">· Weather unavailable</string>
     <string name="home_lock_action">Lock</string>
     <string name="home_unlock_action">Unlock</string>
-    <string name="home_lock_confirming">Checking the lock state…</string>
+    <string name="home_lock_latch_unconfirmed">Home Assistant did not confirm that the latch opened.</string>
     <string name="home_lock_unconfirmed">Home Assistant has not confirmed the lock state change yet.</string>
     <string name="home_lock_command_failed">Home Assistant could not accept this command.</string>
     <string name="home_sensor_tile" translatable="false">%1$s\n%2$s</string>
@@ -339,4 +339,11 @@
     <string name="home_pair_scan_instructions">Point the camera at the Matter QR code.</string>
     <string name="home_pair_scan_permission">Allow camera access to scan the QR code, or enter the Matter code manually.</string>
     <string name="home_pair_scan_wrong_qr">This QR code is not a Matter setup code.</string>
+    <string name="home_device_generic">Device</string>
+    <string name="home_category_accessories">Accessories</string>
+    <string name="home_camera_offline">%1$s · Unavailable</string>
+    <string name="home_device_on">On</string>
+    <string name="home_device_off">Off</string>
+    <string name="home_device_idle">Idle</string>
+    <string name="home_device_closed">Closed</string>
 </resources>

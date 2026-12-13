@@ -94,7 +94,7 @@ public class HomeActivity extends ComponentActivity {
     private enum Category {
         ALL(R.string.home_category_all), CLIMATE(R.string.home_sensors),
         SECURITY(R.string.home_category_locks), CAMERAS(R.string.home_cameras),
-        PRESENCE(R.string.home_category_presence);
+        PRESENCE(R.string.home_category_presence), ACCESSORIES(R.string.home_category_accessories);
 
         final int label;
         Category(int label) { this.label = label; }
@@ -421,15 +421,17 @@ public class HomeActivity extends ComponentActivity {
         sensorGrid.setOrientation(LinearLayout.VERTICAL);
         sensorGrid.setVisibility(android.view.View.GONE);
         panel.content.addView(sensorGrid);
-        deviceHeading = panel.section(R.string.devices_section);
-        if (!isQuickHome()) panel.foregroundText(deviceHeading);
-        else deviceHeading.setVisibility(View.GONE);
         if (!isQuickHome()) {
             var placement = new LinearLayout.LayoutParams(-1, -2);
             float density = getResources().getDisplayMetrics().density;
             placement.topMargin = Math.round(density * 8);
             placement.bottomMargin = Math.round(density * 8);
             panel.content.addView(categoryRow, placement);
+        }
+        deviceHeading = panel.section(R.string.devices_section);
+        if (!isQuickHome()) panel.foregroundText(deviceHeading);
+        else deviceHeading.setVisibility(View.GONE);
+        if (!isQuickHome()) {
             emptyRoom = panel.status();
             panel.foregroundText(emptyRoom);
             emptyRoom.setText(R.string.home_room_empty);
@@ -843,7 +845,11 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private Category defaultDeviceCategory(HomeAssistant.Device device) {
-        return HomeAssistant.isLock(device.id()) ? Category.SECURITY : Category.PRESENCE;
+        String id = device.id();
+        if (HomeAssistant.isLock(id) || id.startsWith("alarm_control_panel.")) return Category.SECURITY;
+        if (id.startsWith("device_tracker.") || id.startsWith("person.")) return Category.PRESENCE;
+        if (id.startsWith("binary_sensor.")) return Category.CLIMATE;
+        return Category.ACCESSORIES;
     }
 
     private void showCategorySettings(Runnable back) {
@@ -1576,6 +1582,10 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void openCamera(HomeAssistant.Camera camera) {
+        if (!camera.available()) {
+            status.setText(getString(R.string.home_camera_offline, camera.label()));
+            return;
+        }
         if (usesLocalRuntime()) {
             try {
                 serverEntry.launch(serverIntent().putExtra("open_camera", camera.id()));
@@ -2076,7 +2086,8 @@ public class HomeActivity extends ComponentActivity {
                 int statusText = updated == null ? R.string.home_connection_failed
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
-                        : visibleDashboardDevices(updated.devices()).isEmpty() ? R.string.home_devices_empty : 0;
+                        : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
+                                && updated.cameras().isEmpty() ? R.string.home_devices_empty : 0;
                 status.setText(statusText == 0 ? "" : getText(statusText));
                 boolean confirmingLock = confirmLockState(connection, updated);
                 refresh.setEnabled(true);
@@ -2396,7 +2407,6 @@ public class HomeActivity extends ComponentActivity {
         if (connection == null || loadingLockDetails || lockCommandRunning
                 || (pendingLock != null && pendingLock.connection() == connection)) return;
         loadingLockDetails = true;
-        status.setText(R.string.home_lock_confirming);
         worker.execute(() -> {
             HomeAssistant.LockDetails details;
             try {
@@ -2421,7 +2431,9 @@ public class HomeActivity extends ComponentActivity {
             default -> null;
         };
         if (action == null) {
-            status.setText(getString(R.string.device_readonly, device.label(), getString(deviceState(state))));
+            android.widget.Toast.makeText(this,
+                    getString(R.string.device_readonly, device.label(), getString(deviceState(state))),
+                    android.widget.Toast.LENGTH_SHORT).show();
             return;
         }
         status.setText("");
@@ -2587,18 +2599,36 @@ public class HomeActivity extends ComponentActivity {
             if (active) {
                 settings.edit().putBoolean("use_home_location", false).apply();
                 showHomeLocation(back);
-            } else if (checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                settings.edit().putBoolean("use_home_location", true).apply();
-                showHomeLocation(back);
             } else {
-                locationPermissionResult = () -> {
+                enableHomeLocation(() -> {
                     if (view.isAttachedToWindow()) showHomeLocation(back);
-                };
-                locationPermission.launch(LOCATION);
+                });
             }
         });
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    private void enableHomeLocation(Runnable afterRequest) {
+        if (isTvClient() || locationPermissionResult != null) return;
+        if (checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            settings.edit().putBoolean("use_home_location", true).apply();
+            afterRequest.run();
+            return;
+        }
+        locationPermissionResult = afterRequest;
+        locationPermission.launch(LOCATION);
+    }
+
+    void addHomeLocationOptIn(NordicPanel panel) {
+        if (isTvClient() || (settings.getBoolean("use_home_location", false)
+                && checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED)) return;
+        panel.action(R.string.home_location_enable, view -> enableHomeLocation(() -> {
+            if (settings.getBoolean("use_home_location", false)
+                    && checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                view.setVisibility(View.GONE);
+            }
+        }));
     }
 
     void checkNearHome(HomeAssistant connection, java.util.function.Consumer<Boolean> result) {
@@ -2689,6 +2719,7 @@ public class HomeActivity extends ComponentActivity {
             dialog.dismiss();
             if (assistant == connection) changeLock(device, action);
         }).setFilterTouchesWhenObscured(true);
+        addHomeLocationOptIn(panel);
         panel.showDialog(dialog);
         back.requestFocus();
     }
@@ -2698,7 +2729,6 @@ public class HomeActivity extends ComponentActivity {
         if (connection == null || lockCommandRunning
                 || (pendingLock != null && pendingLock.connection() == connection)) return;
         lockCommandRunning = true;
-        status.setText(R.string.home_lock_confirming);
         worker.execute(() -> {
             boolean sent = false;
             try {
@@ -2706,15 +2736,7 @@ public class HomeActivity extends ComponentActivity {
                     switch (action) {
                         case LOCK -> connection.lock(device.id());
                         case UNLOCK -> connection.unlock(device.id());
-                        case OPEN -> connection.openLock(device.id());
-                        case UNLOCK_AND_OPEN -> {
-                            var current = connection.lockDetails(device.id());
-                            if (!current.canOpen() || !List.of("locked", "unlocked").contains(current.state())) {
-                                throw new java.io.IOException("Lock cannot open");
-                            }
-                            if ("locked".equals(current.state())) connection.unlock(device.id());
-                            connection.openLock(device.id());
-                        }
+                        case OPEN, UNLOCK_AND_OPEN -> connection.openLock(device.id());
                     }
                     sent = true;
                 }
@@ -2748,10 +2770,12 @@ public class HomeActivity extends ComponentActivity {
         }
         if (android.os.SystemClock.elapsedRealtime() >= command.deadline()) {
             pendingLock = null;
-            status.setText(R.string.home_lock_unconfirmed);
+            android.widget.Toast.makeText(this,
+                    "open".equals(command.expectedState()) ? R.string.home_lock_latch_unconfirmed
+                            : R.string.home_lock_unconfirmed,
+                    android.widget.Toast.LENGTH_LONG).show();
             return false;
         }
-        status.setText(R.string.home_lock_confirming);
         return true;
     }
 
@@ -2762,6 +2786,10 @@ public class HomeActivity extends ComponentActivity {
             case "open" -> R.string.home_latch_open;
             case "home" -> R.string.home_presence;
             case "not_home" -> R.string.home_away;
+            case "on" -> R.string.home_device_on;
+            case "off" -> R.string.home_device_off;
+            case "idle", "standby" -> R.string.home_device_idle;
+            case "closed" -> R.string.home_device_closed;
             default -> R.string.home_status_unavailable;
         };
     }

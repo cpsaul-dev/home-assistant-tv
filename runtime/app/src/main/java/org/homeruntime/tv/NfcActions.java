@@ -143,17 +143,17 @@ final class NfcActions {
         boolean confirm = action.tagId().isEmpty() ? action.confirm()
                 : tagBehavior.getBoolean(tagBehaviorKey(action.server(), action.tagId()), action.confirm());
         if (confirm) {
-            confirmScan(action);
+            confirmScan(action, false);
         } else if (!action.tagId().isEmpty() || HomeAssistant.isLock(action.entity())) {
             activity.checkNearHome(activity.nfcConnection(action.server()), near -> {
                 if (activity.isDestroyed() || !unlocked()) return;
                 if (near) execute(action);
-                else confirmScan(action);
+                else confirmScan(action, true);
             });
         } else execute(action);
     }
 
-    private void confirmScan(Action action) {
+    private void confirmScan(Action action, boolean offerLocation) {
         var dialog = new android.app.Dialog(activity);
         prompt = dialog;
         dialog.setOnDismissListener(ignored -> prompt = null);
@@ -165,6 +165,7 @@ final class NfcActions {
         });
         confirm.setFilterTouchesWhenObscured(true);
         panel.action(R.string.setup_guide_back, view -> dialog.dismiss());
+        if (offerLocation) activity.addHomeLocationOptIn(panel);
         panel.showDialog(dialog);
     }
 

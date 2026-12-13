@@ -107,7 +107,7 @@
     <string name="home_weather_unavailable">· Tiempo no disponible</string>
     <string name="home_lock_action">Bloquear</string>
     <string name="home_unlock_action">Desbloquear</string>
-    <string name="home_lock_confirming">Comprobando el estado de la cerradura…</string>
+    <string name="home_lock_latch_unconfirmed">Home Assistant no confirmó que se soltara el pestillo.</string>
     <string name="home_lock_unconfirmed">Home Assistant aún no ha confirmado el cambio de la cerradura.</string>
     <string name="home_lock_command_failed">Home Assistant no pudo aceptar la orden.</string>
     <string name="home_cameras">Cámaras</string>
@@ -335,4 +335,11 @@
     <string name="home_pair_scan_instructions">Apunta la cámara al QR de Matter.</string>
     <string name="home_pair_scan_permission">Permite el acceso a la cámara para escanear el QR o introduce el código Matter manualmente.</string>
     <string name="home_pair_scan_wrong_qr">El QR leído no contiene un código de configuración Matter.</string>
+    <string name="home_device_generic">Dispositivo</string>
+    <string name="home_category_accessories">Accesorios</string>
+    <string name="home_camera_offline">%1$s · No disponible</string>
+    <string name="home_device_on">Encendido</string>
+    <string name="home_device_off">Apagado</string>
+    <string name="home_device_idle">En reposo</string>
+    <string name="home_device_closed">Cerrado</string>
 </resources>
