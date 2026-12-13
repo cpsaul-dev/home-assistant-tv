@@ -34,6 +34,7 @@ final class AutomationTriggerEditor {
     private JSONObject descriptions;
     private boolean discovered;
     private String previousTag = "";
+    private final java.util.Set<String> rewriteTags = new java.util.HashSet<>();
 
     AutomationTriggerEditor(HomeActivity activity, HomeAssistant assistant, Executor worker,
                             List<HomeAssistant.AutomationEntity> entities, NordicPanel panel, JSONArray initial) {
@@ -67,17 +68,35 @@ final class AutomationTriggerEditor {
     }
 
     Runnable afterSave(String label, Runnable back) {
-        String tagId = writableTag();
+        var ids = writableTags();
+        var pending = ids.stream().filter(id -> rewriteTags.contains(id)
+                || !activity.nfcActions().hasWrittenTag(id)).collect(java.util.stream.Collectors.toList());
         boolean required = confirm.isChecked();
-        return tagId.isEmpty() ? back : () -> activity.nfcActions().writeAutomationTag(tagId, label, required, back);
+        boolean changedBehavior = !ids.isEmpty() && required != activity.nfcActions().confirmsTag(ids.get(0));
+        return () -> {
+            if (changedBehavior) activity.nfcActions().updateWrittenTagBehavior(ids, required);
+            if (pending.isEmpty()) back.run();
+            else activity.nfcActions().writeAutomationTags(pending, label, required, back);
+        };
     }
 
-    private String writableTag() {
-        for (var trigger : triggers) {
-            if (typeOf(trigger).equals("tag") && !trigger.has("device_id")
-                    && trigger.opt("tag_id") instanceof String tagId && !tagId.isBlank()) return tagId;
+    private List<String> writableTags() {
+        var ids = new java.util.LinkedHashSet<String>();
+        for (var trigger : triggers) ids.addAll(tagIds(trigger));
+        return List.copyOf(ids);
+    }
+
+    private static List<String> tagIds(JSONObject trigger) {
+        if (!typeOf(trigger).equals("tag") || trigger.has("device_id")) return List.of();
+        Object value = trigger.opt("tag_id");
+        if (value instanceof String id && !id.isBlank()) return List.of(id);
+        var ids = new ArrayList<String>();
+        if (value instanceof JSONArray list) {
+            for (int i = 0; i < list.length(); i++) {
+                if (list.opt(i) instanceof String id && !id.isBlank()) ids.add(id);
+            }
         }
-        return "";
+        return ids;
     }
 
     private void refreshRows() {
@@ -88,14 +107,18 @@ final class AutomationTriggerEditor {
             if (activity.savedBackdrop() != 0) panel.foregroundText(manual);
             rows.addView(manual);
         }
+        int tagNumber = 0;
         for (int index = 0; index < triggers.size(); index++) {
             var trigger = triggers.get(index);
             var row = new LinearLayout(activity);
             int position = index;
-            panel.compactAction(row, 0, view -> inspectTrigger(position, trigger)).setText(triggerLabel(trigger));
+            String title = tagIds(trigger).isEmpty() ? triggerLabel(trigger)
+                    : activity.getString(R.string.automation_nfc_number, ++tagNumber);
+            panel.compactAction(row, 0, view -> inspectTrigger(position, trigger)).setText(title);
             rows.addView(row);
         }
-        String id = writableTag();
+        var ids = writableTags();
+        String id = ids.isEmpty() ? "" : ids.get(0);
         confirm.setVisibility(id.isEmpty() ? View.GONE : View.VISIBLE);
         if (!id.equals(previousTag)) {
             previousTag = id;
@@ -154,6 +177,13 @@ final class AutomationTriggerEditor {
                 });
             });
         }
+        var tags = tagIds(trigger);
+        if (!tags.isEmpty()) {
+            body.action(R.string.automation_nfc_rewrite, view -> {
+                rewriteTags.addAll(tags);
+                dialog.dismiss();
+            });
+        }
         body.action(R.string.automation_remove_trigger, view -> {
             triggers.remove(index);
             refreshRows();
@@ -208,16 +238,14 @@ final class AutomationTriggerEditor {
             refreshRows();
             dialog.dismiss();
         });
-        if (triggers.stream().noneMatch(trigger -> typeOf(trigger).equals("tag"))) {
-            body.categoryRow(choices, typeLabel("tag"), view -> {
-                try {
-                    add(new JSONObject().put("trigger", "tag").put("tag_id", UUID.randomUUID().toString()));
-                    dialog.dismiss();
-                } catch (JSONException invalid) {
-                    throw new IllegalStateException(invalid);
-                }
-            });
-        }
+        body.categoryRow(choices, typeLabel("tag"), view -> {
+            try {
+                add(new JSONObject().put("trigger", "tag").put("tag_id", UUID.randomUUID().toString()));
+                dialog.dismiss();
+            } catch (JSONException invalid) {
+                throw new IllegalStateException(invalid);
+            }
+        });
         body.categoryRow(choices, typeLabel("device"), view -> {
             dialog.dismiss();
             chooseDevice();

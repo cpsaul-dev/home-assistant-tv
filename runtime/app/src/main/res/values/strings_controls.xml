@@ -28,4 +28,11 @@
     <string name="weather_fog">Fog</string>
     <string name="weather_cloudy">Cloudy</string>
     <string name="weather_condition_unknown">Condition unavailable</string>
+    <string name="home_manage_tile">Manage tile</string>
+    <string name="automation_nfc_number">NFC tag %1$d</string>
+    <string name="automation_nfc_rewrite">Write again when saving</string>
+    <string name="nfc_tag_progress">Tag %1$d of %2$d</string>
+    <string name="nfc_skip_tag">Skip this tag</string>
+    <string name="nfc_next_tag">Next tag</string>
+    <string name="nfc_use_another_tag">Remove the written tag and use a different one.</string>
 </resources>

@@ -5,6 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.nfc.NfcAdapter;
+import android.widget.Button;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -38,20 +39,56 @@ final class NfcActions {
         return origin + "\n" + tagId;
     }
 
-    void writeAutomationTag(String tagId, String label, boolean confirm, Runnable back) {
+    boolean hasWrittenTag(String tagId) {
+        return tagBehavior.contains(tagBehaviorKey(activity.nfcOrigin(), tagId));
+    }
+
+    void updateWrittenTagBehavior(java.util.List<String> ids, boolean confirm) {
+        var edit = tagBehavior.edit();
+        String origin = activity.nfcOrigin();
+        for (String id : ids) {
+            String key = tagBehaviorKey(origin, id);
+            if (tagBehavior.contains(key)) edit.putBoolean(key, confirm);
+        }
+        edit.apply();
+    }
+
+    void writeAutomationTags(java.util.List<String> ids, String label, boolean confirm, Runnable back) {
+        if (ids.isEmpty()) {
+            back.run();
+            return;
+        }
+        writeAutomationTag(ids, 0, label, confirm, new java.util.HashSet<>(), back);
+    }
+
+    private void writeAutomationTag(java.util.List<String> ids, int index, String label, boolean confirm,
+                                    java.util.Set<String> usedTags, Runnable back) {
+        String tagId = ids.get(index);
         String origin = activity.nfcOrigin();
         Action action = new Action(origin, "", label, confirm, tagId);
         var panel = new NordicPanel(activity, R.string.nfc_write_automation, true);
+        if (ids.size() > 1 && adapter != null) {
+            panel.status().setText(activity.getString(R.string.nfc_tag_progress, index + 1, ids.size()));
+        }
         var message = panel.status();
         String id = java.util.UUID.randomUUID().toString();
         var payload = NfcDoorTag.payload(id);
         var active = new AtomicBoolean(true);
         var writing = new AtomicBoolean();
-        Runnable close = () -> {
+        Runnable stop = () -> {
             active.set(false);
             reader = null;
             pause();
+        };
+        Runnable close = () -> {
+            stop.run();
             back.run();
+        };
+        boolean hasNext = index + 1 < ids.size();
+        Runnable advance = () -> {
+            stop.run();
+            if (hasNext) writeAutomationTag(ids, index + 1, label, confirm, usedTags, back);
+            else back.run();
         };
         message.setText(adapter == null ? R.string.nfc_saved_write_on_phone : R.string.nfc_hold_to_replace);
         if (adapter != null && !adapter.isEnabled()) {
@@ -63,27 +100,45 @@ final class NfcActions {
                 }
             });
         }
-        var finish = panel.action(R.string.setup_guide_back, view -> close.run());
-        activity.setPanelBack(close);
+        Button finish = panel.action(adapter != null && hasNext ? R.string.nfc_skip_tag : R.string.setup_guide_back,
+                view -> {
+                    if (writing.get()) return;
+                    if (adapter != null && hasNext) advance.run();
+                    else close.run();
+                });
+        if (adapter != null && hasNext) panel.action(R.string.setup_guide_back, view -> {
+            if (!writing.get()) close.run();
+        });
+        activity.setPanelBack(() -> {
+            if (!writing.get()) close.run();
+        });
         panel.show();
         if (adapter == null) return;
         reader = tag -> {
             if (!active.get() || !writing.compareAndSet(false, true)) return;
             boolean saved = false;
             try {
+                byte[] uid = tag.getId();
+                String key = uid == null ? "" : android.util.Base64.encodeToString(uid, android.util.Base64.NO_WRAP);
+                if (!key.isEmpty() && usedTags.contains(key)) {
+                    throw new NfcDoorTag.WriteFailure(R.string.nfc_use_another_tag);
+                }
                 if (activity.nfcConnection(action.server()) == null) {
                     throw new NfcDoorTag.WriteFailure(R.string.nfc_connection_needed);
                 }
                 saved = save(id, action);
                 if (!saved) throw new NfcDoorTag.WriteFailure(R.string.nfc_tag_action_failed);
                 NfcDoorTag.write(tag, payload);
+                if (!key.isEmpty()) usedTags.add(key);
                 tagBehavior.edit().putBoolean(tagBehaviorKey(origin, tagId), confirm).apply();
                 activity.runOnUiThread(() -> {
                     if (!active.get() || !message.isAttachedToWindow()) return;
                     reader = null;
                     pause();
                     message.setText(R.string.nfc_created);
-                    finish.setText(R.string.home_guide_done);
+                    writing.set(false);
+                    finish.setText(hasNext ? R.string.nfc_next_tag : R.string.home_guide_done);
+                    finish.setOnClickListener(view -> advance.run());
                     finish.requestFocus();
                 });
             } catch (Exception exception) {

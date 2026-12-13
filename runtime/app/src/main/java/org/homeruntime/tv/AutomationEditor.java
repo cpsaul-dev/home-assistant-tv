@@ -39,6 +39,23 @@ final class AutomationEditor {
         this.back = back;
     }
 
+    void createForDevice(HomeAssistant.Device device) {
+        screen(R.string.automation_create, back);
+        status.setText(R.string.checking);
+        finish(back);
+        task(status, () -> {
+            var entries = assistant.automationCatalog();
+            var target = entries.stream().filter(entry -> entry.id().equals(device.id())).findFirst()
+                    .orElseThrow(() -> new java.io.IOException("Automation target unavailable"));
+            return () -> {
+                catalog = entries;
+                var config = new JSONObject(java.util.Map.of("alias", device.label()));
+                controlForm(UUID.randomUUID().toString(), config,
+                        new ControlDraft(target.id(), actionsFor(target).get(0)), back, true);
+            };
+        }, R.string.entity_error);
+    }
+
     void showCached() {
         if (loaded) showList();
         else show();
@@ -350,7 +367,11 @@ final class AutomationEditor {
     }
 
     private void controlForm(String id, JSONObject config, ControlDraft draft, Runnable previous) {
-        screen(draft == null ? R.string.automation_create : R.string.home_edit_automations, previous);
+        controlForm(id, config, draft, previous, draft == null);
+    }
+
+    private void controlForm(String id, JSONObject config, ControlDraft draft, Runnable previous, boolean creating) {
+        screen(creating ? R.string.automation_create : R.string.home_edit_automations, previous);
         var name = field(R.string.automation_name, false);
         name.setText(config.optString("alias"));
         section(R.string.automation_when);
@@ -428,7 +449,7 @@ final class AutomationEditor {
                 status.setText(R.string.automation_check_fields);
             }
         });
-        if (draft == null) panel.action(R.string.automation_advanced, view -> advanced(id, config, previous));
+        if (creating) panel.action(R.string.automation_advanced, view -> advanced(id, config, previous));
         finish(previous);
     }
 

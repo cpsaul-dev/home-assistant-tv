@@ -66,6 +66,7 @@ public class HomeActivity extends ComponentActivity {
         LockAction(int label, String state) { this.label = label; this.state = state; }
     }
     private boolean loadingDevices;
+    private final java.util.Set<String> powerCommands = new java.util.HashSet<>();
     private boolean homeResumed;
     private boolean focusFirstDevice;
     private boolean dashboardDragMode;
@@ -634,13 +635,17 @@ public class HomeActivity extends ComponentActivity {
         return !isTvClient() && getResources().getConfiguration().smallestScreenWidthDp < 600;
     }
 
-    private void showAutomations() {
+    private AutomationEditor automationEditor() {
         String scope = dashboardScope();
         if (automationEditor == null || !scope.equals(automationScope)) {
             automationEditor = new AutomationEditor(this, assistant, worker, this::showHome);
             automationScope = scope;
         }
-        automationEditor.showCached();
+        return automationEditor;
+    }
+
+    private void showAutomations() {
+        automationEditor().showCached();
     }
 
     private record GuideStep(View anchor, int title, int message) {}
@@ -2201,7 +2206,11 @@ public class HomeActivity extends ComponentActivity {
         var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
             renderSensors(visibleSensors(home.sensors()));
-            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null, false);
+            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice,
+                    (anchor, device) -> {
+                        if (PowerCard.supports(device.id())) showPowerDetails(device, null);
+                        else selectDevice(device);
+                    }, null, false);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement != null) replacement.requestFocus();
             return;
@@ -2252,7 +2261,7 @@ public class HomeActivity extends ComponentActivity {
         favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
         favoriteGrid.setVisibility(favoriteHeading.getVisibility());
         devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice,
-                (anchor, device) -> showDashboardTileMenu(anchor, device, favorites), this::reorderDashboardTile, dashboardDragMode);
+                (anchor, device) -> holdDashboardTile(anchor, device, favorites), this::reorderDashboardTile, dashboardDragMode);
         if (!favorites.isEmpty()) {
             devices = devices.stream().filter(device -> !favorites.contains(device))
                     .collect(java.util.stream.Collectors.toList());
@@ -2263,7 +2272,7 @@ public class HomeActivity extends ComponentActivity {
         entityGrid.setVisibility(deviceHeading.getVisibility());
         var remaining = devices;
         devicePanel.showEntityTiles(entityGrid, remaining, this::selectDevice,
-                (anchor, device) -> showDashboardTileMenu(anchor, device, remaining), this::reorderDashboardTile, dashboardDragMode);
+                (anchor, device) -> holdDashboardTile(anchor, device, remaining), this::reorderDashboardTile, dashboardDragMode);
         cameraHeading.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
         cameraGrid.setVisibility(cameraHeading.getVisibility());
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera,
@@ -2306,6 +2315,60 @@ public class HomeActivity extends ComponentActivity {
         var sorted = new ArrayList<>(devices);
         sorted.sort(java.util.Comparator.comparingInt(device -> positions.getOrDefault(device.id(), Integer.MAX_VALUE)));
         return sorted;
+    }
+
+    private void holdDashboardTile(View anchor, HomeAssistant.Device device, java.util.List<HomeAssistant.Device> group) {
+        if (PowerCard.supports(device.id())) {
+            showPowerDetails(device, () -> showDashboardTileMenu(anchor, device, group));
+        } else {
+            showDashboardTileMenu(anchor, device, group);
+        }
+    }
+
+    private void showPowerDetails(HomeAssistant.Device device, Runnable manage) {
+        var connection = assistant;
+        if (connection == null) return;
+        Runnable automate = isQuickHome() ? null : () -> automationEditor().createForDevice(device);
+        new PowerCard(this, connection, device, worker, () -> assistant == connection, isQuickHome(),
+                automate, manage).show();
+    }
+
+    private static boolean quickPower(HomeAssistant.Device device) {
+        return device.id().startsWith("light.") || device.outlet();
+    }
+
+    private void toggleDashboardPower(HomeAssistant.Device device) {
+        var connection = assistant;
+        if (connection == null || !powerCommands.add(device.id())) return;
+        worker.execute(() -> {
+            String state = null;
+            try {
+                state = connection.toggle(device.id());
+            } catch (Exception ignored) {
+                // A failed request leaves the previous dashboard state visible.
+            }
+            String reported = state;
+            runOnUiThread(() -> {
+                powerCommands.remove(device.id());
+                if (isDestroyed() || assistant != connection) return;
+                if (reported == null) {
+                    android.widget.Toast.makeText(this, R.string.power_error, android.widget.Toast.LENGTH_SHORT).show();
+                } else if (displayedSnapshot != null && entityGrid.isAttachedToWindow()) {
+                    var previous = displayedSnapshot;
+                    var changed = previous.devices().stream().map(current -> current.id().equals(device.id())
+                            ? new HomeAssistant.Device(current.id(), current.label(), reported, current.kettle(), current.outlet())
+                            : current).collect(java.util.stream.Collectors.toList());
+                    // Preserve the grid and update only the confirmed entity.
+                    displayedSnapshot = new HomeAssistant.HomeSnapshot(changed, previous.sensors(),
+                            previous.cameras(), previous.weather());
+                    renderHome(displayedSnapshot);
+                }
+                if (homeResumed && entityGrid.isAttachedToWindow()) {
+                    refreshHandler.removeCallbacks(refreshVisibleHome);
+                    refreshHandler.postDelayed(refreshVisibleHome, 750);
+                }
+            });
+        });
     }
 
     private void showDashboardTileMenu(View anchor, HomeAssistant.Device device,
@@ -2546,10 +2609,8 @@ public class HomeActivity extends ComponentActivity {
             return;
         }
         if (PowerCard.supports(device.id())) {
-            var connection = assistant;
-            if (connection != null) {
-                new PowerCard(this, connection, device, worker, () -> assistant == connection, isQuickHome()).show();
-            }
+            if (quickPower(device)) toggleDashboardPower(device);
+            else showPowerDetails(device, null);
             return;
         }
         if (!HomeAssistant.isLock(device.id())) {

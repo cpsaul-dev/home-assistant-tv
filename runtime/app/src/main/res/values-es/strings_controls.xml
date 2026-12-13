@@ -28,4 +28,11 @@
     <string name="weather_fog">Niebla</string>
     <string name="weather_cloudy">Nublado</string>
     <string name="weather_condition_unknown">Condición no disponible</string>
+    <string name="home_manage_tile">Gestionar tarjeta</string>
+    <string name="automation_nfc_number">Etiqueta NFC %1$d</string>
+    <string name="automation_nfc_rewrite">Grabar de nuevo al guardar</string>
+    <string name="nfc_tag_progress">Etiqueta %1$d de %2$d</string>
+    <string name="nfc_skip_tag">Omitir esta etiqueta</string>
+    <string name="nfc_next_tag">Siguiente etiqueta</string>
+    <string name="nfc_use_another_tag">Retira la etiqueta grabada y acerca otra distinta.</string>
 </resources>

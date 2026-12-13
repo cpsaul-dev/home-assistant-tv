@@ -535,6 +535,7 @@ final class NordicPanel {
             description.addView(title);
             description.addView(deviceTileText("", 13, 2));
             bindDeviceTile(tile, device, selected, menu, moved, dragEnabled);
+            if (menu != null && isTelevision()) bindRemoteLongPress(tile);
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % columns != 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
@@ -546,6 +547,39 @@ final class NordicPanel {
                 }
             }
         }
+    }
+
+    private static void bindRemoteLongPress(View tile) {
+        tile.setOnKeyListener(new View.OnKeyListener() {
+            private boolean holding;
+            private boolean opened;
+            private final Runnable hold = () -> {
+                if (!holding || opened || !tile.isFocused() || !tile.hasWindowFocus()) return;
+                opened = true;
+                tile.setPressed(false);
+                tile.performLongClick();
+            };
+
+            @Override public boolean onKey(View view, int code, android.view.KeyEvent event) {
+                if (code != android.view.KeyEvent.KEYCODE_DPAD_CENTER && code != android.view.KeyEvent.KEYCODE_ENTER
+                        && code != android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) return false;
+                if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                    if (event.getRepeatCount() == 0) {
+                        holding = true;
+                        opened = false;
+                        view.setPressed(true);
+                        view.postDelayed(hold, android.view.ViewConfiguration.getLongPressTimeout());
+                    } else if (event.isLongPress()) hold.run();
+                    return true;
+                }
+                if (event.getAction() != android.view.KeyEvent.ACTION_UP) return false;
+                view.removeCallbacks(hold);
+                view.setPressed(false);
+                if (holding && !opened && !event.isCanceled() && view.isFocused()) view.performClick();
+                holding = false;
+                return true;
+            }
+        });
     }
 
     private record DeviceGridLayout(java.util.List<HomeAssistant.Device> devices, int columns, boolean drag) {}
@@ -597,6 +631,7 @@ final class NordicPanel {
             return view.startDragAndDrop(android.content.ClipData.newPlainText("", ""),
                     new View.DragShadowBuilder(view), device, 0);
         });
+        if (moved == null) return;
         tile.setOnDragListener((view, event) -> {
             if (!(event.getLocalState() instanceof HomeAssistant.Device source)) return false;
             if (event.getAction() == android.view.DragEvent.ACTION_DROP) {

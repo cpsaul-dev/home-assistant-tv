@@ -96,7 +96,7 @@ final class PowerCard {
     private boolean busy;
 
     PowerCard(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device, Executor worker,
-              BooleanSupplier connected, boolean quickHome) {
+              BooleanSupplier connected, boolean quickHome, Runnable automate, Runnable manage) {
         this.activity = activity;
         this.connection = connection;
         this.device = device;
@@ -121,6 +121,14 @@ final class PowerCard {
             controls.put(setting, button);
         }
         panel.compactAction(panel.content, R.string.power_refresh, view -> load(null, null));
+        if (automate != null) panel.compactAction(panel.content, R.string.automation_create, view -> {
+            dialog.dismiss();
+            automate.run();
+        });
+        if (manage != null) panel.compactAction(panel.content, R.string.home_manage_tile, view -> {
+            dialog.dismiss();
+            manage.run();
+        });
         panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
     }
 
