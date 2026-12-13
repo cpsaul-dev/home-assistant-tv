@@ -13,6 +13,7 @@ import android.os.Looper;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -42,6 +43,10 @@ public class HomeActivity extends ComponentActivity {
     private TextView emptyRoom;
     private String selectedRoom;
     private Runnable closeRoomDrawer;
+    private float roomSwipeX;
+    private float roomSwipeY;
+    private boolean watchingRoomSwipe;
+    private boolean roomSwipeCaptured;
     private boolean guideRequested;
     private boolean guideShowing;
     private final java.util.EnumMap<Category, Button> categoryButtons = new java.util.EnumMap<>(Category.class);
@@ -53,7 +58,8 @@ public class HomeActivity extends ComponentActivity {
     private enum LockAction {
         LOCK(R.string.home_lock_action, "locked"),
         UNLOCK(R.string.home_unlock_action, "unlocked"),
-        OPEN(R.string.home_open_door, "open");
+        OPEN(R.string.home_open_door, "open"),
+        UNLOCK_AND_OPEN(R.string.home_unlock_and_open, "open");
 
         final int label;
         final String state;
@@ -457,6 +463,7 @@ public class HomeActivity extends ComponentActivity {
             configure = panel.action(R.string.client_controls, view -> configureLocal());
             panel.homeActions(this::showRooms, this::showHomeAddMenu, this::showHomeActionsMenu);
             panel.show(background().image);
+            if (isPhoneClient()) panel.enablePhoneRoomAccess(this::showRooms);
         }
         try {
             if (settings.contains("url")) {
@@ -569,6 +576,10 @@ public class HomeActivity extends ComponentActivity {
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
+    private boolean isPhoneClient() {
+        return !isTvClient() && getResources().getConfiguration().smallestScreenWidthDp < 600;
+    }
+
     private void showAutomations() {
         new AutomationEditor(this, assistant, worker, this::showHome).show();
     }
@@ -578,18 +589,18 @@ public class HomeActivity extends ComponentActivity {
     private void showInterfaceGuide() {
         guideShowing = true;
         guideRequested = false;
-        boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+        boolean phone = isPhoneClient();
         var steps = new ArrayList<GuideStep>();
         steps.add(new GuideStep(devicePanel.roomGuideAnchor(), R.string.home_rooms,
                 isTvClient() ? R.string.home_guide_rooms_tv
-                        : tablet ? R.string.home_guide_rooms_tablet : R.string.home_guide_rooms_phone));
+                        : phone ? R.string.home_guide_rooms_phone : R.string.home_guide_rooms_tablet));
         var target = dashboardGuideTile();
         if (target != null) {
             steps.add(new GuideStep(target, R.string.devices_section,
                     isTvClient() ? R.string.home_guide_tiles_tv : R.string.home_guide_tiles_touch));
         }
         steps.add(new GuideStep(devicePanel.addGuideAnchor(), R.string.home_add_device,
-                R.string.home_guide_add_device));
+                phone ? R.string.home_guide_add_device_phone : R.string.home_guide_add_device));
         showGuideStep(steps, 0);
     }
 
@@ -958,6 +969,53 @@ public class HomeActivity extends ComponentActivity {
         editor.putString("dashboard_rooms", stored.toString());
     }
 
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                roomSwipeCaptured = false;
+                roomSwipeX = event.getX();
+                roomSwipeY = event.getY();
+                watchingRoomSwipe = isPhoneClient() && !isQuickHome() && !guideShowing
+                        && entityGrid != null && entityGrid.isAttachedToWindow()
+                        && roomSwipeX >= 0 && roomSwipeX <= devicePanel.phoneRoomEdgeWidth();
+            }
+            case MotionEvent.ACTION_MOVE -> {
+                if (roomSwipeCaptured) return true;
+                if (watchingRoomSwipe) {
+                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                    float dx = event.getX() - roomSwipeX;
+                    float dy = Math.abs(event.getY() - roomSwipeY);
+                    if (dx < -slop || (dy > slop && dy >= dx)) watchingRoomSwipe = false;
+                    else if (dx >= Math.max(slop * 3, devicePanel.phoneRoomEdgeWidth()) && dx >= 1.5f * dy) {
+                        watchingRoomSwipe = false;
+                        roomSwipeCaptured = true;
+                        var cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        return true;
+                    }
+                }
+            }
+            case MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                watchingRoomSwipe = false;
+                if (roomSwipeCaptured) {
+                    roomSwipeCaptured = false;
+                    return true;
+                }
+            }
+            case MotionEvent.ACTION_UP -> {
+                watchingRoomSwipe = false;
+                if (roomSwipeCaptured) {
+                    roomSwipeCaptured = false;
+                    if (entityGrid != null && entityGrid.isAttachedToWindow()) showRooms(entityGrid);
+                    return true;
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         if (isTvClient() && closeRoomDrawer != null) {
             if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -989,27 +1047,36 @@ public class HomeActivity extends ComponentActivity {
         float density = getResources().getDisplayMetrics().density;
         int inset = Math.round(14 * density);
         var config = getResources().getConfiguration();
-        boolean sidebar = isTvClient() || config.smallestScreenWidthDp >= 600;
-        int width = Math.min(config.screenWidthDp - 32, sidebar ? 210 : 270);
+        boolean phone = isPhoneClient();
+        int width = phone ? Math.min(config.screenWidthDp * 68 / 100, 230) : 210;
+        int fadeWidth = phone ? 36 : 68;
         var rooms = rooms();
         int translucent = 0x80101722;
-        panel.heading.setTextSize(sidebar ? 26 : 24);
+        panel.heading.setTextSize(phone ? 24 : 26);
         panel.heading.setTextColor(android.graphics.Color.WHITE);
-        panel.content.setPadding(inset, sidebar ? inset * 2 : inset, inset, inset);
+        panel.content.setPadding(inset, inset * 2, inset, inset);
         var scroll = new ScrollView(this);
+        scroll.setBackgroundColor(translucent);
         scroll.addView(panel.content);
+        var drawer = new LinearLayout(this);
+        drawer.addView(scroll, new LinearLayout.LayoutParams(Math.round(width * density), -1));
+        var fade = new View(this);
+        fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        fade.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
+                        0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
+        drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(fadeWidth * density), -1));
         Runnable close;
-        if (sidebar) {
-            var drawer = new LinearLayout(this);
-            scroll.setBackgroundColor(translucent);
-            drawer.addView(scroll, new LinearLayout.LayoutParams(Math.round(width * density), -1));
-            var fade = new View(this);
-            fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            fade.setBackground(new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                    new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
-                            0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
-            drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(68 * density), -1));
+        if (phone) {
+            var popup = new android.widget.PopupWindow(drawer, Math.round((width + fadeWidth) * density), -1, true);
+            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+            popup.setOutsideTouchable(true);
+            popup.setEnterTransition(new android.transition.Slide(android.view.Gravity.LEFT).setDuration(180));
+            popup.setExitTransition(new android.transition.Slide(android.view.Gravity.LEFT).setDuration(150));
+            popup.showAtLocation(anchor, android.view.Gravity.LEFT | android.view.Gravity.TOP, 0, 0);
+            close = popup::dismiss;
+        } else {
             Runnable previousBack = backAction;
             close = () -> {
                 closeRoomDrawer = null;
@@ -1020,21 +1087,6 @@ public class HomeActivity extends ComponentActivity {
             closeRoomDrawer = close;
             backAction = close;
             devicePanel.setRoomDrawer(drawer, width);
-        } else {
-            int maxHeight = Math.max(config.screenHeightDp - 160, 120);
-            int height = Math.round(Math.min(maxHeight, 126 + rooms.size() * 48) * density);
-            var popup = new android.widget.PopupWindow(scroll, Math.round(width * density), height, true);
-            var surface = new android.graphics.drawable.GradientDrawable();
-            surface.setColor(translucent);
-            surface.setCornerRadius(inset);
-            popup.setBackgroundDrawable(surface);
-            popup.setOutsideTouchable(true);
-            popup.setElevation(inset);
-            popup.setOnDismissListener(() -> {
-                if (anchor.isAttachedToWindow()) anchor.requestFocus();
-            });
-            popup.showAsDropDown(anchor, 0, inset / 2, android.view.Gravity.END);
-            close = popup::dismiss;
         }
         var first = panel.roomDestination(getString(R.string.home_rooms_all_short),
                 getString(R.string.home_rooms_all), R.drawable.ic_room_home, selectedRoom == null,
@@ -1300,10 +1352,39 @@ public class HomeActivity extends ComponentActivity {
         android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
     }
 
-    private void addDevice() {
+    private java.util.function.BiConsumer<String, Integer> matterQrReply;
+    private final androidx.activity.result.ActivityResultLauncher<Intent> matterQr =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
+                var reply = matterQrReply;
+                matterQrReply = null;
+                Intent data = result.getData();
+                String code = result.getResultCode() == RESULT_OK && data != null
+                        ? HomeAssistant.matterCode(data.getStringExtra(MatterQrActivity.CODE_EXTRA)) : "";
+                int error = result.getResultCode() == RESULT_FIRST_USER && data != null
+                        ? data.getIntExtra(MatterQrActivity.ERROR_EXTRA, R.string.home_pair_scan_failed) : 0;
+                if (reply != null) reply.accept(code, error);
+                else if (!code.isEmpty() && assistant != null) devicePairing().showMatter(code);
+            });
+
+    void scanMatterQr(java.util.function.BiConsumer<String, Integer> reply) {
+        matterQrReply = reply;
+        try {
+            matterQr.launch(new Intent(this, MatterQrActivity.class));
+        } catch (IllegalStateException | ActivityNotFoundException | SecurityException unavailable) {
+            matterQrReply = null;
+            Diagnostics.record(this, "matter_qr_launch_failed");
+            reply.accept("", R.string.home_pair_scan_failed);
+        }
+    }
+
+    private DevicePairing devicePairing() {
         HomeAssistant connection = assistant;
-        new DevicePairing(this, connection, worker, () -> assistant == connection, this::showHome,
-                this::showIntegrations, this::showDeviceRegistry).show();
+        return new DevicePairing(this, connection, worker, () -> assistant == connection, this::showHome,
+                this::showIntegrations, this::showDeviceRegistry);
+    }
+
+    private void addDevice() {
+        devicePairing().show();
     }
 
     private void showIntegrations(Runnable back) {
@@ -2357,6 +2438,10 @@ public class HomeActivity extends ComponentActivity {
                 dialog.dismiss();
                 requestLockChange(device, LockAction.OPEN);
             });
+            if ("locked".equals(state)) panel.compactAction(panel.content, R.string.home_unlock_and_open, view -> {
+                dialog.dismiss();
+                requestLockChange(device, LockAction.UNLOCK_AND_OPEN);
+            });
         }
         var secondary = new LinearLayout(this);
         var placement = new LinearLayout.LayoutParams(-1, -2);
@@ -2622,6 +2707,14 @@ public class HomeActivity extends ComponentActivity {
                         case LOCK -> connection.lock(device.id());
                         case UNLOCK -> connection.unlock(device.id());
                         case OPEN -> connection.openLock(device.id());
+                        case UNLOCK_AND_OPEN -> {
+                            var current = connection.lockDetails(device.id());
+                            if (!current.canOpen() || !List.of("locked", "unlocked").contains(current.state())) {
+                                throw new java.io.IOException("Lock cannot open");
+                            }
+                            if ("locked".equals(current.state())) connection.unlock(device.id());
+                            connection.openLock(device.id());
+                        }
                     }
                     sent = true;
                 }

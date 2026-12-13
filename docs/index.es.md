@@ -74,3 +74,7 @@ Para grabar una etiqueta, elige el disparador NFC en Automatizaciones y guarda. 
 Mantén pulsada una habitación o **Todas** para abrir el editor.
 
 ![Edición de habitaciones con el mando](screenshots/hogar-room-edit-tv.png)
+
+Añade disparadores desde el editor de automatizaciones. Puedes elegir los que publica Home Assistant, usar una etiqueta NFC o dejar la ejecución manual.
+
+![Disparadores en Android TV](screenshots/hogar-automation-triggers-tv.png)

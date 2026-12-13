@@ -42,6 +42,10 @@ final class HomeSocket {
         return exchange(address, token, command, timeout, null, null);
     }
 
+    static JSONObject firstEvent(String address, String token, JSONObject command) throws IOException, JSONException {
+        return exchange(address, token, command, 8, null, event -> event);
+    }
+
     interface Publish {
         void run() throws IOException;
     }

@@ -286,7 +286,7 @@
     <string name="home_interface_guide">Guía de la interfaz</string>
     <string name="home_guide_rooms_tv">En el borde izquierdo, pulsa ← para abrir Habitaciones y → para volver. Mantén pulsado OK sobre una habitación o Todas para editarlas.</string>
     <string name="home_guide_rooms_tablet">Abre Habitaciones en el lateral izquierdo. Mantén pulsada una habitación o Todas para editarlas.</string>
-    <string name="home_guide_rooms_phone">Toca Habitaciones junto al +. Mantén pulsada una habitación o Todas para editarlas.</string>
+    <string name="home_guide_rooms_phone">Desliza hacia la derecha desde la parte central del borde izquierdo para abrir Habitaciones. Toca fuera para cerrar. Mantén pulsada una habitación para editar.</string>
     <string name="home_guide_tiles_tv">Mantén pulsado OK sobre una tarjeta para ver sus opciones. Usa las categorías de Dispositivos para filtrar el panel.</string>
     <string name="home_guide_tiles_touch">Mantén pulsada una tarjeta para ver sus opciones. Usa las categorías de Dispositivos para filtrar el panel.</string>
     <string name="home_guide_add_device">Usa + para añadir un dispositivo o gestionar integraciones.</string>
@@ -317,4 +317,22 @@
     <string name="nfc_write_after_save">Cuando guardes, acerca una etiqueta al dispositivo para vincularla a esta automatización.</string>
     <string name="home_room_custom">Personalizada</string>
     <string name="nfc_confirm_scan">Pedir confirmación al leer la etiqueta</string>
+    <string name="home_guide_add_device_phone">Toca + para añadir un dispositivo o gestionar integraciones.</string>
+    <string name="automation_add_trigger">Añadir disparador</string>
+    <string name="automation_device_trigger">Disparador de dispositivo</string>
+    <string name="automation_edit_trigger">Editar disparador</string>
+    <string name="automation_remove_trigger">Quitar disparador</string>
+    <string name="automation_trigger_connection">No se pudieron cargar los disparadores de Home Assistant. Vuelve a intentarlo para actualizar la lista.</string>
+    <string name="automation_no_device_triggers">Home Assistant no ha devuelto disparadores para este dispositivo.</string>
+    <string name="automation_trigger_group">Grupo de disparadores</string>
+    <string name="home_unlock_and_open">Desbloquear y abrir</string>
+    <string name="automation_refresh">Actualizar automatizaciones</string>
+    <string name="automation_saved">Automatización guardada en Home Assistant.</string>
+    <string name="automation_saved_pending">Home Assistant guardó la configuración. Actualiza la lista si la automatización aún se está cargando.</string>
+    <string name="automation_duration_hours">Horas</string>
+    <string name="automation_duration_minutes">Minutos</string>
+    <string name="automation_duration_seconds">Segundos</string>
+    <string name="home_pair_scan_instructions">Apunta la cámara al QR de Matter.</string>
+    <string name="home_pair_scan_permission">Permite el acceso a la cámara para escanear el QR o introduce el código Matter manualmente.</string>
+    <string name="home_pair_scan_wrong_qr">El QR leído no contiene un código de configuración Matter.</string>
 </resources>

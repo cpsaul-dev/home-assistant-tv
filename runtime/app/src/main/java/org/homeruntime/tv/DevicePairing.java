@@ -5,9 +5,6 @@ import android.text.InputType;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
-import com.google.mlkit.vision.barcode.common.Barcode;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions;
-import com.google.mlkit.vision.codescanner.GmsBarcodeScanning;
 import java.io.IOException;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
@@ -111,6 +108,10 @@ final class DevicePairing {
     }
 
     private void showMatter() {
+        showMatter("");
+    }
+
+    void showMatter(String scannedCode) {
         var panel = screen(R.string.home_pair_matter_thread, this::show);
         var status = status(panel);
         status.setText(R.string.home_pair_matter_on_network);
@@ -118,25 +119,19 @@ final class DevicePairing {
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(256)});
         code.setSaveEnabled(false);
         code.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+        code.setText(HomeAssistant.matterCode(scannedCode));
         if (!activity.isTvClient() && activity.getPackageManager()
                 .hasSystemFeature(android.content.pm.PackageManager.FEATURE_CAMERA_ANY)) {
             panel.action(R.string.home_pair_scan_qr, view -> {
-                var options = new GmsBarcodeScannerOptions.Builder()
-                        .setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build();
                 view.setEnabled(false);
-                GmsBarcodeScanning.getClient(activity, options).startScan().addOnCompleteListener(result -> {
+                activity.scanMatterQr((value, error) -> {
                     if (!visible(status)) return;
                     view.setEnabled(true);
-                    if (result.isCanceled()) return;
-                    if (!result.isSuccessful()) {
-                        status.setText(R.string.home_pair_scan_failed);
+                    if (error != 0) {
+                        status.setText(error);
                         return;
                     }
-                    String value = HomeAssistant.matterCode(result.getResult().getRawValue());
-                    if (value.isEmpty()) {
-                        status.setText(R.string.home_pair_matter_invalid);
-                        return;
-                    }
+                    if (value.isEmpty()) return;
                     code.setError(null);
                     code.setText(value);
                     status.setText(R.string.home_pair_matter_on_network);

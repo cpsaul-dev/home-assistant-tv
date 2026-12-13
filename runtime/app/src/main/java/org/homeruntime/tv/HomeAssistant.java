@@ -325,7 +325,11 @@ final class HomeAssistant {
         var entity = new JSONObject(request("/api/states/" + id, null));
         var attributes = entity.optJSONObject("attributes");
         return new LockDetails(entity.getString("state"),
-                attributes != null && (attributes.optInt("supported_features") & 1) != 0);
+                hasOpenFeature(attributes));
+    }
+
+    private static boolean hasOpenFeature(JSONObject attributes) {
+        return attributes != null && (attributes.optInt("supported_features") & 1) != 0;
     }
 
     HomeSnapshot snapshot() throws Exception {
@@ -431,7 +435,7 @@ final class HomeAssistant {
         return state(id);
     }
 
-    record AutomationEntity(String id, String label, String state, String configId) {}
+    record AutomationEntity(String id, String label, String state, String configId, boolean canOpen) {}
 
     java.util.List<AutomationEntity> automationCatalog() throws IOException, org.json.JSONException {
         var values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
@@ -442,7 +446,8 @@ final class HomeAssistant {
             if (!id.matches("[a-z0-9_]+\\.[a-z0-9_]+")) continue;
             JSONObject attributes = value.getJSONObject("attributes");
             entries.add(new AutomationEntity(id, attributes.optString("friendly_name", id),
-                    value.optString("state"), attributes.isNull("id") ? "" : attributes.optString("id")));
+                    value.optString("state"), attributes.isNull("id") ? "" : attributes.optString("id"),
+                    isLock(id) && hasOpenFeature(attributes)));
         }
         entries.sort(java.util.Comparator.comparing(AutomationEntity::label, String.CASE_INSENSITIVE_ORDER));
         return entries;
@@ -453,12 +458,36 @@ final class HomeAssistant {
         request("/api/events/tag_scanned", data.toString(), 16384);
     }
 
+    JSONObject automationTriggers() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.firstEvent(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "trigger_platforms/subscribe"));
+    }
+
+    JSONArray deviceTriggers(String deviceId) throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "device_automation/trigger/list").put("device_id", deviceId))
+                .getJSONArray("result");
+    }
+
+    JSONObject deviceTriggerFields(JSONObject trigger) throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "device_automation/trigger/capabilities").put("trigger", trigger))
+                .getJSONObject("result");
+    }
+
     JSONObject automationConfig(String id) throws IOException, org.json.JSONException {
         return new JSONObject(request(automationPath(id), null, 1024 * 1024));
     }
 
-    void saveAutomation(String id, JSONObject config) throws IOException {
-        request(automationPath(id), config.toString(), 65536);
+    void saveAutomation(String id, JSONObject config) throws IOException, org.json.JSONException {
+        var result = new JSONObject(request(automationPath(id), config.toString(), 65536));
+        if (!"ok".equals(result.optString("result"))) throw new IOException("Automation was not saved");
     }
 
     void setAutomationEnabled(String id, boolean enabled) throws IOException, org.json.JSONException {

@@ -2,11 +2,13 @@ package org.homeruntime.tv;
 
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.TextView;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
@@ -26,6 +28,7 @@ final class AutomationEditor {
     private List<HomeAssistant.AutomationEntity> unclassified = List.of();
     private NordicPanel panel;
     private TextView status;
+    private String lastSavedId = "";
 
     AutomationEditor(HomeActivity activity, HomeAssistant assistant, Executor worker, Runnable back) {
         this.activity = activity;
@@ -43,8 +46,16 @@ final class AutomationEditor {
         }
         status.setText(R.string.checking);
         finish(back);
+        String saved = lastSavedId;
         task(status, () -> {
             var entries = assistant.automationCatalog();
+            for (int attempt = 0; !saved.isEmpty() && attempt < 3
+                    && entries.stream().noneMatch(entry -> HomeAssistant.isAutomation(entry.id())
+                            && saved.equals(entry.configId())); attempt++) {
+                Thread.sleep(350L * (attempt + 1));
+                entries = assistant.automationCatalog();
+            }
+            var catalogEntries = entries;
             var manualEntries = new ArrayList<HomeAssistant.AutomationEntity>();
             var automaticEntries = new ArrayList<HomeAssistant.AutomationEntity>();
             var unclassifiedEntries = new ArrayList<HomeAssistant.AutomationEntity>();
@@ -55,7 +66,7 @@ final class AutomationEditor {
                         unclassifiedEntries.add(entry);
                         continue;
                     }
-                    var triggers = block(assistant.automationConfig(entry.configId()), "triggers", "trigger");
+                    var triggers = configuredTriggers(assistant.automationConfig(entry.configId()));
                     if (triggers == null) unclassifiedEntries.add(entry);
                     else (triggers.length() == 0 ? manualEntries : automaticEntries).add(entry);
                 } catch (java.io.IOException | org.json.JSONException error) {
@@ -63,7 +74,7 @@ final class AutomationEditor {
                 }
             }
             return () -> {
-                catalog = entries;
+                catalog = catalogEntries;
                 manual = manualEntries;
                 automatic = automaticEntries;
                 unclassified = unclassifiedEntries;
@@ -74,13 +85,20 @@ final class AutomationEditor {
 
     private void showList() {
         screen(R.string.home_automations, back);
-        panel.headerAction(R.string.automation_create, R.drawable.ic_home_add, view -> chooseTrigger());
-        if (manual.isEmpty() && automatic.isEmpty() && unclassified.isEmpty()) {
+        panel.headerAction(R.string.automation_create, R.drawable.ic_home_add,
+                view -> controlForm(UUID.randomUUID().toString(), new JSONObject(), null, this::showList));
+        if (!lastSavedId.isEmpty()) {
+            boolean available = catalog.stream().anyMatch(entry -> HomeAssistant.isAutomation(entry.id())
+                    && lastSavedId.equals(entry.configId()));
+            status.setText(available ? R.string.automation_saved : R.string.automation_saved_pending);
+            if (available) lastSavedId = "";
+        } else if (manual.isEmpty() && automatic.isEmpty() && unclassified.isEmpty()) {
             status.setText(R.string.home_automations_empty);
         }
         showGroup(R.string.automation_manual_controls, manual);
         showGroup(R.string.automation_automatic_controls, automatic);
         showGroup(manual.isEmpty() && automatic.isEmpty() ? 0 : R.string.automation_other_controls, unclassified);
+        panel.action(R.string.automation_refresh, view -> show());
         finish(back);
     }
 
@@ -98,6 +116,13 @@ final class AutomationEditor {
         if (value instanceof JSONArray list) return list;
         if (value instanceof JSONObject item) return new JSONArray().put(item);
         return null;
+    }
+
+    private static JSONArray configuredTriggers(JSONObject config) {
+        if (!config.has("triggers") && !config.has("trigger")) {
+            return config.has("use_blueprint") ? null : new JSONArray();
+        }
+        return block(config, "triggers", "trigger");
     }
 
     private void details(HomeAssistant.AutomationEntity entry) {
@@ -160,27 +185,12 @@ final class AutomationEditor {
         options.showCompactDialog(dialog);
     }
 
-    private record ControlDraft(String entity, String service, JSONObject trigger) {}
+    private record ControlDraft(String entity, String service) {}
 
     private ControlDraft editableControl(JSONObject config) {
-        if (config.has("use_blueprint")) return null;
-        var triggers = block(config, "triggers", "trigger");
+        if (config.has("use_blueprint") || configuredTriggers(config) == null) return null;
         var steps = block(config, "actions", "action");
-        if (triggers == null || triggers.length() > 1 || steps == null
-                || steps.length() < 1 || steps.length() > 2) return null;
-        var trigger = triggers.optJSONObject(0);
-        if (triggers.length() == 1 && trigger == null) return null;
-        if (trigger != null) {
-            String type = trigger.optString("trigger", trigger.optString("platform"));
-            if (type.equals("tag")) {
-                if (!(trigger.opt("tag_id") instanceof String)) return null;
-            } else if (type.equals("time")) {
-                if (!(trigger.opt("at") instanceof String at) || !at.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?")) return null;
-            } else if (type.equals("state")) {
-                if (!(trigger.opt("entity_id") instanceof String)
-                        || (!trigger.isNull("to") && !(trigger.opt("to") instanceof String))) return null;
-            } else return null;
-        }
+        if (steps == null || steps.length() < 1 || steps.length() > 2) return null;
         var step = steps.optJSONObject(steps.length() - 1);
         if (step == null || step.length() != 2) return null;
         var target = step.optJSONObject("target");
@@ -191,26 +201,32 @@ final class AutomationEditor {
         if (dot < 1 || !catalog.stream().anyMatch(entry -> entry.id().equals(entity))) return null;
         String domain = entity.substring(0, dot);
         if (!(service.startsWith(domain + ".") && switch (service) {
-            case "lock.unlock", "lock.lock", "light.turn_on", "light.turn_off", "switch.turn_on", "switch.turn_off",
+            case "lock.unlock", "lock.lock", "lock.open", "light.turn_on", "light.turn_off", "switch.turn_on", "switch.turn_off",
                     "fan.turn_on", "fan.turn_off", "input_boolean.turn_on", "input_boolean.turn_off",
                     "scene.turn_on", "script.turn_on" -> true;
             default -> false;
         })) return null;
         if (steps.length() == 2) {
-            var guard = steps.optJSONObject(0);
-            if (!service.equals("lock.unlock") || guard == null || guard.length() != 3
-                    || !guard.optString("condition").equals("state") || !guard.optString("state").equals("locked")
-                    || !guard.optString("entity_id").equals(entity)) return null;
+            var first = steps.optJSONObject(0);
+            if (first == null) return null;
+            var firstTarget = first.optJSONObject("target");
+            if (service.equals("lock.open") && first.length() == 2
+                    && "lock.unlock".equals(first.optString("action", first.optString("service")))
+                    && firstTarget != null && firstTarget.length() == 1 && entity.equals(firstTarget.optString("entity_id"))) {
+                return new ControlDraft(entity, "lock.unlock_and_open");
+            }
+            if (!service.equals("lock.unlock") || first.length() != 3
+                    || !"state".equals(first.optString("condition")) || !"locked".equals(first.optString("state"))
+                    || !entity.equals(first.optString("entity_id"))) return null;
         }
-        return new ControlDraft(entity, service, trigger);
+        return new ControlDraft(entity, service);
     }
 
     private void editGraphically(HomeAssistant.AutomationEntity entry, JSONObject config) {
         Runnable previous = () -> details(entry);
         var draft = editableControl(config);
         if (draft != null) {
-            String type = draft.trigger() == null ? "" : draft.trigger().optString("trigger", draft.trigger().optString("platform"));
-            controlForm(type, entry.configId(), config, draft, previous);
+            controlForm(entry.configId(), config, draft, previous);
             return;
         }
         screen(R.string.home_edit_automations, previous);
@@ -218,7 +234,10 @@ final class AutomationEditor {
         var name = field(R.string.automation_name, false);
         name.setText(config.optString("alias", entry.label()));
         section(R.string.automation_when);
-        summarize(block(config, "triggers", "trigger"), "trigger", "platform");
+        JSONArray starts = configuredTriggers(config);
+        var triggerEditor = config.has("use_blueprint") || starts == null ? null
+                : new AutomationTriggerEditor(activity, assistant, worker, catalog, panel, starts);
+        if (triggerEditor == null) summarize(starts, "trigger", "platform");
         section(R.string.automation_then);
         summarize(block(config, "actions", "action"), "action", "service");
         panel.action(R.string.automation_save, view -> {
@@ -229,7 +248,13 @@ final class AutomationEditor {
                 }
                 var updated = new JSONObject(config.toString());
                 updated.remove("id");
-                save(entry.configId(), updated.put("alias", input(name)), (Button) view);
+                String label = input(name);
+                if (triggerEditor != null) {
+                    updated.remove("trigger");
+                    updated.put("triggers", triggerEditor.value());
+                }
+                save(entry.configId(), updated.put("alias", label), (Button) view,
+                        triggerEditor == null ? this::show : triggerEditor.afterSave(label, this::show));
             } catch (org.json.JSONException invalid) {
                 status.setText(R.string.automation_check_fields);
             }
@@ -249,43 +274,22 @@ final class AutomationEditor {
         }
     }
 
-    private void manualControl(boolean tag) {
-        controlForm(tag ? "tag" : "", UUID.randomUUID().toString(), new JSONObject(), null, this::chooseTrigger);
-    }
-
-    private void controlForm(String type, String id, JSONObject config, ControlDraft draft, Runnable previous) {
-        boolean tag = type.equals("tag");
-        boolean timed = type.equals("time");
-        boolean stateTrigger = type.equals("state");
-        int title = draft != null ? R.string.home_edit_automations : tag ? R.string.automation_nfc : R.string.automation_manual;
-        screen(title, previous);
+    private void controlForm(String id, JSONObject config, ControlDraft draft, Runnable previous) {
+        screen(draft == null ? R.string.automation_create : R.string.home_edit_automations, previous);
         var name = field(R.string.automation_name, false);
         name.setText(config.optString("alias"));
-        if (!type.isEmpty()) section(R.string.automation_when);
-        Picker triggerEntity = stateTrigger ? picker(R.string.automation_entity, catalog, false) : null;
-        EditText triggerValue = type.isEmpty() || tag ? null
-                : field(timed ? R.string.automation_time_hint : R.string.automation_to_state, false);
-        String tagId = !tag ? "" : draft == null ? UUID.randomUUID().toString() : draft.trigger().optString("tag_id");
-        var confirmTag = tag ? new android.widget.CheckBox(activity) : null;
-        if (confirmTag != null) {
-            var hint = panel.status();
-            hint.setText(R.string.nfc_write_after_save);
-            if (activity.savedBackdrop() != 0) panel.foregroundText(hint);
-            confirmTag.setText(R.string.nfc_confirm_scan);
-            confirmTag.setChecked(activity.nfcActions().confirmsTag(tagId));
-            confirmTag.setMinHeight(Math.round(44 * activity.getResources().getDisplayMetrics().density));
-            confirmTag.setFocusable(true);
-            if (activity.savedBackdrop() != 0) panel.foregroundText(confirmTag);
-            panel.content.addView(confirmTag);
-        }
-        if (draft != null && triggerValue != null) {
-            String field = timed ? "at" : "to";
-            if (!draft.trigger().isNull(field)) triggerValue.setText(draft.trigger().optString(field));
-            if (stateTrigger) {
-                catalog.stream().filter(entry -> entry.id().equals(draft.trigger().optString("entity_id")))
-                        .findFirst().ifPresent(triggerEntity::select);
-            }
-        }
+        section(R.string.automation_when);
+        var triggers = new AutomationTriggerEditor(activity, assistant, worker, catalog, panel,
+                configuredTriggers(config));
+        var existingConditions = block(config, "conditions", "condition");
+        boolean addCondition = existingConditions == null || existingConditions.length() == 0;
+        section(R.string.automation_condition);
+        Picker condition = addCondition ? picker(R.string.automation_no_condition, catalog, true) : null;
+        EditText requiredState = condition == null ? null : field(R.string.automation_required_state, false);
+        if (condition != null) {
+            requiredState.setVisibility(View.GONE);
+            condition.changed = () -> requiredState.setVisibility(condition.value == null ? View.GONE : View.VISIBLE);
+        } else summarize(existingConditions, "condition", "condition");
         section(R.string.automation_then);
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
@@ -294,33 +298,33 @@ final class AutomationEditor {
         Picker target = picker(R.string.automation_add_action, targets, false);
         String[] service = {""};
         Button action = panel.action(0, view -> {
-            String targetDomain = domain(target.value);
-            var labels = targetDomain.equals("lock")
-                    ? new CharSequence[]{activity.getText(R.string.home_unlock_action), activity.getText(R.string.home_lock_action)}
-                    : new CharSequence[]{activity.getText(R.string.automation_turn_on), activity.getText(R.string.automation_turn_off)};
+            if (target.value == null) return;
+            List<String> services = actionsFor(target.value);
+            CharSequence[] labels = services.stream().map(value -> activity.getText(actionLabel(value)))
+                    .toArray(CharSequence[]::new);
             chooseOption(R.string.automation_then, labels, index -> {
-                service[0] = targetDomain + (targetDomain.equals("lock") ? (index == 0 ? ".unlock" : ".lock")
-                        : (index == 0 ? ".turn_on" : ".turn_off"));
-                actionLabel((Button) view, service[0]);
+                service[0] = services.get(index);
+                ((Button) view).setText(actionLabel(service[0]));
             });
         });
-        action.setVisibility(android.view.View.GONE);
+        action.setVisibility(View.GONE);
         target.changed = () -> {
-            String targetDomain = domain(target.value);
-            service[0] = targetDomain + (targetDomain.equals("lock") ? ".unlock" : ".turn_on");
-            action.setVisibility(targetDomain.equals("scene") || targetDomain.equals("script") ? android.view.View.GONE : android.view.View.VISIBLE);
-            actionLabel(action, service[0]);
+            List<String> services = actionsFor(target.value);
+            service[0] = services.get(0);
+            action.setVisibility(services.size() > 1 ? View.VISIBLE : View.GONE);
+            action.setText(actionLabel(service[0]));
         };
         if (draft != null) {
             targets.stream().filter(entry -> entry.id().equals(draft.entity())).findFirst().ifPresent(target::select);
-            service[0] = draft.service();
-            actionLabel(action, service[0]);
+            if (target.value != null) {
+                service[0] = draft.service();
+                action.setText(actionLabel(service[0]));
+            }
         }
         panel.action(R.string.automation_save, view -> {
-            String value = triggerValue == null ? "" : input(triggerValue);
-            if (input(name).isEmpty() || target.value == null || (tag && tagId.isEmpty())
-                    || (timed && !value.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?"))
-                    || (stateTrigger && triggerEntity.value == null)) {
+            String label = input(name);
+            if (label.isEmpty() || target.value == null || service[0].isEmpty()
+                    || (condition != null && condition.value != null && input(requiredState).isEmpty())) {
                 status.setText(R.string.automation_check_fields);
                 return;
             }
@@ -330,125 +334,52 @@ final class AutomationEditor {
                 if (service[0].equals("lock.unlock")) {
                     steps.put(new JSONObject().put("condition", "state").put("entity_id", entity).put("state", "locked"));
                 }
-                steps.put(new JSONObject().put("action", service[0])
-                        .put("target", new JSONObject().put("entity_id", entity)));
-                var triggers = new JSONArray();
-                if (!type.isEmpty()) {
-                    var trigger = draft == null ? new JSONObject().put("trigger", type)
-                            : new JSONObject(draft.trigger().toString());
-                    if (tag) trigger.put("tag_id", tagId);
-                    if (timed) trigger.put("at", value.length() == 5 ? value + ":00" : value);
-                    if (stateTrigger) {
-                        trigger.put("entity_id", triggerEntity.value.id());
-                        if (!value.isEmpty()) trigger.put("to", value);
-                        else if (trigger.has("to")) trigger.put("to", JSONObject.NULL);
-                    }
-                    triggers.put(trigger);
-                }
+                if (service[0].equals("lock.unlock_and_open")) {
+                    steps.put(serviceCall("lock.unlock", entity));
+                    steps.put(serviceCall("lock.open", entity));
+                } else steps.put(serviceCall(service[0], entity));
                 var updated = new JSONObject(config.toString());
                 updated.remove("id");
                 updated.remove("trigger");
                 updated.remove("action");
                 if (!updated.has("mode")) updated.put("mode", "single");
-                String label = input(name);
-                boolean writeTag = tag && (draft == null || !draft.trigger().has("device_id"));
-                boolean confirm = confirmTag == null || confirmTag.isChecked();
-                Runnable after = writeTag
-                        ? () -> activity.nfcActions().writeAutomationTag(tagId, label, confirm, this::show) : this::show;
-                save(id, updated.put("alias", label).put("triggers", triggers).put("actions", steps), (Button) view, after);
+                if (condition != null && condition.value != null) {
+                    updated.remove("condition");
+                    updated.put("conditions", new JSONArray().put(new JSONObject().put("condition", "state")
+                            .put("entity_id", condition.value.id()).put("state", input(requiredState))));
+                }
+                save(id, updated.put("alias", label).put("triggers", triggers.value()).put("actions", steps),
+                        (Button) view, triggers.afterSave(label, this::show));
             } catch (org.json.JSONException invalid) {
                 status.setText(R.string.automation_check_fields);
             }
         });
+        if (draft == null) panel.action(R.string.automation_advanced, view -> advanced(id, config, previous));
         finish(previous);
     }
 
-    private void actionLabel(Button button, String service) {
-        button.setText(switch (service) {
+    private static JSONObject serviceCall(String service, String entity) throws JSONException {
+        return new JSONObject().put("action", service).put("target", new JSONObject().put("entity_id", entity));
+    }
+
+    private static List<String> actionsFor(HomeAssistant.AutomationEntity entry) {
+        String domain = domain(entry);
+        return switch (domain) {
+            case "lock" -> entry.canOpen() ? List.of("lock.unlock", "lock.lock", "lock.open", "lock.unlock_and_open")
+                    : List.of("lock.unlock", "lock.lock");
+            case "scene", "script" -> List.of(domain + ".turn_on");
+            default -> List.of(domain + ".turn_on", domain + ".turn_off");
+        };
+    }
+
+    private int actionLabel(String service) {
+        return switch (service) {
             case "lock.unlock" -> R.string.home_unlock_action;
             case "lock.lock" -> R.string.home_lock_action;
+            case "lock.open" -> R.string.home_open_door;
+            case "lock.unlock_and_open" -> R.string.home_unlock_and_open;
             default -> service.endsWith(".turn_off") ? R.string.automation_turn_off : R.string.automation_turn_on;
-        });
-    }
-
-    private void chooseTrigger() {
-        screen(R.string.automation_create, this::showList);
-        section(R.string.automation_when);
-        panel.action(R.string.automation_manual, view -> manualControl(false));
-        panel.action(R.string.automation_nfc, view -> manualControl(true));
-        panel.action(R.string.automation_time, view -> guided(true));
-        panel.action(R.string.automation_state_change, view -> guided(false));
-        panel.action(R.string.automation_advanced, view ->
-                advanced(UUID.randomUUID().toString(), new JSONObject(), this::chooseTrigger));
-        finish(this::showList);
-    }
-
-    private void guided(boolean timed) {
-        screen(R.string.automation_create, this::chooseTrigger);
-        var name = field(R.string.automation_name, false);
-        section(R.string.automation_when);
-        Picker trigger = timed ? null : picker(R.string.automation_entity, catalog, false);
-        EditText at = field(timed ? R.string.automation_time_hint : R.string.automation_to_state, false);
-        if (timed) at.setInputType(InputType.TYPE_CLASS_DATETIME | InputType.TYPE_DATETIME_VARIATION_TIME);
-        section(R.string.automation_condition);
-        Picker condition = picker(R.string.automation_no_condition, catalog, true);
-        EditText conditionState = field(R.string.automation_required_state, false);
-        conditionState.setVisibility(android.view.View.GONE);
-        condition.changed = () -> conditionState.setVisibility(condition.value == null
-                ? android.view.View.GONE : android.view.View.VISIBLE);
-        section(R.string.automation_then);
-        var targets = catalog.stream().filter(item -> switch (domain(item)) {
-            case "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
-            default -> false;
-        }).toList();
-        Picker target = picker(R.string.automation_entity, targets, false);
-        boolean[] turnOn = { true };
-        Button action = panel.action(R.string.automation_turn_on, view -> {
-            boolean offAvailable = target.value != null && !"scene".equals(domain(target.value));
-            if (!offAvailable) return;
-            chooseOption(R.string.automation_then,
-                    new CharSequence[]{activity.getText(R.string.automation_turn_on),
-                            activity.getText(R.string.automation_turn_off)}, index -> {
-                        turnOn[0] = index == 0;
-                        ((Button) view).setText(turnOn[0] ? R.string.automation_turn_on : R.string.automation_turn_off);
-                    });
-        });
-        target.changed = () -> {
-            turnOn[0] = true;
-            action.setText("scene".equals(domain(target.value)) ? R.string.automation_activate : R.string.automation_turn_on);
         };
-        String id = UUID.randomUUID().toString();
-        panel.action(R.string.automation_save, view -> {
-            String triggerValue = input(at);
-            String requiredState = input(conditionState);
-            if (input(name).isEmpty() || target.value == null
-                    || (timed && !triggerValue.matches("(?:[01][0-9]|2[0-3]):[0-5][0-9]"))
-                    || (!timed && trigger.value == null)
-                    || (condition.value != null && requiredState.isEmpty())) {
-                status.setText(R.string.automation_check_fields);
-                status.announceForAccessibility(status.getText());
-                return;
-            }
-            try {
-                JSONObject start = timed ? new JSONObject().put("trigger", "time").put("at", triggerValue + ":00")
-                        : new JSONObject().put("trigger", "state").put("entity_id", trigger.value.id())
-                                .put("to", triggerValue.isEmpty() ? JSONObject.NULL : triggerValue);
-                var conditions = new JSONArray();
-                if (condition.value != null) {
-                    conditions.put(new JSONObject().put("condition", "state")
-                            .put("entity_id", condition.value.id()).put("state", requiredState));
-                }
-                JSONObject step = new JSONObject().put("action", domain(target.value) + (turnOn[0] ? ".turn_on" : ".turn_off"))
-                        .put("target", new JSONObject().put("entity_id", target.value.id()));
-                save(id, new JSONObject().put("alias", input(name)).put("mode", "single")
-                        .put("triggers", new JSONArray().put(start)).put("conditions", conditions)
-                        .put("actions", new JSONArray().put(step)), (Button) view);
-            } catch (org.json.JSONException invalid) {
-                status.setText(R.string.automation_check_fields);
-            }
-        });
-        finish(this::chooseTrigger);
-        status.setText(R.string.automation_state_hint);
     }
 
     private void advanced(String id, JSONObject config, Runnable previous) {
@@ -489,7 +420,10 @@ final class AutomationEditor {
         feedback.setText(R.string.automation_saving);
         task(feedback, () -> {
             assistant.saveAutomation(id, config);
-            return after;
+            return () -> {
+                lastSavedId = id;
+                after.run();
+            };
         }, R.string.automation_write_error, button);
     }
 

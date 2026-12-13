@@ -85,3 +85,7 @@ To write an NFC tag, choose the NFC trigger in Automations and save. The phone w
 Press and hold a room or **All** to open the room editor.
 
 ![Editing rooms with the TV remote](screenshots/hogar-room-edit-tv.png)
+
+Add triggers in the automation editor, including triggers supplied by your Home Assistant server, NFC tags, and manual execution.
+
+![Automation triggers on Android TV](screenshots/hogar-automation-triggers-tv.png)

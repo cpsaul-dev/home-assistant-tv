@@ -290,7 +290,7 @@
     <string name="home_interface_guide">Interface guide</string>
     <string name="home_guide_rooms_tv">At the left edge, press ← for Rooms and → to return. Hold OK on a room or All to edit rooms.</string>
     <string name="home_guide_rooms_tablet">Open Rooms from the left edge. Touch and hold a room or All to edit rooms.</string>
-    <string name="home_guide_rooms_phone">Tap Rooms beside +. Touch and hold a room or All to edit rooms.</string>
+    <string name="home_guide_rooms_phone">Swipe right from the middle of the left edge to open Rooms. Tap outside to close it. Touch and hold a room to edit.</string>
     <string name="home_guide_tiles_tv">Press and hold OK on a tile for its options. Use the categories under Devices to filter the dashboard.</string>
     <string name="home_guide_tiles_touch">Touch and hold a tile for its options. Use the categories under Devices to filter the dashboard.</string>
     <string name="home_guide_add_device">Use + to add a device or manage integrations.</string>
@@ -321,4 +321,22 @@
     <string name="nfc_write_after_save">After saving, hold a tag against your device to link it to this automation.</string>
     <string name="home_room_custom">Custom room</string>
     <string name="nfc_confirm_scan">Ask before running this automation</string>
+    <string name="home_guide_add_device_phone">Tap + to add a device or manage integrations.</string>
+    <string name="automation_add_trigger">Add trigger</string>
+    <string name="automation_device_trigger">Device trigger</string>
+    <string name="automation_edit_trigger">Edit trigger</string>
+    <string name="automation_remove_trigger">Remove trigger</string>
+    <string name="automation_trigger_connection">Home Assistant could not load its triggers. Try again to refresh the list.</string>
+    <string name="automation_no_device_triggers">Home Assistant reported no triggers for this device.</string>
+    <string name="automation_trigger_group">Trigger group</string>
+    <string name="home_unlock_and_open">Unlock and open</string>
+    <string name="automation_refresh">Refresh automations</string>
+    <string name="automation_saved">Automation saved in Home Assistant.</string>
+    <string name="automation_saved_pending">Home Assistant saved the configuration. Refresh the list if the automation is still loading.</string>
+    <string name="automation_duration_hours">Hours</string>
+    <string name="automation_duration_minutes">Minutes</string>
+    <string name="automation_duration_seconds">Seconds</string>
+    <string name="home_pair_scan_instructions">Point the camera at the Matter QR code.</string>
+    <string name="home_pair_scan_permission">Allow camera access to scan the QR code, or enter the Matter code manually.</string>
+    <string name="home_pair_scan_wrong_qr">This QR code is not a Matter setup code.</string>
 </resources>

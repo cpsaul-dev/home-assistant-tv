@@ -32,10 +32,10 @@ final class NordicPanel {
     private final boolean quickHome;
     private LinearLayout homeActions;
     private View roomRail;
-    private View roomGuideAnchor;
     private View addGuideAnchor;
     private TextView connectionIndicator;
     private ScrollView dashboardScroll;
+    private ScrollView compactDialogScroll;
     private int dashboardWidth;
     private View roomDrawer;
 
@@ -168,11 +168,9 @@ final class NordicPanel {
         if (!television && tablet) {
             roomRail = cornerAction(R.string.home_rooms, R.drawable.ic_home_rooms, rooms);
         }
-        if (phone) roomGuideAnchor = addCornerAction(R.string.home_rooms, R.drawable.ic_home_rooms, rooms, 0);
-        else roomGuideAnchor = roomRail;
         if (connectionIndicator != null) {
             var status = new LinearLayout.LayoutParams(-2, dp(50));
-            status.setMarginStart(phone ? dp(8) : 0);
+            status.setMarginStart(0);
             status.setMarginEnd(dp(10));
             homeActions.addView(connectionIndicator, status);
         }
@@ -188,7 +186,7 @@ final class NordicPanel {
         heading.setMaxLines(2);
         heading.setEllipsize(android.text.TextUtils.TruncateAt.END);
         header.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        if (width < 1100) header.setPaddingRelative(0, 0, dp(phone ? 180 : 240), 0);
+        if (width < 1100) header.setPaddingRelative(0, 0, dp(phone ? 130 : 240), 0);
         content.addView(header, 0);
         var label = new TextView(activity);
         if (!phone) label.setText(R.string.home_assistant_name);
@@ -328,7 +326,31 @@ final class NordicPanel {
         content.addView(header, 0);
     }
 
-    View roomGuideAnchor() { return roomGuideAnchor; }
+    View roomGuideAnchor() { return roomRail; }
+
+    int phoneRoomEdgeWidth() { return dp(36); }
+
+    void enablePhoneRoomAccess(View.OnClickListener open) {
+        ScrollView scroll = dashboardScroll;
+        if (scroll == null) return;
+        androidx.core.view.ViewCompat.addAccessibilityAction(scroll, activity.getString(R.string.home_rooms),
+                (view, arguments) -> {
+                    open.onClick(view);
+                    return true;
+                });
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            Runnable setEdge = () -> {
+                int center = scroll.getHeight() / 3 + dp(24);
+                int halfHeight = dp(80);
+                scroll.setSystemGestureExclusionRects(java.util.List.of(new android.graphics.Rect(0,
+                        Math.max(0, center - halfHeight), phoneRoomEdgeWidth(),
+                        Math.min(scroll.getHeight(), center + halfHeight))));
+            };
+            scroll.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom)
+                    -> setEdge.run());
+            scroll.post(setEdge);
+        }
+    }
 
     View addGuideAnchor() { return addGuideAnchor; }
 
@@ -385,7 +407,7 @@ final class NordicPanel {
             tile.setPadding(dp(10), dp(7), dp(10), dp(7));
             tile.setBackground(buttonBackground());
             tile.setClipToOutline(true);
-            tile.setMinimumHeight(Math.round(dp(64) * Math.max(1f, activity.getResources().getConfiguration().fontScale)));
+            tile.setMinimumHeight(dp(48));
             tile.setFocusable(true);
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(device.id());
@@ -423,7 +445,7 @@ final class NordicPanel {
             String compactDetail = stateLabel == R.string.home_status_unavailable
                     ? activity.getString(R.string.home_tile_unavailable) : detail;
             description.addView(deviceTileText(compactDetail, 13, 1));
-            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
+            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
             if (i % columns != 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
             if (i == devices.size() - 1) {
@@ -456,7 +478,7 @@ final class NordicPanel {
         var text = new TextView(activity);
         text.setText(label);
         text.setTextSize(size);
-        text.setLines(lines);
+        text.setMaxLines(lines);
         text.setEllipsize(android.text.TextUtils.TruncateAt.END);
         text.setIncludeFontPadding(false);
         text.setDuplicateParentStateEnabled(true);
@@ -630,15 +652,23 @@ final class NordicPanel {
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
         heading.setTextSize(23);
         var scroll = new ScrollView(activity);
+        compactDialogScroll = scroll;
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
         dialog.setContentView(scroll);
         dialog.show();
         var window = dialog.getWindow();
         if (window == null) return;
-        var screen = activity.getResources().getConfiguration();
         window.setBackgroundDrawableResource(android.R.color.transparent);
         window.setDimAmount(0.24f);
+        resizeCompactDialog(dialog);
+    }
+
+    void resizeCompactDialog(android.app.Dialog dialog) {
+        var window = dialog.getWindow();
+        var scroll = compactDialogScroll;
+        if (window == null || scroll == null || !dialog.isShowing()) return;
+        var screen = activity.getResources().getConfiguration();
         int width = dp(Math.min(360, screen.screenWidthDp - 32));
         scroll.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
