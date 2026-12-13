@@ -1,8 +1,20 @@
-# Welcome to Casa
+<p align="center">
+  <img src="assets/casa-icon.svg" width="88" height="88" alt="Casa">
+</p>
+
+<h1 align="center">Casa</h1>
+
+<p align="center"><strong>Install and connect your smart home</strong></p>
+
+<p align="center"><strong>English</strong> · <a href="index.es.md">Español</a></p>
+
+> **Alpha.** All Casa builds on this page are intended for testing. Features and compatibility may change.
 
 Make the Android device you already own the center of your smart home. **Casa Server** runs Home Assistant on your Google TV Streamer. **Home**, called **Hogar** in Spanish, is the lightweight app for controlling a Home Assistant server from your phone, tablet or TV.
 
-[Current downloads and Obtainium links](../README.md#current-downloads)
+[Current APK downloads](../README.md#current-downloads) · [Install Obtainium](https://github.com/ImranR98/Obtainium/releases/latest)
+
+[Add Hogar to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522org.homeruntime.tv%2522%252C%2522name%2522%253A%2522Hogar%2520%252F%2520Home%2522%252C%2522author%2522%253A%2522Casa%2520Project%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fcpsaul-dev%252Fhome-assistant-tv%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EHogar%2520%252F%2520Home%2520%255B0-9%255D%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Ehogar%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522verifyLatestTag%255C%2522%253Afalse%257D%2522%257D) · [Add Clean Your TV to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.gathin.tvhome%2522%252C%2522name%2522%253A%2522Clean%2520Your%2520TV%2520for%2520Casa%2522%252C%2522author%2522%253A%2522Casa%2520Project%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fcpsaul-dev%252Fhome-assistant-tv%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EClean%2520Your%2520TV%2520for%2520Casa%2520%255B0-9%255D%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Eclean-your-tv%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522verifyLatestTag%255C%2522%253Afalse%257D%2522%257D)
 
 ## Set up Casa Server on a Google TV Streamer
 
@@ -16,11 +28,25 @@ The tested host is the Google TV Streamer with 4 GB of RAM. Casa Server requires
 
 The server holds your Home Assistant data and credentials in its Android app storage. Automations depend on the Streamer staying powered and connected to the appropriate networks.
 
+### Server setup in pictures
+
+| Open the server controls | Enable local network access and start on boot |
+| --- | --- |
+| ![Casa Server start and open actions in Spanish](screenshots/setup/server-controls.png) | ![Casa Server boot and local network settings in Spanish](screenshots/setup/server-network.png) |
+
+These captures show the Streamer test build.
+
 ## Connect Home to the server you already have
 
 1. Install the **Home / Hogar** APK on Android 8 or later.
 2. Open **Home** and choose to connect to an existing Home Assistant server. Enter its address and sign in. The QR option lets you authorize the connection from a browser on your phone.
 3. Use your actual server address and port. For HTTP on a trusted local network, enter a private IPv4 address such as `http://192.168.1.50:8123` and enable local HTTP when prompted.
+
+### Client setup in pictures
+
+| Choose to pair with Home Assistant | Enter the server URL and sign in |
+| --- | --- |
+| <img src="screenshots/setup/hogar-welcome.png" alt="Hogar pairing button in Spanish" width="240"> | <img src="screenshots/setup/hogar-connection.png" alt="Hogar server URL and sign-in form in Spanish" width="240"> |
 
 ### Use Home without the web dashboard
 

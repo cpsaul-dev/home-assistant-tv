@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <title>Casa</title>
+  <rect width="108" height="108" rx="22" fill="#111"/>
+  <path d="M27 51 54 29 81 51M32 48v30h16V62h12v16h16V48" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

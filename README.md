@@ -1,6 +1,18 @@
-# Casa for Home Assistant
+<p align="center">
+  <img src="docs/assets/casa-icon.svg" width="88" height="88" alt="Casa">
+</p>
+
+<h1 align="center">Casa</h1>
+
+<p align="center"><strong>Local smart home control for Android</strong></p>
+
+<p align="center"><a href="docs/index.md">English installation guide</a> · <a href="docs/index.es.md">Guía en español</a></p>
+
+> **Alpha.** Casa Server, Hogar and the Clean Your TV integration are early builds for testing. Features and compatibility may change.
 
 Run upstream Home Assistant Core on a Google TV Streamer with **Casa Server**. Control your home from **Home** (called **Hogar** in Spanish), a separate Android app for an existing Home Assistant server. Start with the [welcome and installation guide](docs/index.md).
+
+[Install Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) · [Add Hogar or Clean Your TV](#current-downloads)
 
 ## Reference setup
 
@@ -56,7 +68,7 @@ Casa Server runs Shroot as an ordinary Android app. Shroot uses the existing And
 | **Clean Your TV for Casa 3.6** | TV | [Download APK](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/clean-your-tv-v3.6/clean-your-tv.apk) | [Add Clean Your TV to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fapp%2F%257B%2522id%2522%253A%2522com.gathin.tvhome%2522%252C%2522name%2522%253A%2522Clean%2520Your%2520TV%2520for%2520Casa%2522%252C%2522author%2522%253A%2522Casa%2520Project%2522%252C%2522url%2522%253A%2522https%253A%252F%252Fgithub.com%252Fcpsaul-dev%252Fhome-assistant-tv%2522%252C%2522additionalSettings%2522%253A%2522%257B%255C%2522filterReleaseTitlesByRegEx%255C%2522%253A%255C%2522%255EClean%2520Your%2520TV%2520for%2520Casa%2520%255B0-9%255D%255C%2522%252C%255C%2522apkFilterRegEx%255C%2522%253A%255C%2522%255Eclean-your-tv%255C%255C%255C%255C.apk%2524%255C%2522%252C%255C%2522verifyLatestTag%255C%2522%253Afalse%257D%2522%257D) |
 | **Casa Server 0.2.0** | Google TV Streamer | [Signed offline installer](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/v0.2.0-preview.2/casa-server.apk) | |
 
-Use the Obtainium links on Android with Obtainium installed. Each link selects its own release title and APK filename from the same GitHub repository. The client and launcher have separate Android package IDs.
+[Install Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) on Android, then use the links above. Each link selects its own release title and APK filename from the same GitHub repository. The client and launcher have separate Android package IDs.
 
 Before upgrading or uninstalling, save a verified recovery copy of your Home Assistant configuration and Matter fabric outside the app. Uninstalling Casa Server removes its private runtime and data. For ADB updates, the current verified path uses a full reinstall over the existing package with the same signing lineage.
 
