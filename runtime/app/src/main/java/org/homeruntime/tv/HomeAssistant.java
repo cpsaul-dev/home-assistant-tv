@@ -352,7 +352,7 @@ final class HomeAssistant {
                     var entries = new JSONArray();
                     for (int i = 0; i < registry.length(); i++) {
                         var entry = registry.optJSONObject(i);
-                        if (entry != null && "mikettle_ble".equals(entry.optString("platform"))) entries.put(entry);
+                        if (Kettle.candidate(entry)) entries.put(entry);
                     }
                     kettleRegistry = entries;
                     if (entries.length() > 0) {
@@ -413,7 +413,7 @@ final class HomeAssistant {
         kettleDevices.forEach((id, kettle) -> {
             kettle.entities().values().forEach(entity -> kettleEntities.add(entity.optString("entity_id")));
             var water = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
-            result.add(new Device(id, kettleNames.getOrDefault(kettle.deviceId(), "Xiaomi Mi Smart Kettle"), water.optString("state"), kettle, false));
+            result.add(new Device(id, kettleNames.getOrDefault(kettle.deviceId(), Kettle.attributes(water).optString("friendly_name", id)), water.optString("state"), kettle, false));
         });
         Weather homeWeather = null;
         Weather forecastHome = null;
@@ -484,6 +484,7 @@ final class HomeAssistant {
 
     void openLock(String entityId) throws IOException, org.json.JSONException {
         if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
+        if (!lockDetails(entityId).canOpen()) throw new IOException("Lock does not support unlatching");
         request("/api/services/lock/open", new JSONObject().put("entity_id", entityId).toString());
     }
 

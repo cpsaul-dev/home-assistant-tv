@@ -7,6 +7,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 record Kettle(String deviceId, Map<Control, JSONObject> entities) {
+    private static final String XIAOMI_PLATFORM = "mikettle_ble";
+
+    private record Source(String device, String platform) {}
     enum Control {
         CURRENT_TEMPERATURE("sensor", R.string.kettle_current_temperature),
         TARGET_TEMPERATURE("sensor", R.string.kettle_target_temperature),
@@ -35,37 +38,52 @@ record Kettle(String deviceId, Map<Control, JSONObject> entities) {
         }
     }
 
+    static boolean candidate(JSONObject entry) {
+        return entry != null && !entry.isNull("device_id") && entry.isNull("disabled_by")
+                && controlFor(entry) != null;
+    }
+
+    private static Control controlFor(JSONObject entry) {
+        String id = entry.optString("entity_id");
+        String key = entry.optString("translation_key");
+        String legacyId = XIAOMI_PLATFORM.equals(entry.optString("platform")) ? entry.optString("unique_id") : "";
+        for (var control : Control.values()) {
+            String expected = control.name().toLowerCase(java.util.Locale.ROOT);
+            if (control.matches(id) && (expected.equals(key) || legacyId.endsWith("_" + expected))) return control;
+        }
+        return null;
+    }
+
     static Map<String, Kettle> discover(JSONArray registry, JSONArray states) {
         var byId = new HashMap<String, JSONObject>();
         for (int i = 0; i < states.length(); i++) {
             var item = states.optJSONObject(i);
             if (item != null) byId.put(item.optString("entity_id"), item);
         }
-        var groups = new LinkedHashMap<String, Map<Control, JSONObject>>();
+        var groups = new LinkedHashMap<Source, Map<Control, JSONObject>>();
         for (int i = 0; i < registry.length(); i++) {
             var entry = registry.optJSONObject(i);
-            if (entry == null || !"mikettle_ble".equals(entry.optString("platform"))
-                    || !entry.isNull("disabled_by") || entry.isNull("device_id")) continue;
-            String id = entry.optString("entity_id");
-            var state = byId.get(id);
+            if (!candidate(entry)) continue;
+            var state = byId.get(entry.optString("entity_id"));
             if (state == null) continue;
-            String key = entry.optString("translation_key");
-            for (var control : Control.values()) {
-                String expected = control.name().toLowerCase(java.util.Locale.ROOT);
-                if (control.matches(id) && (expected.equals(key)
-                        || entry.optString("unique_id").endsWith("_" + expected))) {
-                    groups.computeIfAbsent(entry.optString("device_id"), ignored -> new LinkedHashMap<>())
-                            .put(control, state);
-                    break;
-                }
-            }
+            var source = new Source(entry.optString("device_id"), entry.optString("platform"));
+            groups.computeIfAbsent(source, ignored -> new LinkedHashMap<>())
+                    .put(controlFor(entry), state);
         }
+        var byDevice = new LinkedHashMap<String, Map<Control, JSONObject>>();
+        groups.forEach((source, controls) -> {
+            boolean knownIntegration = XIAOMI_PLATFORM.equals(source.platform());
+            boolean kettleCapabilities = controls.containsKey(Control.KEEP_WARM_TEMPERATURE)
+                    && controls.containsKey(Control.KEEP_WARM_TIME_LIMIT);
+            if (!controls.containsKey(Control.CURRENT_TEMPERATURE) || (!knownIntegration && !kettleCapabilities)) return;
+            // Keep each device on a single integration, so its actions cannot mix across bridges.
+            if (knownIntegration) byDevice.put(source.device(), controls);
+            else byDevice.merge(source.device(), controls, (prior, next) -> prior);
+        });
         var result = new LinkedHashMap<String, Kettle>();
-        groups.forEach((deviceId, controls) -> {
-            var temperature = controls.get(Control.CURRENT_TEMPERATURE);
-            if (temperature != null) {
-                result.put(temperature.optString("entity_id"), new Kettle(deviceId, Map.copyOf(controls)));
-            }
+        byDevice.forEach((deviceId, controls) -> {
+            String id = controls.get(Control.CURRENT_TEMPERATURE).optString("entity_id");
+            result.put(id, new Kettle(deviceId, Map.copyOf(controls)));
         });
         return result;
     }

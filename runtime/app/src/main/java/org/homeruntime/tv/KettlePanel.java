@@ -6,6 +6,7 @@ import android.os.Looper;
 import android.widget.Button;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import java.text.NumberFormat;
 import java.util.EnumMap;
@@ -30,6 +31,7 @@ final class KettlePanel {
     private final EnumMap<Kettle.Control, Button> buttons = new EnumMap<>(Kettle.Control.class);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = () -> load(null, null);
+    private final EnumMap<Kettle.Control, SettingSlider> sliders = new EnumMap<>(Kettle.Control.class);
     private Kettle kettle;
     private boolean busy;
 
@@ -52,7 +54,16 @@ final class KettlePanel {
         telemetry.setTextSize(14);
         status = panel.status();
         status.setVisibility(View.GONE);
-        addPair(Kettle.Control.KEEP_WARM_TEMPERATURE, Kettle.Control.KEEP_WARM_TIME_LIMIT);
+        var configuration = activity.getResources().getConfiguration();
+        boolean touchLayout = !quickHome
+                && (configuration.uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                    != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+        if (touchLayout) {
+            addSlider(Kettle.Control.KEEP_WARM_TEMPERATURE);
+            addSlider(Kettle.Control.KEEP_WARM_TIME_LIMIT);
+        } else {
+            addPair(Kettle.Control.KEEP_WARM_TEMPERATURE, Kettle.Control.KEEP_WARM_TIME_LIMIT);
+        }
         addPair(Kettle.Control.PRESET, Kettle.Control.KEEP_WARM_TYPE);
         var bottom = controlRow();
         addControl(bottom, Kettle.Control.TURN_OFF_AFTER_BOIL, R.string.kettle_short_auto_off);
@@ -75,7 +86,10 @@ final class KettlePanel {
         more.setSingleLine(false);
         panel.content.addView(advanced);
         panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
-        dialog.setOnDismissListener(ignored -> handler.removeCallbacks(poll));
+        dialog.setOnDismissListener(ignored -> {
+            handler.removeCallbacks(poll);
+            sliders.values().forEach(slider -> handler.removeCallbacks(slider.commit));
+        });
     }
 
     void show() {
@@ -108,6 +122,143 @@ final class KettlePanel {
         buttons.put(control, button);
     }
 
+    private void addSlider(Kettle.Control control) {
+        if (kettle.entities().containsKey(control)) sliders.put(control, new SettingSlider(control));
+    }
+
+    private final class SettingSlider implements SeekBar.OnSeekBarChangeListener {
+        private final Kettle.Control control;
+        private final TextView value;
+        private final SeekBar bar;
+        private final Runnable commit = this::commitDraft;
+        private boolean tracking;
+        private boolean dirty;
+        private double min;
+        private double max;
+        private double step;
+        private String unit = "";
+
+        SettingSlider(Kettle.Control control) {
+            this.control = control;
+            var header = new LinearLayout(activity);
+            header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            var label = new TextView(activity);
+            label.setText(control == Kettle.Control.KEEP_WARM_TEMPERATURE
+                    ? R.string.kettle_short_temperature : R.string.kettle_short_duration);
+            label.setTextSize(14);
+            panel.foregroundText(label);
+            header.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+            value = new TextView(activity);
+            value.setTextSize(17);
+            value.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+            panel.foregroundText(value);
+            header.addView(value);
+            panel.content.addView(header);
+
+            bar = new SeekBar(activity);
+            bar.setContentDescription(activity.getString(control.label));
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff47668e));
+            bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff23395b));
+            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd9d4cd));
+            int height = Math.round(48 * activity.getResources().getDisplayMetrics().density);
+            panel.content.addView(bar, new LinearLayout.LayoutParams(-1, height));
+            bar.setOnSeekBarChangeListener(this);
+            bar.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                    tracking = false;
+                    dirty = false;
+                    handler.removeCallbacks(commit);
+                    render(kettle.entities().get(control));
+                }
+                return false;
+            });
+
+            var limits = new LinearLayout(activity);
+            var low = new TextView(activity);
+            var high = new TextView(activity);
+            low.setTextSize(12);
+            high.setTextSize(12);
+            panel.foregroundText(low);
+            panel.foregroundText(high);
+            limits.addView(low, new LinearLayout.LayoutParams(0, -2, 1));
+            limits.addView(high);
+            var spacing = new LinearLayout.LayoutParams(-1, -2);
+            spacing.bottomMargin = Math.round(12 * activity.getResources().getDisplayMetrics().density);
+            panel.content.addView(limits, spacing);
+            lowLimit = low;
+            highLimit = high;
+        }
+
+        private final TextView lowLimit;
+        private final TextView highLimit;
+
+        void render(JSONObject entity) {
+            if (tracking || dirty) return;
+            var attributes = entity == null ? new JSONObject() : Kettle.attributes(entity);
+            min = attributes.optDouble("min");
+            max = attributes.optDouble("max");
+            step = attributes.optDouble("step");
+            unit = attributes.optString("unit_of_measurement");
+            double positions = (max - min) / step;
+            boolean usable = entity != null && Kettle.available(entity) && step > 0
+                    && Double.isFinite(positions) && positions >= 1 && positions <= 10_000
+                    && Kettle.validNumber(entity, entity.optDouble("state"));
+            bar.setEnabled(usable);
+            showValue(display(activity, entity));
+            lowLimit.setText(usable ? number(min, unit) : "");
+            highLimit.setText(usable ? number(max, unit) : "");
+            if (usable) {
+                bar.setMax((int) Math.floor(positions + 1e-8));
+                bar.setProgress((int) Math.round((entity.optDouble("state") - min) / step));
+            }
+        }
+
+        @Override public void onStartTrackingTouch(SeekBar bar) {
+            tracking = true;
+            handler.removeCallbacks(commit);
+        }
+
+        @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+            if (!fromUser) return;
+            dirty = true;
+            showValue(number(draft(), unit));
+            handler.removeCallbacks(commit);
+            // TalkBack and keyboard steps may change progress without a touch gesture.
+            if (!tracking) handler.postDelayed(commit, 300);
+        }
+
+        @Override public void onStopTrackingTouch(SeekBar bar) {
+            tracking = false;
+            commitDraft();
+        }
+
+        private void showValue(String text) {
+            value.setText(text);
+            androidx.core.view.ViewCompat.setStateDescription(bar, text);
+        }
+
+        private double draft() {
+            return Math.min(max, min + bar.getProgress() * step);
+        }
+
+        private void commitDraft() {
+            if (!dirty || tracking || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
+            if (busy) {
+                handler.postDelayed(commit, 200);
+                return;
+            }
+            double desired = draft();
+            dirty = false;
+            var current = kettle.entities().get(control);
+            if (current != null && Kettle.available(current) && Kettle.validNumber(current, desired)
+                    && Math.abs(desired - current.optDouble("state")) > 1e-8) {
+                load(control, desired);
+            } else {
+                render(current);
+            }
+        }
+    }
+
     private void load(Kettle.Control control, Object value) {
         if (busy || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
         handler.removeCallbacks(poll);
@@ -138,6 +289,7 @@ final class KettlePanel {
                 render();
                 if (observation == null) {
                     buttons.values().forEach(button -> button.setEnabled(false));
+                    sliders.values().forEach(slider -> slider.bar.setEnabled(false));
                     message(accepted ? R.string.kettle_sent
                             : control == null ? R.string.kettle_read_error : R.string.kettle_write_error);
                 } else if (control != null) {
@@ -170,6 +322,7 @@ final class KettlePanel {
         }
         lines.add(activity.getString(R.string.kettle_physical_start));
         details.setText(String.join("\n", lines));
+        sliders.forEach((control, slider) -> slider.render(kettle.entities().get(control)));
         buttons.forEach((control, button) -> {
             var entity = kettle.entities().get(control);
             String label = activity.getString(labels.get(control));
