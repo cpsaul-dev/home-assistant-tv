@@ -32,6 +32,8 @@ public class HomeActivity extends ComponentActivity {
     private NordicPanel devicePanel;
     private LinearLayout entityGrid;
     private LinearLayout sensorGrid;
+    private TextView favoriteHeading;
+    private LinearLayout favoriteGrid;
     private TextView sensorHeading;
     private LinearLayout cameraGrid;
     private TextView cameraHeading;
@@ -54,13 +56,15 @@ public class HomeActivity extends ComponentActivity {
     private boolean loadingDevices;
     private boolean homeResumed;
     private boolean focusFirstDevice;
+    private boolean dashboardDragMode;
     private HomeAssistant.HomeSnapshot displayedSnapshot;
     private final Handler refreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshVisibleHome = this::refreshDevices;
+    private long connectionRetryMs = 2_000;
     private TextView status;
     private TextView weather;
     private TextView homeConnectionLabel;
-    private boolean homeNameLoaded;
+    private long lastHomeNameReadMs;
     private final androidx.activity.result.ActivityResultLauncher<String> diagnosticDocument =
             Diagnostics.registerExport(this, worker, result -> {
                 if (status != null) status.setText(result);
@@ -177,9 +181,13 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private static final String SERVER_PACKAGE = "org.homeruntime.tv.server";
+    private static final String IN_APP_RUNTIME_PACKAGE = "org.casa.runtimecore";
     private final androidx.activity.result.ActivityResultLauncher<Intent> localLogin =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
-                if (result.getResultCode() == RESULT_OK) showClientReady();
+                if (result.getResultCode() != RESULT_OK) return;
+                if (result.getData() != null && result.getData().getBooleanExtra(LocalLoginActivity.ADDRESS, false)) {
+                    showHome();
+                } else showClientReady();
             });
     private final androidx.activity.result.ActivityResultLauncher<Intent> serverEntry =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
@@ -254,11 +262,32 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private Intent serverIntent() {
-        if (getPackageManager().checkSignatures(getPackageName(), SERVER_PACKAGE)
-                != android.content.pm.PackageManager.SIGNATURE_MATCH) {
-            throw new ActivityNotFoundException();
+        var packages = getPackageManager();
+        var action = "org.homeruntime.tv.OPEN_SERVER_SETTINGS";
+        for (String provider : new String[]{SERVER_PACKAGE, IN_APP_RUNTIME_PACKAGE}) {
+            if (!trustedServerProvider(packages, provider)) continue;
+            var intent = new Intent(action).setPackage(provider);
+            if (intent.resolveActivity(packages) != null) return intent;
         }
-        return new Intent("org.homeruntime.tv.OPEN_SERVER_SETTINGS").setPackage(SERVER_PACKAGE);
+        throw new ActivityNotFoundException();
+    }
+
+    private boolean trustedServerProvider(android.content.pm.PackageManager packages, String provider) {
+        if (packages.checkSignatures(getPackageName(), provider)
+                == android.content.pm.PackageManager.SIGNATURE_MATCH) return true;
+        if (!IN_APP_RUNTIME_PACKAGE.equals(provider) || android.os.Build.VERSION.SDK_INT < 28) return false;
+        try {
+            var localSigning = packages.getPackageInfo(getPackageName(),
+                    android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
+            if (localSigning == null || localSigning.hasMultipleSigners()) return false;
+            for (var certificate : localSigning.getSigningCertificateHistory()) {
+                if (packages.hasSigningCertificate(provider, certificate.toByteArray(),
+                        android.content.pm.PackageManager.CERT_INPUT_RAW_X509)) return true;
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            return false;
+        }
+        return false;
     }
 
     private void showLocalHome() {
@@ -295,32 +324,36 @@ public class HomeActivity extends ComponentActivity {
 
     private void showHome() {
         backAction = null;
+        connectionRetryMs = 2_000;
         NordicPanel panel = new NordicPanel(this, R.string.home);
         devicePanel = panel;
         displayedSnapshot = null;
-        homeNameLoaded = false;
+        lastHomeNameReadMs = 0;
         homeConnectionLabel = isQuickHome() ? null : panel.homeConnectionLabel();
         focusFirstDevice = true;
         category = Category.ALL;
         categoryButtons.clear();
         android.widget.TextClock clock = new android.widget.TextClock(this);
-        clock.setTextSize(25);
+        clock.setTextSize(18);
         panel.foregroundText(clock);
         LinearLayout conditions = new LinearLayout(this);
         conditions.setGravity(android.view.Gravity.CENTER_VERTICAL);
         conditions.addView(clock);
         weather = new TextView(this);
-        weather.setTextSize(17);
+        weather.setTextSize(14);
         panel.foregroundText(weather);
         weather.setPaddingRelative(getResources().getDimensionPixelSize(R.dimen.home_weather_spacing), 0, 0, 0);
         weather.setText(R.string.home_weather_unavailable);
         conditions.addView(weather);
         if (!isQuickHome()) panel.content.addView(conditions);
         LinearLayout categories = new LinearLayout(this);
-        var categoryScroll = new android.widget.HorizontalScrollView(this);
-        categoryScroll.setHorizontalScrollBarEnabled(false);
-        categoryScroll.addView(categories);
-        if (!isQuickHome()) panel.content.addView(categoryScroll);
+        if (!isQuickHome()) {
+            var categoryPlacement = new LinearLayout.LayoutParams(-1, -2);
+            float density = getResources().getDisplayMetrics().density;
+            categoryPlacement.topMargin = Math.round(density * 14);
+            categoryPlacement.bottomMargin = Math.round(density * 4);
+            panel.content.addView(categories, categoryPlacement);
+        }
         for (Category option : Category.values()) {
             Button button = panel.category(categories, option.label, view -> {
                 if (displayedSnapshot != null && category != option) {
@@ -333,7 +366,31 @@ public class HomeActivity extends ComponentActivity {
             categoryButtons.put(option, button);
         }
         status = panel.status();
-        if (!isQuickHome()) panel.foregroundText(status);
+        if (!isQuickHome()) {
+            panel.foregroundText(status);
+            status.setVisibility(View.GONE);
+            status.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
+                @Override public void afterTextChanged(android.text.Editable text) {
+                    status.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+                }
+            });
+        }
+        if (dashboardDragMode && !isQuickHome()) {
+            var editHint = panel.status();
+            panel.foregroundText(editHint);
+            int type = getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK;
+            editHint.setText(type == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+                    ? R.string.home_edit_remote_hint : R.string.home_edit_drag_hint);
+        }
+        favoriteHeading = panel.section(R.string.home_favorites);
+        panel.foregroundText(favoriteHeading);
+        favoriteHeading.setVisibility(View.GONE);
+        favoriteGrid = new LinearLayout(this);
+        favoriteGrid.setOrientation(LinearLayout.VERTICAL);
+        favoriteGrid.setVisibility(View.GONE);
+        panel.content.addView(favoriteGrid);
         sensorHeading = panel.section(R.string.home_sensors);
         panel.foregroundText(sensorHeading);
         sensorHeading.setVisibility(android.view.View.GONE);
@@ -367,7 +424,7 @@ public class HomeActivity extends ComponentActivity {
             panel.showQuickHome();
         } else {
             configure = panel.action(R.string.client_controls, view -> configureLocal());
-            panel.homeActions(view -> addDevice(), view -> showSettings(this::showHome));
+            panel.homeActions(this::showHomeAddMenu, this::showHomeActionsMenu);
             panel.show(background().image);
         }
         try {
@@ -405,21 +462,120 @@ public class HomeActivity extends ComponentActivity {
         }
     }
 
+    private void showHomeAddMenu(View anchor) {
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
+        menu.getMenu().add(0, 1, 0, R.string.home_add_device);
+        menu.getMenu().add(0, 2, 1, R.string.home_integrations);
+        menu.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() == 1) addDevice();
+            else if (item.getItemId() == 2) showIntegrations(this::showHome);
+            else return false;
+            return true;
+        });
+        menu.show();
+    }
+
+    private void showHomeActionsMenu(View anchor) {
+        if (isTvClient()) {
+            showTvHomeActions(anchor);
+            return;
+        }
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
+        menu.getMenu().add(0, 1, 0, R.string.home_settings);
+        menu.getMenu().add(0, 2, 1, dashboardDragMode ? R.string.home_finish_editing : R.string.home_edit_tiles);
+        menu.getMenu().add(0, 3, 2, R.string.home_hidden_tiles);
+        menu.getMenu().add(0, 4, 3, R.string.home_automations);
+        menu.getMenu().add(0, 5, 4, R.string.nfc_actions);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1 -> showSettings(this::showHome);
+                case 2 -> {
+                    dashboardDragMode = !dashboardDragMode;
+                    showHome();
+                }
+                case 3 -> showHiddenTiles(this::showHome);
+                case 4 -> showAutomations();
+                case 5 -> nfcActions.show(this::showHome);
+                default -> { return false; }
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void showTvHomeActions(View anchor) {
+        var panel = new NordicPanel(this, R.string.home_settings);
+        var content = panel.content;
+        content.removeView(panel.heading);
+        float density = getResources().getDisplayMetrics().density;
+        int inset = Math.round(12 * density);
+        content.setPadding(inset, 0, inset, inset);
+        int width = Math.min(336, getResources().getConfiguration().screenWidthDp - 72);
+        var popup = new android.widget.PopupWindow(content, Math.round(width * density), -2, true);
+        popup.setBackgroundDrawable(androidx.core.content.ContextCompat.getDrawable(this, R.drawable.home_popup));
+        popup.setElevation(Math.round(12 * density));
+        popup.setOutsideTouchable(true);
+        popup.setOnDismissListener(() -> {
+            if (anchor.isAttachedToWindow()) anchor.requestFocus();
+        });
+        var first = panel.action(R.string.home_settings, view -> {
+            popup.dismiss();
+            showSettings(this::showHome);
+        });
+        panel.action(dashboardDragMode ? R.string.home_finish_editing : R.string.home_edit_tiles, view -> {
+            popup.dismiss();
+            dashboardDragMode = !dashboardDragMode;
+            showHome();
+        });
+        panel.action(R.string.home_hidden_tiles, view -> {
+            popup.dismiss();
+            showHiddenTiles(this::showHome);
+        });
+        panel.action(R.string.home_automations, view -> {
+            popup.dismiss();
+            showAutomations();
+        });
+        int offset = Math.round(36 * density);
+        if (anchor.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL) offset = -offset;
+        popup.showAsDropDown(anchor, offset, Math.round(10 * density), android.view.Gravity.END);
+        first.requestFocus();
+    }
+
+    private boolean isTvClient() {
+        return (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    private void showAutomations() {
+        new AutomationEditor(this, assistant, worker, this::showHome).show();
+    }
+
     private void showSettings(Runnable back) {
         backAction = back;
         NordicPanel panel = new NordicPanel(this, R.string.home_settings, true);
         status = panel.status();
         Button first = panel.action(R.string.configure, view -> configureLocal());
+        if (isTvClient()) {
+            try {
+                Intent server = serverIntent();
+                panel.action(R.string.home_open_casa_server, view -> launchServer(server));
+            } catch (ActivityNotFoundException ignored) {
+                // The client can manage a remote Home Assistant without a local server app.
+            }
+        }
         if (assistant != null) {
             panel.action(R.string.home_rename, view -> showHomeNameSettings(() -> showSettings(back)));
         }
         panel.action(R.string.home_background, view -> showBackgrounds(back));
         panel.action(R.string.home_edit_categories, view -> showCategorySettings(() -> showSettings(back)));
-        if (nfcActions.supported()) {
+        if (!isTvClient()) {
             panel.action(R.string.nfc_actions, view -> nfcActions.show(() -> showSettings(back)));
+            panel.action(R.string.home_location, view -> showHomeLocation(() -> showSettings(back)));
+            panel.action(R.string.ventilation_reminders, view -> showVentilation(() -> showSettings(back)));
         }
         panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         panel.action(R.string.devices_section, view -> showDeviceRegistry(() -> showSettings(back)));
+        panel.action(R.string.home_hidden_tiles, view -> showHiddenTiles(() -> showSettings(back)));
         if (settings.getBoolean("local_ready", false)) {
             panel.action(R.string.home_web_panel, view -> openServerPage("open_configured"));
         }
@@ -452,6 +608,11 @@ public class HomeActivity extends ComponentActivity {
         } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
             // The installed package normally provides its version through PackageManager.
         }
+        panel.status().setText(R.string.casa_credits);
+        panel.action(R.string.third_party_notices, view ->
+                new AlertDialog.Builder(this).setTitle(R.string.third_party_notices)
+                        .setMessage(R.string.third_party_summary)
+                        .setPositiveButton(R.string.close, null).show());
         var close = panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         close.requestFocus();
@@ -592,10 +753,22 @@ public class HomeActivity extends ComponentActivity {
 
     private void openServerPage(String destination) {
         try {
-            serverEntry.launch(serverIntent().putExtra(destination, true));
+            launchServer(serverIntent().putExtra(destination, true));
         } catch (ActivityNotFoundException exception) {
-            android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
+            showMissingServer();
         }
+    }
+
+    private void launchServer(Intent intent) {
+        try {
+            serverEntry.launch(intent);
+        } catch (ActivityNotFoundException | SecurityException exception) {
+            showMissingServer();
+        }
+    }
+
+    private void showMissingServer() {
+        android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void addDevice() {
@@ -656,6 +829,24 @@ public class HomeActivity extends ComponentActivity {
         var panel = new NordicPanel(this, R.string.home_integrations, true);
         var message = panel.status();
         message.setText(connection == null ? R.string.setup_required : R.string.checking);
+        var reload = panel.action(R.string.reload_matter, null);
+        reload.setVisibility(View.GONE);
+        var matterLog = panel.action(R.string.matter_log, view -> worker.execute(() -> {
+            String result;
+            try {
+                result = connection.matterDiagnostics();
+            } catch (java.io.IOException | org.json.JSONException error) {
+                result = getString(R.string.matter_log_unavailable);
+            }
+            String text = result.isBlank() ? getString(R.string.matter_log_empty) : result;
+            runOnUiThread(() -> {
+                if (view.isAttachedToWindow() && assistant == connection) {
+                    new AlertDialog.Builder(this).setTitle(R.string.matter_log).setMessage(text)
+                            .setPositiveButton(R.string.close, null).show();
+                }
+            });
+        }));
+        matterLog.setVisibility(View.GONE);
         var entries = new LinearLayout(this);
         entries.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(entries);
@@ -678,16 +869,42 @@ public class HomeActivity extends ComponentActivity {
                 if (!message.isAttachedToWindow() || assistant != connection) return;
                 message.setVisibility(installed.isEmpty() ? View.VISIBLE : View.GONE);
                 message.setText(R.string.home_integrations_empty);
-                for (var integration : installed) {
-                    var row = new TextView(this);
-                    row.setText(getString(R.string.home_integration_row, integration.title(), integration.domain(),
-                            getString("loaded".equals(integration.state())
-                                    ? R.string.home_integration_loaded : R.string.home_integration_not_loaded)));
-                    row.setTextSize(16);
-                    int gap = Math.round(8 * getResources().getDisplayMetrics().density);
-                    row.setPadding(0, gap, 0, gap);
-                    entries.addView(row);
-                }
+                installed.stream().filter(item -> item.domain().equals("matter") && !item.entryId().isEmpty())
+                        .findFirst().ifPresent(matter -> {
+                            reload.setVisibility(View.VISIBLE);
+                            matterLog.setVisibility(View.VISIBLE);
+                            reload.setOnClickListener(view -> {
+                                reload.setEnabled(false);
+                                worker.execute(() -> {
+                                    boolean success;
+                                    try {
+                                        connection.reloadIntegration(matter);
+                                        success = true;
+                                    } catch (java.io.IOException error) {
+                                        success = false;
+                                        Diagnostics.record(this, "matter_reload_failed");
+                                    }
+                                    boolean reloaded = success;
+                                    runOnUiThread(() -> {
+                                        if (!reload.isAttachedToWindow() || assistant != connection) return;
+                                        if (reloaded) showIntegrations(back);
+                                        else {
+                                            reload.setEnabled(true);
+                                            message.setText(R.string.reload_matter_failed);
+                                            message.setVisibility(View.VISIBLE);
+                                        }
+                                    });
+                                });
+                            });
+                        });
+                panel.showMenuTiles(entries, installed,
+                        item -> item.title() + "\n" + getString("loaded".equals(item.state())
+                                ? R.string.home_integration_loaded : R.string.home_integration_not_loaded),
+                        item -> new AlertDialog.Builder(this).setTitle(item.title())
+                                .setMessage(getString(R.string.home_integration_row, item.title(), item.domain(),
+                                        getString("loaded".equals(item.state())
+                                                ? R.string.home_integration_loaded : R.string.home_integration_not_loaded)))
+                                .setPositiveButton(R.string.close, null).show());
             });
         });
     }
@@ -932,6 +1149,9 @@ public class HomeActivity extends ComponentActivity {
             if (isDestroyed() || !pending[0]) return;
             pending[0] = false;
             configure(address);
+            if (!address.isEmpty() && HomeAssistant.privateIpv4(java.net.URI.create(address).getHost())) {
+                launchServerLogin(address, true);
+            }
         };
         Runnable timeout = () -> finish.accept("");
         stopDiscovery = () -> {
@@ -963,6 +1183,12 @@ public class HomeActivity extends ComponentActivity {
         }
     }
 
+    private void launchServerLogin(String address, boolean allowHttp) {
+        localLogin.launch(new Intent(this, LocalLoginActivity.class)
+                .putExtra(LocalLoginActivity.ADDRESS, address)
+                .putExtra(LocalLoginActivity.ALLOW_HTTP, allowHttp));
+    }
+
     private void configure() {
         configure(settings.getString("url", ""));
     }
@@ -984,9 +1210,17 @@ public class HomeActivity extends ComponentActivity {
                 && settings.getBoolean("local_ready", false)));
         allowHttp.setButtonTintList(android.content.res.ColorStateList.valueOf(0xff23395b));
         form.formInput(allowHttp);
-        form.action(R.string.pair_phone, view -> showPhonePairing(url, allowHttp.isChecked(),
-                () -> configure(url.getText().toString(), onboarding), onboarding));
-        form.action(R.string.save, view -> {
+        Button signIn = form.action(R.string.ha_sign_in, view -> {
+            String address = url.getText().toString().trim();
+            try {
+                new HomeAssistant(address, () -> "", allowHttp.isChecked());
+                launchServerLogin(address, allowHttp.isChecked());
+            } catch (IllegalArgumentException error) {
+                url.setError(getString(R.string.ha_invalid_url));
+            }
+        });
+        token.setVisibility(View.GONE);
+        Button tokenSave = form.action(R.string.save, view -> {
             try {
                 String address = url.getText().toString().trim();
                 String credential = token.getText().toString().trim();
@@ -1035,9 +1269,21 @@ public class HomeActivity extends ComponentActivity {
                 token.setError(getString(R.string.token_store_error));
             }
         });
+        tokenSave.setVisibility(View.GONE);
+        form.action(R.string.ha_use_token, view -> {
+            token.setVisibility(View.VISIBLE);
+            tokenSave.setVisibility(View.VISIBLE);
+            view.setVisibility(View.GONE);
+            token.requestFocus();
+        });
+        if ((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
+            form.action(R.string.pair_phone, view -> showPhonePairing(url, allowHttp.isChecked(),
+                    () -> configure(url.getText().toString(), onboarding), onboarding));
+        }
         form.show();
         if (suggestedAddress.isEmpty()) url.requestFocus();
-        else token.requestFocus();
+        else signIn.requestFocus();
     }
 
     private void showPhonePairing(EditText url, boolean allowHttp, Runnable back, boolean onboarding) {
@@ -1189,7 +1435,8 @@ public class HomeActivity extends ComponentActivity {
         LinearLayout grid = entityGrid;
         refresh.setEnabled(false);
         boolean firstSnapshot = displayedSnapshot == null;
-        boolean needsName = !homeNameLoaded;
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean needsName = lastHomeNameReadMs == 0 || now - lastHomeNameReadMs >= 20_000;
         if (firstSnapshot) status.setText(R.string.checking);
         worker.execute(() -> {
             HomeAssistant.HomeSnapshot discovered;
@@ -1211,8 +1458,14 @@ public class HomeActivity extends ComponentActivity {
                     displayedSnapshot = updated;
                     renderHome(updated);
                     if (focusFirstDevice && homeResumed) {
-                        var visible = isQuickHome() ? favoriteDevices(updated.devices()) : updated.devices();
-                        View first = visible.isEmpty() ? null : grid.findViewWithTag(visible.get(0).id());
+                        var visible = isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices()))
+                                : visibleDashboardDevices(updated.devices());
+                        View first = null;
+                        if (!isQuickHome()) {
+                            var favorites = explicitFavorites(visible);
+                            if (!favorites.isEmpty()) first = favoriteGrid.findViewWithTag(favorites.get(0).id());
+                        }
+                        if (first == null && !visible.isEmpty()) first = grid.findViewWithTag(visible.get(0).id());
                         if (!isQuickHome() && first == null && !updated.cameras().isEmpty()) {
                             first = cameraGrid.findViewWithTag(updated.cameras().get(0).id());
                         }
@@ -1221,20 +1474,22 @@ public class HomeActivity extends ComponentActivity {
                 }
                 if (!name.isEmpty()) {
                     devicePanel.heading.setText(name);
-                    homeNameLoaded = true;
+                    lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
                     homeConnectionLabel.setVisibility(updated == null ? View.GONE : View.VISIBLE);
                 }
                 int statusText = updated == null ? R.string.entity_error
-                        : isQuickHome() ? favoriteDevices(updated.devices()).isEmpty()
+                        : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
-                        : updated.devices().isEmpty() ? R.string.home_devices_empty : 0;
+                        : visibleDashboardDevices(updated.devices()).isEmpty() ? R.string.home_devices_empty : 0;
                 status.setText(statusText == 0 ? "" : getText(statusText));
                 boolean confirmingLock = confirmLockState(connection, updated);
                 refresh.setEnabled(true);
                 refresh.setVisibility(updated == null ? android.view.View.VISIBLE : android.view.View.GONE);
-                if (homeResumed) refreshHandler.postDelayed(refreshVisibleHome, confirmingLock ? 750 : 20_000);
+                long delay = updated == null ? connectionRetryMs : confirmingLock ? 750 : 20_000;
+                connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
+                if (homeResumed) refreshHandler.postDelayed(refreshVisibleHome, delay);
             });
         });
     }
@@ -1250,15 +1505,16 @@ public class HomeActivity extends ComponentActivity {
     private void renderHome(HomeAssistant.HomeSnapshot home) {
         View focus = getCurrentFocus();
         Object focusedEntity = focus == null ? null : focus.getTag();
+        var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
-            devicePanel.showEntityTiles(entityGrid, favoriteDevices(home.devices()), this::selectDevice, null);
+            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice, null, null, false);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement != null) replacement.requestFocus();
             return;
         }
         var locks = new ArrayList<HomeAssistant.Device>();
         var phones = new ArrayList<HomeAssistant.Device>();
-        for (var device : home.devices()) {
+        for (var device : visibleDevices) {
             (HomeAssistant.isLock(device.id()) ? locks : phones).add(device);
         }
         var shown = java.util.EnumSet.of(Category.ALL);
@@ -1277,19 +1533,30 @@ public class HomeActivity extends ComponentActivity {
         }
         boolean all = category == Category.ALL;
         var devices = switch (category) {
-            case ALL -> home.devices();
+            case ALL -> visibleDevices;
             case SECURITY -> locks;
             case PRESENCE -> phones;
             case CLIMATE -> java.util.List.<HomeAssistant.Device>of();
         };
         var sensors = all || category == Category.CLIMATE ? home.sensors() : java.util.List.<HomeAssistant.Sensor>of();
         var cameras = all || category == Category.SECURITY ? home.cameras() : java.util.List.<HomeAssistant.Camera>of();
+        var favorites = all ? explicitFavorites(devices) : java.util.List.<HomeAssistant.Device>of();
+        favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
+        favoriteGrid.setVisibility(favoriteHeading.getVisibility());
+        devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice,
+                (anchor, device) -> showDashboardTileMenu(anchor, device, favorites), this::reorderDashboardTile, dashboardDragMode);
+        if (!favorites.isEmpty()) {
+            devices = devices.stream().filter(device -> !favorites.contains(device))
+                    .collect(java.util.stream.Collectors.toList());
+        }
         sensorHeading.setVisibility(sensors.isEmpty() ? View.GONE : View.VISIBLE);
         sensorGrid.setVisibility(sensorHeading.getVisibility());
         devicePanel.showSensorTiles(sensorGrid, sensors);
         deviceHeading.setVisibility(devices.isEmpty() ? View.GONE : View.VISIBLE);
         entityGrid.setVisibility(deviceHeading.getVisibility());
-        devicePanel.showEntityTiles(entityGrid, devices, this::selectDevice, this::toggleFavorite);
+        var remaining = devices;
+        devicePanel.showEntityTiles(entityGrid, remaining, this::selectDevice,
+                (anchor, device) -> showDashboardTileMenu(anchor, device, remaining), this::reorderDashboardTile, dashboardDragMode);
         cameraHeading.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
         cameraGrid.setVisibility(cameraHeading.getVisibility());
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera);
@@ -1297,10 +1564,90 @@ public class HomeActivity extends ComponentActivity {
         if (observation == null) weather.setText(R.string.home_weather_unavailable);
         else weather.setText(getString(R.string.home_temperature, observation.temperature(), observation.unit()));
         if (focusedEntity instanceof String) {
-            View replacement = entityGrid.findViewWithTag(focusedEntity);
+            View replacement = favoriteGrid.findViewWithTag(focusedEntity);
+            if (replacement == null) replacement = entityGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
         }
+    }
+
+    private java.util.List<HomeAssistant.Device> visibleDashboardDevices(java.util.List<HomeAssistant.Device> devices) {
+        var hidden = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
+        return orderedDashboardDevices(devices).stream().filter(device -> !hidden.contains(device.id()))
+                .collect(java.util.stream.Collectors.toList());
+    }
+
+    private java.util.List<HomeAssistant.Device> orderedDashboardDevices(java.util.List<HomeAssistant.Device> devices) {
+        var positions = new java.util.HashMap<String, Integer>();
+        String[] order = settings.getString("dashboard_tile_order", "").split("\n");
+        for (int i = 0; i < order.length; i++) positions.putIfAbsent(order[i], i);
+        var sorted = new ArrayList<>(devices);
+        sorted.sort(java.util.Comparator.comparingInt(device -> positions.getOrDefault(device.id(), Integer.MAX_VALUE)));
+        return sorted;
+    }
+
+    private void showDashboardTileMenu(View anchor, HomeAssistant.Device device,
+                                       java.util.List<HomeAssistant.Device> group) {
+        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
+        boolean favorite = settings.getStringSet("favorite_devices", java.util.Set.of()).contains(device.id());
+        menu.getMenu().add(0, 1, 0, favorite ? R.string.home_tile_unfavorite : R.string.home_tile_favorite);
+        menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
+        int index = group.indexOf(device);
+        if (index > 0) menu.getMenu().add(0, 3, 2, R.string.home_tile_earlier);
+        if (index >= 0 && index < group.size() - 1) menu.getMenu().add(0, 4, 3, R.string.home_tile_later);
+        menu.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 1 -> toggleFavorite(device);
+                case 2 -> {
+                    setDashboardTileHidden(device, true);
+                    if (displayedSnapshot != null) renderHome(displayedSnapshot);
+                }
+                case 3 -> reorderDashboardTile(device, group.get(index - 1));
+                case 4 -> reorderDashboardTile(device, group.get(index + 1));
+                default -> { return false; }
+            }
+            return true;
+        });
+        menu.show();
+    }
+
+    private void setDashboardTileHidden(HomeAssistant.Device device, boolean hide) {
+        var hidden = new java.util.HashSet<>(settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of()));
+        if (hide) hidden.add(device.id());
+        else hidden.remove(device.id());
+        settings.edit().putStringSet("hidden_dashboard_tiles", hidden).apply();
+    }
+
+    private void showHiddenTiles(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.home_hidden_tiles, true);
+        var hidden = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
+        var devices = displayedSnapshot == null ? java.util.List.<HomeAssistant.Device>of()
+                : displayedSnapshot.devices().stream().filter(device -> hidden.contains(device.id()))
+                        .collect(java.util.stream.Collectors.toList());
+        if (devices.isEmpty()) panel.status().setText(R.string.home_hidden_tiles_empty);
+        for (var device : devices) {
+            var restore = panel.action(R.string.home_tile_restore, view -> {
+                setDashboardTileHidden(device, false);
+                showHiddenTiles(back);
+            });
+            restore.setText(getString(R.string.home_tile_restore_named, device.label()));
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void reorderDashboardTile(HomeAssistant.Device source, HomeAssistant.Device target) {
+        if (displayedSnapshot == null || source.id().equals(target.id())) return;
+        var favorites = settings.getStringSet("favorite_devices", java.util.Set.of());
+        if (category == Category.ALL && favorites.contains(source.id()) != favorites.contains(target.id())) return;
+        var order = orderedDashboardDevices(displayedSnapshot.devices()).stream()
+                .map(HomeAssistant.Device::id).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        int destination = order.indexOf(target.id());
+        if (destination < 0 || !order.remove(source.id())) return;
+        order.add(destination, source.id());
+        settings.edit().putString("dashboard_tile_order", String.join("\n", order)).apply();
+        renderHome(displayedSnapshot);
     }
 
     private java.util.List<HomeAssistant.Device> favoriteDevices(java.util.List<HomeAssistant.Device> devices) {
@@ -1309,11 +1656,14 @@ public class HomeActivity extends ComponentActivity {
                 .collect(java.util.stream.Collectors.toList());
     }
 
+    private java.util.List<HomeAssistant.Device> explicitFavorites(java.util.List<HomeAssistant.Device> devices) {
+        return settings.contains("favorite_devices") ? favoriteDevices(devices) : java.util.List.of();
+    }
+
     private void toggleFavorite(HomeAssistant.Device device) {
         var favorites = new java.util.HashSet<String>();
         var saved = settings.getStringSet("favorite_devices", null);
         if (saved != null) favorites.addAll(saved);
-        else for (var favorite : favoriteDevices(displayedSnapshot.devices())) favorites.add(favorite.id());
         int message;
         if (favorites.remove(device.id())) {
             message = R.string.home_favorite_removed;
@@ -1324,6 +1674,7 @@ public class HomeActivity extends ComponentActivity {
             message = R.string.home_favorite_added;
         }
         settings.edit().putStringSet("favorite_devices", favorites).apply();
+        if (displayedSnapshot != null && entityGrid.isAttachedToWindow()) renderHome(displayedSnapshot);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
@@ -1370,22 +1721,28 @@ public class HomeActivity extends ComponentActivity {
         var panel = new NordicPanel(this, R.string.home_device_lock, true);
         panel.heading.setText(device.label());
         panel.status().setText(deviceState(state));
-        panel.action(R.string.setup_guide_back, view -> dialog.dismiss()).requestFocus();
-        panel.action(R.string.device_history, view -> {
-            dialog.dismiss();
-            showLockHistory(device);
-        });
-        panel.action(action.label, view -> {
+        panel.compactAction(panel.content, action.label, view -> {
             dialog.dismiss();
             requestLockChange(device, action);
         });
         if (details.canOpen() && !"open".equals(state)) {
-            panel.action(R.string.home_open_door, view -> {
+            panel.compactAction(panel.content, R.string.home_open_door, view -> {
                 dialog.dismiss();
                 requestLockChange(device, LockAction.OPEN);
             });
         }
-        panel.showDialog(dialog);
+        var secondary = new LinearLayout(this);
+        var placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.topMargin = Math.round(8 * getResources().getDisplayMetrics().density);
+        panel.content.addView(secondary, placement);
+        panel.compactAction(secondary, R.string.device_history, view -> {
+            dialog.dismiss();
+            showLockHistory(device);
+        });
+        var back = panel.compactAction(secondary, R.string.setup_guide_back, view -> dialog.dismiss());
+        back.setFocusableInTouchMode(true);
+        panel.showCompactDialog(dialog);
+        back.requestFocus();
     }
 
     private void showLockHistory(HomeAssistant.Device device) {
@@ -1426,12 +1783,192 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
+    private java.util.function.Consumer<Boolean> ventilationPermissionResult;
+    private final androidx.activity.result.ActivityResultLauncher<String> ventilationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        var result = ventilationPermissionResult;
+                        ventilationPermissionResult = null;
+                        if (result != null) result.accept(granted);
+                    });
+
+    private void showVentilation(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.ventilation_reminders, true);
+        var status = panel.status();
+        status.setText(R.string.ventilation_description);
+        boolean enabled = VentilationReminders.enabled(this);
+        if (enabled) {
+            var next = panel.status();
+            var format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+                    .withLocale(getResources().getConfiguration().getLocales().get(0));
+            next.setText(getString(R.string.ventilation_next, format.format(VentilationReminders.next(this))));
+            panel.action(R.string.ventilation_disable, view -> {
+                VentilationReminders.disable(this);
+                showVentilation(back);
+            });
+        }
+        HomeAssistant connection = assistant;
+        if (connection != null) {
+            panel.action(enabled ? R.string.ventilation_refresh_location : R.string.ventilation_enable, view -> {
+                view.setEnabled(false);
+                var notifications = getSystemService(android.app.NotificationManager.class);
+                java.util.function.Consumer<Boolean> start = granted -> {
+                    if (!view.isAttachedToWindow() || isDestroyed()) return;
+                    if (!granted || !notifications.areNotificationsEnabled()) {
+                        status.setText(R.string.ventilation_notifications_needed);
+                        view.setEnabled(true);
+                        return;
+                    }
+                    status.setText(R.string.checking);
+                    worker.execute(() -> {
+                        try {
+                            double latitude = connection.homeZone().latitude();
+                            if (!Double.isFinite(latitude) || Math.abs(latitude) > 90) {
+                                throw new java.io.IOException("Invalid home latitude");
+                            }
+                            var zone = connection.homeTimeZone();
+                            runOnUiThread(() -> {
+                                if (isDestroyed() || !view.isAttachedToWindow() || assistant != connection) return;
+                                VentilationReminders.enable(this, latitude < 0, zone);
+                                showVentilation(back);
+                            });
+                        } catch (java.io.IOException | org.json.JSONException | java.time.DateTimeException error) {
+                            runOnUiThread(() -> {
+                                if (!view.isAttachedToWindow() || isDestroyed()) return;
+                                status.setText(R.string.ventilation_home_unavailable);
+                                view.setEnabled(true);
+                            });
+                        }
+                    });
+                };
+                if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    ventilationPermissionResult = start;
+                    ventilationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+                } else {
+                    start.accept(true);
+                }
+            });
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private static final String LOCATION = android.Manifest.permission.ACCESS_COARSE_LOCATION;
+    private Runnable locationPermissionResult;
+    private final androidx.activity.result.ActivityResultLauncher<String> locationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        if (granted) settings.edit().putBoolean("use_home_location", true).apply();
+                        if (locationPermissionResult != null) locationPermissionResult.run();
+                        locationPermissionResult = null;
+                    });
+
+    private void showHomeLocation(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.home_location, true);
+        panel.status().setText(R.string.home_location_explanation);
+        boolean active = settings.getBoolean("use_home_location", false)
+                && checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+        panel.action(active ? R.string.home_location_disable : R.string.home_location_enable, view -> {
+            if (active) {
+                settings.edit().putBoolean("use_home_location", false).apply();
+                showHomeLocation(back);
+            } else if (checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                settings.edit().putBoolean("use_home_location", true).apply();
+                showHomeLocation(back);
+            } else {
+                locationPermissionResult = () -> {
+                    if (view.isAttachedToWindow()) showHomeLocation(back);
+                };
+                locationPermission.launch(LOCATION);
+            }
+        });
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    void checkNearHome(HomeAssistant connection, java.util.function.Consumer<Boolean> result) {
+        var manager = getSystemService(android.location.LocationManager.class);
+        if (connection == null || isTvClient() || manager == null || !homeResumed
+                || !settings.getBoolean("use_home_location", false)
+                || checkSelfPermission(LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            result.accept(false);
+            return;
+        }
+        try {
+            String provider = android.location.LocationManager.NETWORK_PROVIDER;
+            if (android.os.Build.VERSION.SDK_INT >= 30 && manager.isProviderEnabled(provider)) {
+                var cancel = new android.os.CancellationSignal();
+                var handler = new Handler(Looper.getMainLooper());
+                Runnable timeout = () -> {
+                    cancel.cancel();
+                    result.accept(false);
+                };
+                handler.postDelayed(timeout, 4000);
+                try {
+                    manager.getCurrentLocation(provider, cancel, getMainExecutor(), location -> {
+                        if (cancel.isCanceled()) return;
+                        handler.removeCallbacks(timeout);
+                        evaluateHomeLocation(connection, location, result);
+                    });
+                } catch (IllegalArgumentException | SecurityException error) {
+                    handler.removeCallbacks(timeout);
+                    result.accept(false);
+                }
+            } else {
+                evaluateHomeLocation(connection, manager.getLastKnownLocation(provider), result);
+            }
+        } catch (IllegalArgumentException | SecurityException error) {
+            result.accept(false);
+        }
+    }
+
+    private void evaluateHomeLocation(HomeAssistant connection, android.location.Location location,
+                                      java.util.function.Consumer<Boolean> result) {
+        long age = android.os.SystemClock.elapsedRealtimeNanos()
+                - (location != null ? location.getElapsedRealtimeNanos() : 0L);
+        if (location == null || !location.hasAccuracy() || location.isFromMockProvider()
+                || age < 0 || age > 15_000_000_000L) {
+            result.accept(false);
+            return;
+        }
+        worker.execute(() -> {
+            boolean near = false;
+            try {
+                var zone = connection.homeZone();
+                if (Double.isFinite(zone.radius()) && zone.radius() > 0) {
+                    var distance = new float[1];
+                    android.location.Location.distanceBetween(location.getLatitude(), location.getLongitude(),
+                            zone.latitude(), zone.longitude(), distance);
+                    near = distance[0] + 2 * location.getAccuracy() <= zone.radius();
+                }
+            } catch (java.io.IOException | org.json.JSONException | IllegalArgumentException ignored) {
+                // Missing or unreliable location requires confirmation.
+            }
+            boolean inside = near;
+            runOnUiThread(() -> result.accept(inside && !isDestroyed() && homeResumed
+                    && assistant == connection && settings.getBoolean("use_home_location", false)
+                    && android.os.SystemClock.elapsedRealtimeNanos()
+                        - location.getElapsedRealtimeNanos() <= 15_000_000_000L));
+        });
+    }
+
     private void requestLockChange(HomeAssistant.Device device, LockAction action) {
         if (action == LockAction.LOCK || usesLocalRuntime()) {
             changeLock(device, action);
             return;
         }
         HomeAssistant connection = assistant;
+        checkNearHome(connection, near -> {
+            if (!homeResumed || isDestroyed() || assistant != connection) return;
+            if (near) changeLock(device, action);
+            else confirmRemoteLockChange(connection, device, action);
+        });
+    }
+
+    private void confirmRemoteLockChange(HomeAssistant connection, HomeAssistant.Device device, LockAction action) {
         var dialog = new android.app.Dialog(this);
         var panel = new NordicPanel(this, action.label, true);
         panel.status().setText(getString(R.string.home_lock_confirm_remote, device.label()));

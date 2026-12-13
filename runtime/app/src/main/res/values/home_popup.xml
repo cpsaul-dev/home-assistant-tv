@@ -1,0 +1,10 @@
+<resources>
+    <style name="HomePopup" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#23395b</item>
+        <item name="android:textColorPrimary">#262832</item>
+        <item name="android:popupMenuStyle">@style/HomePopupWindow</item>
+    </style>
+    <style name="HomePopupWindow" parent="android:style/Widget.Material.Light.PopupMenu">
+        <item name="android:popupBackground">@drawable/home_popup</item>
+    </style>
+</resources>

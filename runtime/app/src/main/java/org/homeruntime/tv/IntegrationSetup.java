@@ -4,11 +4,9 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.View;
-import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import org.json.JSONArray;
@@ -77,19 +75,14 @@ final class IntegrationSetup {
     }
 
     private void showMatches(NordicPanel panel, LinearLayout rows, TextView status, List<String> catalog, String query) {
-        rows.removeAllViews();
-        int count = 0;
-        for (String domain : catalog) {
-            String label = readable(domain);
-            if (!domain.contains(query) && !label.toLowerCase(Locale.ROOT).contains(query)) continue;
-            panel.categoryRow(rows, label, view -> {
-                if (busy) return;
-                rows.setVisibility(View.GONE);
-                request(status, () -> connection.beginIntegration(domain), () -> rows.setVisibility(View.VISIBLE));
-            });
-            if (++count == 24) break;
-        }
-        if (count == 0) {
+        var matches = catalog.stream().filter(domain -> domain.contains(query)
+                || readable(domain).toLowerCase(Locale.ROOT).contains(query)).limit(24).toList();
+        panel.showMenuTiles(rows, matches, IntegrationSetup::readable, domain -> {
+            if (busy) return;
+            rows.setVisibility(View.GONE);
+            request(status, () -> connection.beginIntegration(domain), () -> rows.setVisibility(View.VISIBLE));
+        });
+        if (matches.isEmpty()) {
             var empty = new TextView(activity);
             empty.setText(R.string.integration_no_matches);
             rows.addView(empty);
@@ -163,7 +156,7 @@ final class IntegrationSetup {
     private Field renderField(NordicPanel panel, JSONObject item) {
         String name = item.optString("name");
         if (name.isEmpty()) return null;
-        String label = readable(name);
+        String label = fieldLabel(name);
         boolean required = item.optBoolean("required");
         String type = item.optString("type");
         JSONObject selector = item.optJSONObject("selector");
@@ -236,20 +229,39 @@ final class IntegrationSetup {
             values.add(value);
             labels.add(title);
         }
-        var spinner = new Spinner(activity);
-        var prompt = new TextView(activity);
+        var prompt = panel.section(0);
         prompt.setText(label);
-        panel.formInput(prompt);
-        var adapter = new ArrayAdapter<>(activity, android.R.layout.simple_spinner_item, labels);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
-        spinner.setAdapter(adapter);
-        int selected = values.indexOf(initial);
-        if (selected >= 0) spinner.setSelection(selected);
-        panel.formInput(spinner);
-        return new Field(name, required, () -> {
-            int position = spinner.getSelectedItemPosition();
-            return position < 0 ? null : values.get(position);
+        int[] selected = { Math.max(0, values.indexOf(initial)) };
+        var choose = panel.action(0, view -> {
+            var dialog = new android.app.Dialog(activity);
+            var optionsPanel = new NordicPanel(activity, R.string.integration_choose, true);
+            optionsPanel.heading.setText(label);
+            for (int i = 0; i < labels.size(); i++) {
+                int index = i;
+                optionsPanel.categoryRow(optionsPanel.content, labels.get(i), option -> {
+                    selected[0] = index;
+                    ((android.widget.Button) view).setText(labels.get(index));
+                    dialog.dismiss();
+                });
+            }
+            optionsPanel.action(R.string.close, option -> dialog.dismiss());
+            optionsPanel.showDialog(dialog);
         });
+        choose.setText(labels.get(selected[0]));
+        return new Field(name, required, () -> values.get(selected[0]));
+    }
+
+    private String fieldLabel(String name) {
+        return switch (name) {
+            case "address", "device_address" -> activity.getString(R.string.integration_field_address);
+            case "host", "hostname" -> activity.getString(R.string.integration_field_host);
+            case "port" -> activity.getString(R.string.integration_field_port);
+            case "name" -> activity.getString(R.string.integration_field_name);
+            case "username" -> activity.getString(R.string.integration_field_username);
+            case "password" -> activity.getString(R.string.integration_field_password);
+            case "bindkey", "bind_key" -> activity.getString(R.string.integration_field_bindkey);
+            default -> readable(name);
+        };
     }
 
     private void showMenu(NordicPanel panel, TextView status, Object options) {
