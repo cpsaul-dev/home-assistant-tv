@@ -39,7 +39,7 @@ public class HomeActivity extends ComponentActivity {
     private LinearLayout cameraGrid;
     private TextView cameraHeading;
     private TextView deviceHeading;
-    private LinearLayout categoryRow;
+    private android.widget.HorizontalScrollView categoryStrip;
     private TextView emptyRoom;
     private String selectedRoom;
     private Runnable closeRoomDrawer;
@@ -374,7 +374,7 @@ public class HomeActivity extends ComponentActivity {
         weather.setText(R.string.home_weather_unavailable);
         conditions.addView(weather);
         if (!isQuickHome()) panel.content.addView(conditions);
-        categoryRow = new LinearLayout(this);
+        var categoryRow = new LinearLayout(this);
         for (Category option : Category.values()) {
             Button button = panel.category(categoryRow, option.label, view -> {
                 if (displayedSnapshot != null && category != option) {
@@ -386,6 +386,7 @@ public class HomeActivity extends ComponentActivity {
             button.setVisibility(View.GONE);
             categoryButtons.put(option, button);
         }
+        categoryStrip = panel.categoryStrip(categoryRow);
         status = panel.status();
         if (!isQuickHome()) {
             panel.foregroundText(status);
@@ -426,7 +427,7 @@ public class HomeActivity extends ComponentActivity {
             float density = getResources().getDisplayMetrics().density;
             placement.topMargin = Math.round(density * 8);
             placement.bottomMargin = Math.round(density * 8);
-            panel.content.addView(categoryRow, placement);
+            panel.content.addView(categoryStrip, placement);
         }
         deviceHeading = panel.section(R.string.devices_section);
         if (!isQuickHome()) panel.foregroundText(deviceHeading);
@@ -981,7 +982,7 @@ public class HomeActivity extends ComponentActivity {
                 roomSwipeCaptured = false;
                 roomSwipeX = event.getX();
                 roomSwipeY = event.getY();
-                watchingRoomSwipe = isPhoneClient() && !isQuickHome() && !guideShowing
+                watchingRoomSwipe = isPhoneClient() && !isQuickHome() && !guideShowing && closeRoomDrawer == null
                         && entityGrid != null && entityGrid.isAttachedToWindow()
                         && roomSwipeX >= 0 && roomSwipeX <= devicePanel.phoneRoomEdgeWidth();
             }
@@ -1073,27 +1074,16 @@ public class HomeActivity extends ComponentActivity {
                 new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
                         0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
         drawer.addView(fade, new LinearLayout.LayoutParams(Math.round(fadeWidth * density), -1));
-        Runnable close;
-        if (phone) {
-            var popup = new android.widget.PopupWindow(drawer, Math.round((width + fadeWidth) * density), -1, true);
-            popup.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
-            popup.setOutsideTouchable(true);
-            popup.setEnterTransition(new android.transition.Slide(android.view.Gravity.LEFT).setDuration(180));
-            popup.setExitTransition(new android.transition.Slide(android.view.Gravity.LEFT).setDuration(150));
-            popup.showAtLocation(anchor, android.view.Gravity.LEFT | android.view.Gravity.TOP, 0, 0);
-            close = popup::dismiss;
-        } else {
-            Runnable previousBack = backAction;
-            close = () -> {
-                closeRoomDrawer = null;
-                backAction = previousBack;
-                devicePanel.setRoomDrawer(null, 0);
-                if (anchor.isShown()) anchor.requestFocus();
-            };
-            closeRoomDrawer = close;
-            backAction = close;
-            devicePanel.setRoomDrawer(drawer, width);
-        }
+        Runnable previousBack = backAction;
+        Runnable close = () -> {
+            closeRoomDrawer = null;
+            backAction = previousBack;
+            devicePanel.setRoomDrawer(null, 0, null);
+            if (anchor.isShown()) anchor.requestFocus();
+        };
+        closeRoomDrawer = close;
+        backAction = close;
+        devicePanel.setRoomDrawer(drawer, width, close);
         var first = panel.roomDestination(getString(R.string.home_rooms_all_short),
                 getString(R.string.home_rooms_all), R.drawable.ic_room_home, selectedRoom == null,
                 view -> chooseRoom(close, null));
@@ -2184,7 +2174,7 @@ public class HomeActivity extends ComponentActivity {
                     .collect(java.util.stream.Collectors.toList());
         }
         renderSensors(sensors);
-        categoryRow.setVisibility(shown.size() > 1 ? View.VISIBLE : View.GONE);
+        categoryStrip.setVisibility(shown.size() > 1 ? View.VISIBLE : View.GONE);
         deviceHeading.setVisibility(devices.isEmpty() && shown.size() <= 1 ? View.GONE : View.VISIBLE);
         entityGrid.setVisibility(deviceHeading.getVisibility());
         var remaining = devices;
@@ -2398,6 +2388,13 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void selectDevice(HomeAssistant.Device device) {
+        if (device.kettle() != null) {
+            var connection = assistant;
+            if (connection != null) {
+                new KettlePanel(this, connection, device, worker, () -> assistant == connection, isQuickHome()).show();
+            }
+            return;
+        }
         if (!HomeAssistant.isLock(device.id())) {
             status.setText(getString(R.string.device_readonly, device.label(), getString(deviceState(device.state()))));
             return;

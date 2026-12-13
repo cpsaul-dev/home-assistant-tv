@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -14,11 +15,15 @@ import android.widget.TextView;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.camera.core.Camera;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.CameraState;
 import androidx.camera.core.ImageAnalysis;
 import androidx.camera.core.ImageProxy;
 import androidx.camera.core.Preview;
+import androidx.camera.core.TorchState;
+import androidx.camera.core.resolutionselector.ResolutionSelector;
+import androidx.camera.core.resolutionselector.ResolutionStrategy;
 import androidx.camera.lifecycle.ProcessCameraProvider;
 import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
@@ -44,6 +49,8 @@ public final class MatterQrActivity extends ComponentActivity {
     private PreviewView display;
     private TextView hint;
     private ImageAnalysis analysis;
+    private Camera camera;
+    private Button torch;
     private boolean wrongCodeShown;
 
     @Override protected void onCreate(Bundle state) {
@@ -56,23 +63,37 @@ public final class MatterQrActivity extends ComponentActivity {
         display.setScaleType(PreviewView.ScaleType.FIT_CENTER);
         display.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(display, new FrameLayout.LayoutParams(-1, -1));
-        var controls = new LinearLayout(this);
-        controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setBackgroundColor(0xc0101722);
-        int padding = Math.round(16 * getResources().getDisplayMetrics().density);
-        controls.setPadding(padding, padding, padding, padding);
-        hint = new TextView(this);
-        hint.setTextColor(Color.WHITE);
-        hint.setTextSize(17);
+        var viewfinder = new View(this);
+        viewfinder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        var outline = new GradientDrawable();
+        outline.setColor(Color.TRANSPARENT);
+        outline.setCornerRadius(dp(24));
+        outline.setStroke(dp(2), 0xfffaf7f1);
+        viewfinder.setBackground(outline);
+        int target = Math.min(256, Math.min(getResources().getConfiguration().screenWidthDp - 48,
+                getResources().getConfiguration().screenHeightDp / 2));
+        root.addView(viewfinder, new FrameLayout.LayoutParams(dp(target), dp(target), Gravity.CENTER));
+
+        var panel = new NordicPanel(this, R.string.home_pair_scan_qr, true);
+        panel.heading.setTextSize(24);
+        panel.content.setPadding(dp(16), dp(14), dp(16), dp(14));
+        var surface = new GradientDrawable();
+        surface.setColor(0xfffaf7f1);
+        surface.setCornerRadius(dp(24));
+        panel.content.setBackground(surface);
+        hint = panel.status();
+        hint.setTextSize(15);
         hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         hint.setText(R.string.home_pair_scan_instructions);
-        controls.addView(hint);
-        var back = new Button(this);
-        back.setAllCaps(false);
-        back.setText(R.string.setup_guide_back);
-        back.setOnClickListener(view -> finish());
-        controls.addView(back, new LinearLayout.LayoutParams(-2, -2));
-        root.addView(controls, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
+        var actions = new LinearLayout(this);
+        panel.content.addView(actions, new LinearLayout.LayoutParams(-1, -2));
+        panel.compactAction(actions, R.string.setup_guide_back, view -> finish());
+        torch = panel.compactAction(actions, R.string.home_pair_scan_torch_on, view -> toggleTorch());
+        torch.setVisibility(View.GONE);
+        var controls = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        controls.setMargins(dp(16), 0, dp(16), dp(12));
+        root.addView(panel.content, controls);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             var bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             root.setPadding(bars.left, bars.top, bars.right, bars.bottom);
@@ -98,11 +119,23 @@ public final class MatterQrActivity extends ComponentActivity {
                             ? CameraSelector.DEFAULT_BACK_CAMERA : CameraSelector.DEFAULT_FRONT_CAMERA;
                     var preview = new Preview.Builder().build();
                     preview.setSurfaceProvider(display.getSurfaceProvider());
+                    var resolution = new ResolutionSelector.Builder().setResolutionStrategy(
+                            new ResolutionStrategy(new android.util.Size(1280, 720),
+                                    ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER)).build();
                     analysis = new ImageAnalysis.Builder()
+                            .setResolutionSelector(resolution)
                             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                             .build();
                     analysis.setAnalyzer(analysisThread, this::analyze);
-                    var camera = provider.bindToLifecycle(this, selector, preview, analysis);
+                    camera = provider.bindToLifecycle(this, selector, preview, analysis);
+                    if (camera.getCameraInfo().hasFlashUnit()) {
+                        torch.setVisibility(View.VISIBLE);
+                        camera.getCameraInfo().getTorchState().observe(this, state -> {
+                            boolean enabled = state != null && state == TorchState.ON;
+                            torch.setText(enabled ? R.string.home_pair_scan_torch_off : R.string.home_pair_scan_torch_on);
+                            torch.setSelected(enabled);
+                        });
+                    }
                     camera.getCameraInfo().getCameraState().observe(this, current -> {
                         var error = current == null ? null : current.getError();
                         if (error != null && error.getCode() != CameraState.ERROR_CAMERA_IN_USE
@@ -121,6 +154,28 @@ public final class MatterQrActivity extends ComponentActivity {
         } catch (RuntimeException unavailable) {
             fallback(R.string.home_pair_scan_failed);
         }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void toggleTorch() {
+        if (camera == null || !camera.getCameraInfo().hasFlashUnit()) return;
+        var state = camera.getCameraInfo().getTorchState().getValue();
+        var operation = camera.getCameraControl().enableTorch(state == null || state != TorchState.ON);
+        torch.setEnabled(false);
+        operation.addListener(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            torch.setEnabled(true);
+            try {
+                operation.get();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            } catch (ExecutionException unavailable) {
+                hint.setText(R.string.home_pair_scan_torch_unavailable);
+            }
+        }, ContextCompat.getMainExecutor(this));
     }
 
     private void analyze(ImageProxy image) {
@@ -159,6 +214,7 @@ public final class MatterQrActivity extends ComponentActivity {
     @Override protected void onDestroy() {
         complete.set(true);
         if (analysis != null) analysis.clearAnalyzer();
+        if (camera != null && camera.getCameraInfo().hasFlashUnit()) camera.getCameraControl().enableTorch(false);
         analysisThread.shutdown();
         super.onDestroy();
     }

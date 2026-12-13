@@ -13,6 +13,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ImageView;
+import android.widget.HorizontalScrollView;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
 import android.view.ContextThemeWrapper;
@@ -38,6 +39,7 @@ final class NordicPanel {
     private ScrollView compactDialogScroll;
     private int dashboardWidth;
     private View roomDrawer;
+    private View roomDismissArea;
 
     NordicPanel(Activity activity, int title) {
         this(activity, title, false);
@@ -77,18 +79,44 @@ final class NordicPanel {
     Button category(LinearLayout row, int label, View.OnClickListener listener) {
         Button button = control(label, listener);
         button.setTextSize(14);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
+        button.setMinWidth(dp(96));
+        button.setMinimumWidth(dp(96));
         button.setMinHeight(dp(40));
         button.setMinimumHeight(0);
-        button.setPadding(dp(10), 0, dp(10), 0);
-        button.setMaxLines(2);
+        button.setPadding(dp(12), dp(3), dp(12), dp(3));
+        button.setSingleLine(true);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
         button.setGravity(Gravity.CENTER);
-        boolean narrow = activity.getResources().getConfiguration().screenWidthDp < 600;
-        var placement = new LinearLayout.LayoutParams(narrow ? 0 : dp(108), -2, narrow ? 1f : 0f);
+        var placement = new LinearLayout.LayoutParams(-2, -1);
         if (row.getChildCount() != 0) placement.setMarginStart(dp(6));
         row.addView(button, placement);
         return button;
+    }
+
+    HorizontalScrollView categoryStrip(LinearLayout row) {
+        row.setBaselineAligned(false);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int size = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+        int width = dp(96);
+        int height = dp(40);
+        for (int i = 0; i < row.getChildCount(); i++) {
+            var button = (Button) row.getChildAt(i);
+            button.measure(size, size);
+            width = Math.max(width, button.getMeasuredWidth());
+            height = Math.max(height, button.getMeasuredHeight());
+        }
+        int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
+        width = Math.min(width + dp(4), dp(Math.max(96, screenWidth - 48)));
+        for (int i = 0; i < row.getChildCount(); i++) {
+            var button = row.getChildAt(i);
+            var position = button.getLayoutParams();
+            position.width = width;
+            position.height = height;
+        }
+        var strip = new HorizontalScrollView(activity);
+        strip.setHorizontalScrollBarEnabled(false);
+        strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
+        return strip;
     }
 
     void categoryRow(LinearLayout parent, String label, View.OnClickListener listener) {
@@ -286,25 +314,44 @@ final class NordicPanel {
         return choice;
     }
 
-    void setRoomDrawer(View drawer, int widthDp) {
+    void setRoomDrawer(View drawer, int widthDp, Runnable dismissOnOutsideTap) {
         if (dashboardScroll == null || !(dashboardScroll.getParent() instanceof FrameLayout layers)) return;
+        boolean phone = !isTelevision() && activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
+        var slide = new android.transition.Slide(phone ? Gravity.LEFT : Gravity.START);
+        if (roomDrawer != null) slide.addTarget(roomDrawer);
+        if (drawer != null) slide.addTarget(drawer);
         var transition = new android.transition.TransitionSet()
-                .addTransition(new android.transition.ChangeBounds())
-                .addTransition(new android.transition.Slide(Gravity.START))
+                .addTransition(new android.transition.ChangeBounds().addTarget(dashboardScroll).addTarget(content))
+                .addTransition(new android.transition.ChangeTransform().addTarget(dashboardScroll))
+                .addTransition(slide)
                 .setDuration(180);
         android.transition.TransitionManager.beginDelayedTransition(layers, transition);
+        if (roomDismissArea != null) {
+            layers.removeView(roomDismissArea);
+            roomDismissArea = null;
+        }
         if (roomDrawer != null) layers.removeView(roomDrawer);
         roomDrawer = drawer;
-        if (drawer != null) layers.addView(drawer, new FrameLayout.LayoutParams(-2, -1,
-                Gravity.TOP | Gravity.START));
+        if (drawer != null) {
+            if (phone && dismissOnOutsideTap != null) {
+                roomDismissArea = new View(activity);
+                roomDismissArea.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                roomDismissArea.setOnClickListener(view -> dismissOnOutsideTap.run());
+                layers.addView(roomDismissArea, new FrameLayout.LayoutParams(-1, -1));
+            }
+            layers.addView(drawer, new FrameLayout.LayoutParams(-2, -1,
+                    Gravity.TOP | (phone ? Gravity.LEFT : Gravity.START)));
+        }
         var page = (FrameLayout.LayoutParams) dashboardScroll.getLayoutParams();
-        page.setMarginStart(dp(widthDp));
+        page.setMarginStart(phone ? 0 : dp(widthDp));
         dashboardScroll.setLayoutParams(page);
+        dashboardScroll.setTranslationX(phone ? dp(widthDp) : 0);
         dashboardScroll.setDescendantFocusability(drawer == null
                 ? android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS : android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         var placement = (FrameLayout.LayoutParams) content.getLayoutParams();
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
-        placement.width = drawer == null ? dashboardWidth : Math.min(dashboardWidth, dp(screenWidth - widthDp - 80));
+        placement.width = drawer == null || phone ? dashboardWidth
+                : Math.min(dashboardWidth, dp(screenWidth - widthDp - 80));
         content.setLayoutParams(placement);
         if (roomRail != null) roomRail.setVisibility(drawer == null ? View.VISIBLE : View.GONE);
     }
@@ -422,7 +469,11 @@ final class NordicPanel {
             boolean lock = device.id().startsWith("lock.");
             boolean mobile = device.id().startsWith("device_tracker.") || device.id().startsWith("person.");
             int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
-            String detail = activity.getString(HomeActivity.deviceState(device.state()));
+            boolean kettle = device.kettle() != null;
+            if (kettle) type = R.string.kettle_title;
+            String detail = kettle
+                    ? KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE))
+                    : activity.getString(HomeActivity.deviceState(device.state()));
             tile.setContentDescription(activity.getString(R.string.home_tile_description,
                     activity.getString(type), device.label(), detail));
 
@@ -430,7 +481,8 @@ final class NordicPanel {
             icon.setDuplicateParentStateEnabled(true);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             icon.setImageDrawable(actionIcon(lock ? lockIcon(device.state())
-                    : mobile ? R.drawable.ic_home_phone : R.drawable.ic_home_device, 20));
+                    : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
+                    : R.drawable.ic_home_device, 20));
             tile.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
             var description = new LinearLayout(activity);
             description.setOrientation(LinearLayout.VERTICAL);
@@ -444,7 +496,7 @@ final class NordicPanel {
             title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             description.addView(title);
             int stateLabel = HomeActivity.deviceState(device.state());
-            String compactDetail = stateLabel == R.string.home_status_unavailable
+            String compactDetail = !kettle && stateLabel == R.string.home_status_unavailable
                     ? activity.getString(R.string.home_tile_unavailable) : detail;
             description.addView(deviceTileText(compactDetail, 13, 1));
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);

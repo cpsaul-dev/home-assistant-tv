@@ -338,6 +338,9 @@
     <string name="automation_duration_seconds">Seconds</string>
     <string name="home_pair_scan_instructions">Point the camera at the Matter QR code.</string>
     <string name="home_pair_scan_permission">Allow camera access to scan the QR code, or enter the Matter code manually.</string>
+    <string name="home_pair_scan_torch_on">Turn flashlight on</string>
+    <string name="home_pair_scan_torch_off">Turn flashlight off</string>
+    <string name="home_pair_scan_torch_unavailable">The flashlight could not be changed.</string>
     <string name="home_pair_scan_wrong_qr">This QR code is not a Matter setup code.</string>
     <string name="home_device_generic">Device</string>
     <string name="home_category_accessories">Accessories</string>

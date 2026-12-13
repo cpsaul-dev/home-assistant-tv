@@ -1,12 +1,15 @@
 package org.homeruntime.tv;
 
 import com.google.zxing.BinaryBitmap;
+import com.google.zxing.DecodeHintType;
+import com.google.zxing.LuminanceSource;
 import com.google.zxing.PlanarYUVLuminanceSource;
 import com.google.zxing.ReaderException;
 import com.google.zxing.common.HybridBinarizer;
 import com.google.zxing.qrcode.QRCodeReader;
 
 import java.nio.ByteBuffer;
+import java.util.Map;
 
 final class MatterQrDecoder {
     private final QRCodeReader reader = new QRCodeReader();
@@ -33,8 +36,20 @@ final class MatterQrDecoder {
             }
         }
         var image = new PlanarYUVLuminanceSource(luminance, width, height, 0, 0, width, height, false);
+        String result = read(image);
+        if (!result.isEmpty()) return result;
+        result = read(image.invert());
+        if (!result.isEmpty()) return result;
+        int insetX = width / 8;
+        int insetY = height / 8;
+        if (insetX == 0 || insetY == 0) return "";
+        return read(image.crop(insetX, insetY, width - 2 * insetX, height - 2 * insetY));
+    }
+
+    private String read(LuminanceSource source) {
         try {
-            return reader.decode(new BinaryBitmap(new HybridBinarizer(image))).getText();
+            return reader.decode(new BinaryBitmap(new HybridBinarizer(source)),
+                    Map.of(DecodeHintType.TRY_HARDER, Boolean.TRUE)).getText();
         } catch (ReaderException notDecoded) {
             return "";
         } finally {

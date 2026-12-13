@@ -334,6 +334,9 @@
     <string name="automation_duration_seconds">Segundos</string>
     <string name="home_pair_scan_instructions">Apunta la cámara al QR de Matter.</string>
     <string name="home_pair_scan_permission">Permite el acceso a la cámara para escanear el QR o introduce el código Matter manualmente.</string>
+    <string name="home_pair_scan_torch_on">Encender linterna</string>
+    <string name="home_pair_scan_torch_off">Apagar linterna</string>
+    <string name="home_pair_scan_torch_unavailable">No se pudo cambiar el estado de la linterna.</string>
     <string name="home_pair_scan_wrong_qr">El QR leído no contiene un código de configuración Matter.</string>
     <string name="home_device_generic">Dispositivo</string>
     <string name="home_category_accessories">Accesorios</string>

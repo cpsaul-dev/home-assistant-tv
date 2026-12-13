@@ -10,7 +10,11 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 
 final class HomeAssistant {
-    record Device(String id, String label, String state) {}
+    record Device(String id, String label, String state, Kettle kettle) {
+        Device(String id, String label, String state) {
+            this(id, label, state, null);
+        }
+    }
     record LockDetails(String state, boolean canOpen) {}
     record Weather(double temperature, String unit) {}
     record Sensor(String id, String label, double value, String unit) {}
@@ -194,8 +198,9 @@ final class HomeAssistant {
     RenameTarget renameTarget(String entityId, String label) throws IOException, org.json.JSONException {
         JSONObject entry = registryEntityCommand("get", entityId, new JSONObject()).getJSONObject("result");
         String deviceId = entry.isNull("device_id") ? "" : entry.optString("device_id");
+        boolean kettle = "mikettle_ble".equals(entry.optString("platform"));
         boolean namedEntity = !entry.isNull("name") && !entry.optString("name").isBlank();
-        if (!deviceId.isEmpty() && !namedEntity && !entityId.startsWith("sensor.")) {
+        if (!deviceId.isEmpty() && !namedEntity && (!entityId.startsWith("sensor.") || kettle)) {
             for (var device : registeredDevices()) {
                 if (device.id().equals(deviceId)) return new RenameTarget(entityId, device, device.name());
             }
@@ -335,11 +340,85 @@ final class HomeAssistant {
         return attributes != null && (attributes.optInt("supported_features") & 1) != 0;
     }
 
+    private JSONArray kettleRegistry = new JSONArray();
+    private java.util.Map<String, String> kettleNames = java.util.Map.of();
+    private long kettleRegistryNextCheck;
+
+    private synchronized java.util.Map<String, Kettle> kettles(JSONArray states) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now >= kettleRegistryNextCheck) {
+            kettleRegistryNextCheck = now + 60_000;
+            try {
+                String token = credential.access();
+                if (validToken(token)) {
+                    var registry = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                            new JSONObject().put("type", "config/entity_registry/list")).getJSONArray("result");
+                    var entries = new JSONArray();
+                    for (int i = 0; i < registry.length(); i++) {
+                        var entry = registry.optJSONObject(i);
+                        if (entry != null && "mikettle_ble".equals(entry.optString("platform"))) entries.put(entry);
+                    }
+                    kettleRegistry = entries;
+                    if (entries.length() > 0) {
+                        var names = new java.util.HashMap<String, String>();
+                        for (var device : registeredDevices()) names.put(device.id(), device.name());
+                        kettleNames = java.util.Map.copyOf(names);
+                    }
+                }
+            } catch (IOException | org.json.JSONException ignored) {
+                // Older servers can still return their normal dashboard without a registry.
+            }
+        }
+        return Kettle.discover(kettleRegistry, states);
+    }
+
+    Kettle readKettle(String id) throws Exception {
+        var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        Kettle kettle = kettles(states).get(id);
+        if (kettle == null) throw new IOException("Kettle unavailable");
+        return kettle;
+    }
+
+    void changeKettle(String kettleId, Kettle.Control control, Object value) throws Exception {
+        var entity = readKettle(kettleId).entities().get(control);
+        if (entity == null || "unavailable".equals(entity.optString("state"))
+                || (!Kettle.available(entity) && !control.domain.equals("button") && !control.domain.equals("select"))) throw new IOException("Kettle control unavailable");
+        var data = new JSONObject().put("entity_id", entity.getString("entity_id"));
+        String service = switch (control.domain) {
+            case "number" -> {
+                if (!(value instanceof Double number) || !Kettle.validNumber(entity, number))
+                    throw new IllegalArgumentException("Invalid kettle setting");
+                data.put("value", number);
+                yield "set_value";
+            }
+            case "select" -> {
+                if (!(value instanceof String option) || !Kettle.validOption(entity, option))
+                    throw new IllegalArgumentException("Invalid kettle option");
+                data.put("option", option);
+                yield "select_option";
+            }
+            case "switch" -> {
+                if (!(value instanceof Boolean enabled)) throw new IllegalArgumentException("Invalid kettle switch");
+                yield enabled ? "turn_on" : "turn_off";
+            }
+            case "button" -> "press";
+            default -> throw new IllegalArgumentException("Read-only kettle entity");
+        };
+        request("/api/services/" + control.domain + "/" + service, data.toString());
+    }
+
     HomeSnapshot snapshot() throws Exception {
         JSONArray values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
         var result = new java.util.ArrayList<Device>();
         var sensors = new java.util.ArrayList<Sensor>();
         var cameras = new java.util.ArrayList<Camera>();
+        var kettleDevices = kettles(values);
+        var kettleEntities = new java.util.HashSet<String>();
+        kettleDevices.forEach((id, kettle) -> {
+            kettle.entities().values().forEach(entity -> kettleEntities.add(entity.optString("entity_id")));
+            var water = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
+            result.add(new Device(id, kettleNames.getOrDefault(kettle.deviceId(), "Xiaomi Mi Smart Kettle"), water.optString("state"), kettle));
+        });
         Weather homeWeather = null;
         Weather forecastHome = null;
         Weather firstWeather = null;
@@ -347,6 +426,7 @@ final class HomeAssistant {
         for (int i = 0; i < values.length(); i++) {
             JSONObject item = values.getJSONObject(i);
             String id = item.getString("entity_id");
+            if (kettleEntities.contains(id)) continue;
             String state = item.optString("state");
             JSONObject attributes = item.optJSONObject("attributes");
             if (isCamera(id)) {
