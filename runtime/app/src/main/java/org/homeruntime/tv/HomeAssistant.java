@@ -94,6 +94,11 @@ final class HomeAssistant {
         return new JSONObject(request("/api/config", null, 256 * 1024)).optString("location_name", "").trim();
     }
 
+    java.time.ZoneId homeTimeZone() throws IOException, org.json.JSONException {
+        String zone = new JSONObject(request("/api/config", null, 256 * 1024)).getString("time_zone");
+        return java.time.ZoneId.of(zone);
+    }
+
     void renameHome(String name) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
@@ -363,6 +368,42 @@ final class HomeAssistant {
         return state(id);
     }
 
+    record AutomationEntity(String id, String label, String state, String configId) {}
+
+    java.util.List<AutomationEntity> automationCatalog() throws IOException, org.json.JSONException {
+        var values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        var entries = new java.util.ArrayList<AutomationEntity>();
+        for (int i = 0; i < values.length(); i++) {
+            JSONObject value = values.getJSONObject(i);
+            String id = value.optString("entity_id");
+            if (!id.matches("[a-z0-9_]+\\.[a-z0-9_]+")) continue;
+            JSONObject attributes = value.getJSONObject("attributes");
+            entries.add(new AutomationEntity(id, attributes.optString("friendly_name", id),
+                    value.optString("state"), attributes.isNull("id") ? "" : attributes.optString("id")));
+        }
+        entries.sort(java.util.Comparator.comparing(AutomationEntity::label, String.CASE_INSENSITIVE_ORDER));
+        return entries;
+    }
+
+    JSONObject automationConfig(String id) throws IOException, org.json.JSONException {
+        return new JSONObject(request(automationPath(id), null, 1024 * 1024));
+    }
+
+    void saveAutomation(String id, JSONObject config) throws IOException {
+        request(automationPath(id), config.toString(), 65536);
+    }
+
+    void setAutomationEnabled(String id, boolean enabled) throws IOException, org.json.JSONException {
+        if (!isAutomation(id)) throw new IllegalArgumentException("Invalid automation entity");
+        request("/api/services/automation/" + (enabled ? "turn_on" : "turn_off"),
+                new JSONObject().put("entity_id", id).toString());
+    }
+
+    private static String automationPath(String id) {
+        if (!id.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException("Invalid automation ID");
+        return "/api/config/automation/config/" + id;
+    }
+
     private String request(String path, String body) throws IOException {
         return request(path, body, 65536);
     }
@@ -376,7 +417,8 @@ final class HomeAssistant {
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(5000);
-            connection.setReadTimeout(path.endsWith("/reload") ? 30000 : 5000);
+            connection.setReadTimeout(path.endsWith("/reload") || (body != null && path.startsWith("/api/config/automation/"))
+                    ? 30000 : 5000);
             connection.setRequestMethod(method);
             if (path.startsWith("/api/config/config_entries/flow")) {
                 connection.setRequestProperty("HA-Frontend-Base", server.resolve("/").toString().replaceFirst("/$", ""));

@@ -113,7 +113,7 @@ final class NordicPanel {
 
     TextView section(int label) {
         TextView view = new TextView(activity);
-        view.setText(label);
+        if (label != 0) view.setText(label);
         view.setTextColor(INK);
         view.setTextSize(19);
         view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -452,6 +452,34 @@ final class NordicPanel {
         return button;
     }
 
+    <T> void showMenuTiles(LinearLayout grid, java.util.List<T> items,
+                                  java.util.function.Function<T, String> label,
+                                  java.util.function.Consumer<T> select) {
+        grid.removeAllViews();
+        int columns = activity.getResources().getConfiguration().screenWidthDp >= 720 ? 3 : 2;
+        for (int first = 0; first < items.size(); first += columns) {
+            var row = new LinearLayout(activity);
+            row.setBaselineAligned(false);
+            var position = new LinearLayout.LayoutParams(-1, -2);
+            position.topMargin = dp(8);
+            grid.addView(row, position);
+            for (int column = 0; column < columns; column++) {
+                int index = first + column;
+                if (index >= items.size()) {
+                    var spacer = new LinearLayout.LayoutParams(0, 0, 1f);
+                    if (column > 0) spacer.setMarginStart(dp(8));
+                    row.addView(new View(activity), spacer);
+                    continue;
+                }
+                T item = items.get(index);
+                Button tile = compactAction(row, 0, view -> select.accept(item));
+                tile.setText(label.apply(item));
+                tile.setMinHeight(dp(62));
+                tile.setFocusableInTouchMode(isTelevision());
+            }
+        }
+    }
+
     private int contentHeight(ScrollView scroll) {
         scroll.measure(View.MeasureSpec.makeMeasureSpec(dp(550), View.MeasureSpec.AT_MOST),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
@@ -552,9 +580,13 @@ final class NordicPanel {
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
             activity.setContentView(layers);
         } else {
-            layers.removeViewAt(1);
+            layers.removeViews(1, layers.getChildCount() - 1);
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
-
+            if (android.animation.ValueAnimator.areAnimatorsEnabled()) {
+                content.setTranslationY(dp(6));
+                content.animate().translationY(0).setDuration(150)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            }
         }
     }
 

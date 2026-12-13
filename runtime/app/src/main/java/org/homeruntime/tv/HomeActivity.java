@@ -60,10 +60,11 @@ public class HomeActivity extends ComponentActivity {
     private HomeAssistant.HomeSnapshot displayedSnapshot;
     private final Handler refreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshVisibleHome = this::refreshDevices;
+    private long connectionRetryMs = 2_000;
     private TextView status;
     private TextView weather;
     private TextView homeConnectionLabel;
-    private boolean homeNameLoaded;
+    private long lastHomeNameReadMs;
     private final androidx.activity.result.ActivityResultLauncher<String> diagnosticDocument =
             Diagnostics.registerExport(this, worker, result -> {
                 if (status != null) status.setText(result);
@@ -323,10 +324,11 @@ public class HomeActivity extends ComponentActivity {
 
     private void showHome() {
         backAction = null;
+        connectionRetryMs = 2_000;
         NordicPanel panel = new NordicPanel(this, R.string.home);
         devicePanel = panel;
         displayedSnapshot = null;
-        homeNameLoaded = false;
+        lastHomeNameReadMs = 0;
         homeConnectionLabel = isQuickHome() ? null : panel.homeConnectionLabel();
         focusFirstDevice = true;
         category = Category.ALL;
@@ -545,56 +547,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showAutomations() {
-        backAction = this::showHome;
-        HomeAssistant connection = assistant;
-        var panel = new NordicPanel(this, R.string.home_automations, true);
-        status = panel.status();
-        var summary = status;
-        summary.setText(connection == null ? R.string.setup_required : R.string.checking);
-        if (connection != null) {
-            panel.action(R.string.home_edit_automations, view ->
-                    openBrowserPage("/config/automation/dashboard", R.string.home_automation_browser_missing));
-        }
-        var entries = new LinearLayout(this);
-        entries.setOrientation(LinearLayout.VERTICAL);
-        panel.content.addView(entries);
-        panel.action(R.string.setup_guide_back, view -> showHome());
-        panel.show();
-        if (connection == null) return;
-        worker.execute(() -> {
-            try {
-                var automations = connection.snapshot().automations();
-                runOnUiThread(() -> {
-                    if (!summary.isAttachedToWindow() || assistant != connection) return;
-                    summary.setText(automations.isEmpty() ? R.string.home_automations_empty : R.string.home_automations_hint);
-                    for (var automation : automations) {
-                        var button = panel.compactAction(entries, R.string.home_automation_run, view ->
-                                new AlertDialog.Builder(this).setTitle(automation.label())
-                                        .setNegativeButton(R.string.setup_guide_back, null)
-                                        .setPositiveButton(R.string.home_automation_run, (dialog, selected) ->
-                                                worker.execute(() -> {
-                                                    if (assistant != connection) return;
-                                                    int result;
-                                                    try {
-                                                        connection.triggerAutomation(automation.id());
-                                                        result = R.string.nfc_action_sent;
-                                                    } catch (java.io.IOException | org.json.JSONException error) {
-                                                        result = R.string.nfc_action_failed;
-                                                    }
-                                                    int feedback = result;
-                                                    runOnUiThread(() -> {
-                                                        if (summary.isAttachedToWindow()) summary.setText(feedback);
-                                                    });
-                                                })).show());
-                        button.setText(automation.label());
-                    }
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> {
-                    if (summary.isAttachedToWindow()) summary.setText(R.string.entity_error);
-                });
-            }
-        });
+        new AutomationEditor(this, assistant, worker, this::showHome).show();
     }
 
     private void showSettings(Runnable back) {
@@ -602,6 +555,14 @@ public class HomeActivity extends ComponentActivity {
         NordicPanel panel = new NordicPanel(this, R.string.home_settings, true);
         status = panel.status();
         Button first = panel.action(R.string.configure, view -> configureLocal());
+        if (isTvClient()) {
+            try {
+                Intent server = serverIntent();
+                panel.action(R.string.home_open_casa_server, view -> launchServer(server));
+            } catch (ActivityNotFoundException ignored) {
+                // The client can manage a remote Home Assistant without a local server app.
+            }
+        }
         if (assistant != null) {
             panel.action(R.string.home_rename, view -> showHomeNameSettings(() -> showSettings(back)));
         }
@@ -610,6 +571,7 @@ public class HomeActivity extends ComponentActivity {
         if (!isTvClient()) {
             panel.action(R.string.nfc_actions, view -> nfcActions.show(() -> showSettings(back)));
             panel.action(R.string.home_location, view -> showHomeLocation(() -> showSettings(back)));
+            panel.action(R.string.ventilation_reminders, view -> showVentilation(() -> showSettings(back)));
         }
         panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         panel.action(R.string.devices_section, view -> showDeviceRegistry(() -> showSettings(back)));
@@ -791,10 +753,22 @@ public class HomeActivity extends ComponentActivity {
 
     private void openServerPage(String destination) {
         try {
-            serverEntry.launch(serverIntent().putExtra(destination, true));
+            launchServer(serverIntent().putExtra(destination, true));
         } catch (ActivityNotFoundException exception) {
-            android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
+            showMissingServer();
         }
+    }
+
+    private void launchServer(Intent intent) {
+        try {
+            serverEntry.launch(intent);
+        } catch (ActivityNotFoundException | SecurityException exception) {
+            showMissingServer();
+        }
+    }
+
+    private void showMissingServer() {
+        android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void addDevice() {
@@ -923,16 +897,14 @@ public class HomeActivity extends ComponentActivity {
                                 });
                             });
                         });
-                for (var integration : installed) {
-                    var row = new TextView(this);
-                    row.setText(getString(R.string.home_integration_row, integration.title(), integration.domain(),
-                            getString("loaded".equals(integration.state())
-                                    ? R.string.home_integration_loaded : R.string.home_integration_not_loaded)));
-                    row.setTextSize(16);
-                    int gap = Math.round(8 * getResources().getDisplayMetrics().density);
-                    row.setPadding(0, gap, 0, gap);
-                    entries.addView(row);
-                }
+                panel.showMenuTiles(entries, installed,
+                        item -> item.title() + "\n" + getString("loaded".equals(item.state())
+                                ? R.string.home_integration_loaded : R.string.home_integration_not_loaded),
+                        item -> new AlertDialog.Builder(this).setTitle(item.title())
+                                .setMessage(getString(R.string.home_integration_row, item.title(), item.domain(),
+                                        getString("loaded".equals(item.state())
+                                                ? R.string.home_integration_loaded : R.string.home_integration_not_loaded)))
+                                .setPositiveButton(R.string.close, null).show());
             });
         });
     }
@@ -1463,7 +1435,8 @@ public class HomeActivity extends ComponentActivity {
         LinearLayout grid = entityGrid;
         refresh.setEnabled(false);
         boolean firstSnapshot = displayedSnapshot == null;
-        boolean needsName = !homeNameLoaded;
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean needsName = lastHomeNameReadMs == 0 || now - lastHomeNameReadMs >= 20_000;
         if (firstSnapshot) status.setText(R.string.checking);
         worker.execute(() -> {
             HomeAssistant.HomeSnapshot discovered;
@@ -1501,7 +1474,7 @@ public class HomeActivity extends ComponentActivity {
                 }
                 if (!name.isEmpty()) {
                     devicePanel.heading.setText(name);
-                    homeNameLoaded = true;
+                    lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
                     homeConnectionLabel.setVisibility(updated == null ? View.GONE : View.VISIBLE);
@@ -1514,7 +1487,9 @@ public class HomeActivity extends ComponentActivity {
                 boolean confirmingLock = confirmLockState(connection, updated);
                 refresh.setEnabled(true);
                 refresh.setVisibility(updated == null ? android.view.View.VISIBLE : android.view.View.GONE);
-                if (homeResumed) refreshHandler.postDelayed(refreshVisibleHome, confirmingLock ? 750 : 20_000);
+                long delay = updated == null ? connectionRetryMs : confirmingLock ? 750 : 20_000;
+                connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
+                if (homeResumed) refreshHandler.postDelayed(refreshVisibleHome, delay);
             });
         });
     }
@@ -1806,6 +1781,78 @@ public class HomeActivity extends ComponentActivity {
                 });
             }
         });
+    }
+
+    private java.util.function.Consumer<Boolean> ventilationPermissionResult;
+    private final androidx.activity.result.ActivityResultLauncher<String> ventilationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        var result = ventilationPermissionResult;
+                        ventilationPermissionResult = null;
+                        if (result != null) result.accept(granted);
+                    });
+
+    private void showVentilation(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.ventilation_reminders, true);
+        var status = panel.status();
+        status.setText(R.string.ventilation_description);
+        boolean enabled = VentilationReminders.enabled(this);
+        if (enabled) {
+            var next = panel.status();
+            var format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+                    .withLocale(getResources().getConfiguration().getLocales().get(0));
+            next.setText(getString(R.string.ventilation_next, format.format(VentilationReminders.next(this))));
+            panel.action(R.string.ventilation_disable, view -> {
+                VentilationReminders.disable(this);
+                showVentilation(back);
+            });
+        }
+        HomeAssistant connection = assistant;
+        if (connection != null) {
+            panel.action(enabled ? R.string.ventilation_refresh_location : R.string.ventilation_enable, view -> {
+                view.setEnabled(false);
+                var notifications = getSystemService(android.app.NotificationManager.class);
+                java.util.function.Consumer<Boolean> start = granted -> {
+                    if (!view.isAttachedToWindow() || isDestroyed()) return;
+                    if (!granted || !notifications.areNotificationsEnabled()) {
+                        status.setText(R.string.ventilation_notifications_needed);
+                        view.setEnabled(true);
+                        return;
+                    }
+                    status.setText(R.string.checking);
+                    worker.execute(() -> {
+                        try {
+                            double latitude = connection.homeZone().latitude();
+                            if (!Double.isFinite(latitude) || Math.abs(latitude) > 90) {
+                                throw new java.io.IOException("Invalid home latitude");
+                            }
+                            var zone = connection.homeTimeZone();
+                            runOnUiThread(() -> {
+                                if (isDestroyed() || !view.isAttachedToWindow() || assistant != connection) return;
+                                VentilationReminders.enable(this, latitude < 0, zone);
+                                showVentilation(back);
+                            });
+                        } catch (java.io.IOException | org.json.JSONException | java.time.DateTimeException error) {
+                            runOnUiThread(() -> {
+                                if (!view.isAttachedToWindow() || isDestroyed()) return;
+                                status.setText(R.string.ventilation_home_unavailable);
+                                view.setEnabled(true);
+                            });
+                        }
+                    });
+                };
+                if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    ventilationPermissionResult = start;
+                    ventilationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+                } else {
+                    start.accept(true);
+                }
+            });
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
     }
 
     private static final String LOCATION = android.Manifest.permission.ACCESS_COARSE_LOCATION;
