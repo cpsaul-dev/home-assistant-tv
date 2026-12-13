@@ -4,7 +4,7 @@
 
 <h1 align="center">Casa</h1>
 
-<p align="center"><strong>Local smart home control for Android</strong></p>
+<p align="center"><strong>Local smart home assistant server and interface for Android</strong></p>
 
 <p align="center"><a href="docs/index.md">English installation guide</a> · <a href="docs/index.es.md">Guía en español</a></p>
 
