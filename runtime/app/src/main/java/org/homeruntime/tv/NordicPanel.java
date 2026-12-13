@@ -44,7 +44,7 @@ final class NordicPanel {
         content.setPadding(inset, dp(32), inset, dp(32));
         heading = new TextView(activity);
         heading.setText(title);
-        heading.setTextSize(centered ? 36 : 40);
+        heading.setTextSize(centered ? 27 : isTelevision() ? 32 : 29);
         heading.setTypeface(Typeface.create("serif", Typeface.NORMAL));
         heading.setTextColor(INK);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
@@ -57,8 +57,8 @@ final class NordicPanel {
     }
 
     void foregroundText(TextView view) {
-        view.setTextColor(Color.WHITE);
-        view.setShadowLayer(dp(4), 0, dp(1), Color.BLACK);
+        view.setTextColor(centered ? INK : Color.WHITE);
+        view.setShadowLayer(0, 0, 0, Color.TRANSPARENT);
     }
 
     Button category(LinearLayout row, int label, View.OnClickListener listener) {
@@ -69,11 +69,11 @@ final class NordicPanel {
         button.setMinHeight(dp(40));
         button.setMinimumHeight(0);
         button.setPadding(dp(10), 0, dp(10), 0);
-        button.setSingleLine(true);
-        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setMaxLines(2);
         button.setGravity(Gravity.CENTER);
-        var placement = new LinearLayout.LayoutParams(dp(112), dp(44));
-        if (row.getChildCount() != 0) placement.setMarginStart(dp(10));
+        boolean narrow = activity.getResources().getConfiguration().screenWidthDp < 600;
+        var placement = new LinearLayout.LayoutParams(narrow ? 0 : dp(108), -2, narrow ? 1f : 0f);
+        if (row.getChildCount() != 0) placement.setMarginStart(dp(6));
         row.addView(button, placement);
         return button;
     }
@@ -165,7 +165,7 @@ final class NordicPanel {
         else header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         var label = new TextView(activity);
         label.setText(R.string.home_assistant_connected);
-        label.setTextSize(15);
+        label.setTextSize(13);
         label.setGravity(compact ? Gravity.START : Gravity.END);
         label.setMaxLines(2);
         foregroundText(label);
@@ -175,7 +175,7 @@ final class NordicPanel {
         label.setVisibility(View.GONE);
         content.addView(header, 0);
         if (width < 920) {
-            header.setPaddingRelative(0, 0, dp(96), 0);
+            header.setPaddingRelative(0, 0, dp(92), 0);
         }
         return label;
     }
@@ -208,7 +208,8 @@ final class NordicPanel {
                          java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
                          boolean dragEnabled) {
         grid.removeAllViews();
-        int columns = activity.getResources().getConfiguration().screenWidthDp >= 520 ? 2 : 1;
+        int width = activity.getResources().getConfiguration().screenWidthDp;
+        int columns = isTelevision() && width >= 720 ? 3 : width >= 360 ? 2 : 1;
         LinearLayout row = null;
         for (int i = 0; i < devices.size(); i++) {
             if (i % columns == 0) {
@@ -230,14 +231,24 @@ final class NordicPanel {
             tile.setContentDescription(activity.getString(R.string.home_tile_description,
                     activity.getString(type), device.label(), detail));
             tile.setCompoundDrawablesRelative(actionIcon(lock ? R.drawable.ic_home_lock : R.drawable.ic_home_phone,
-                    30), null, null, null);
-            tile.setCompoundDrawablePadding(dp(14));
-            tile.setMinHeight(dp(68));
+                    20), null, null, null);
+            tile.setTextSize(14);
+            tile.setCompoundDrawablePadding(dp(8));
+            tile.setMinHeight(dp(54));
+            tile.setMaxLines(4);
+            tile.setEllipsize(android.text.TextUtils.TruncateAt.END);
             tile.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-            tile.setPadding(dp(16), dp(10), dp(16), dp(10));
-            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -1, 1);
-            if (i % columns != 0) placement.setMarginStart(dp(10));
+            tile.setPadding(dp(10), dp(7), dp(10), dp(7));
+            LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
+            if (i % columns != 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
+            if (i == devices.size() - 1) {
+                for (int missing = columns - i % columns - 1; missing > 0; missing--) {
+                    var spacer = new LinearLayout.LayoutParams(0, 1, 1);
+                    spacer.setMarginStart(dp(8));
+                    row.addView(new View(activity), spacer);
+                }
+            }
             if (menu == null) continue;
             tile.setOnLongClickListener(view -> {
                 if (!dragEnabled || isTelevision() || !view.isInTouchMode()) {
@@ -396,7 +407,7 @@ final class NordicPanel {
         button.setTextSize(15);
         button.setMinHeight(dp(48));
         button.setPadding(dp(8), dp(5), dp(8), dp(5));
-        if (parent == content) {
+        if (parent.getOrientation() == LinearLayout.VERTICAL) {
             add(parent, button);
         } else {
             var rowItem = new LinearLayout.LayoutParams(0, -2, 1f);
@@ -420,10 +431,21 @@ final class NordicPanel {
         ScrollView scroll = new ScrollView(activity);
         scroll.setBackgroundColor(PAPER);
         scroll.setFillViewport(true);
+        androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll, (view, insets) -> {
+            applySafeArea(view, insets);
+            return insets;
+        });
+        scroll.post(() -> {
+            // Menus reuse the wallpaper container. A newly attached scroll view
+            // also needs the insets already delivered to that window.
+            var insets = androidx.core.view.ViewCompat.getRootWindowInsets(scroll);
+            if (insets != null) applySafeArea(scroll, insets);
+            androidx.core.view.ViewCompat.requestApplyInsets(scroll);
+        });
         FrameLayout frame = new FrameLayout(activity);
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
         int maximumWidth = centered ? 550 : 760;
-        int gutter = screenWidth >= 800 ? 96 : 32;
+        int gutter = screenWidth >= 800 ? 96 : centered ? 32 : 12;
         int width = dp(Math.min(maximumWidth, screenWidth - gutter));
         if (centered) {
             int panelInset = dp(screenWidth >= 720 ? 32 : 24);
@@ -434,9 +456,10 @@ final class NordicPanel {
         FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(width, -2,
                 centered ? Gravity.CENTER : Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         if (landscape != 0 && homeActions != null) {
-            content.setPaddingRelative(content.getPaddingStart(), 0, content.getPaddingEnd(),
+            int side = screenWidth < 600 ? dp(12) : content.getPaddingStart();
+            content.setPaddingRelative(side, 0, side,
                     content.getPaddingBottom());
-            placement.topMargin = dp(26);
+            placement.topMargin = dp(18);
             if (screenWidth >= 800) {
                 placement.gravity = Gravity.TOP | Gravity.START;
                 placement.setMarginStart(dp(40));
@@ -450,11 +473,11 @@ final class NordicPanel {
             if (homeActions.getParent() instanceof android.view.ViewGroup previousFrame) {
                 previousFrame.removeView(homeActions);
             }
-            int margin = dp(screenWidth >= 800 ? 40 : 24);
+            int margin = dp(screenWidth >= 800 ? 40 : 18);
             FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(-2, -2,
                     Gravity.TOP | Gravity.END);
             corner.setMarginEnd(margin);
-            corner.topMargin = dp(26);
+            corner.topMargin = dp(14);
             frame.addView(homeActions, corner);
         }
         scroll.addView(frame);
@@ -473,6 +496,13 @@ final class NordicPanel {
         }
         scroll.setBackgroundColor(Color.TRANSPARENT);
         showBackdrop(scroll, 0);
+    }
+
+    private static void applySafeArea(View view, androidx.core.view.WindowInsetsCompat insets) {
+        var safe = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                | androidx.core.view.WindowInsetsCompat.Type.displayCutout()
+                | androidx.core.view.WindowInsetsCompat.Type.ime());
+        view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
     }
 
     private void showBackdrop(ScrollView scroll, int landscape) {

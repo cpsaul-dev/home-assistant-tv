@@ -15,6 +15,8 @@ import java.util.concurrent.Executors;
 
 public final class LocalLoginActivity extends ComponentActivity {
     static final String PORT = "port";
+    static final String ADDRESS = "address";
+    static final String ALLOW_HTTP = "allow_http";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private WebView web;
     private boolean exchanging;
@@ -23,11 +25,23 @@ public final class LocalLoginActivity extends ComponentActivity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         int port = getIntent().getIntExtra(PORT, 0);
-        if (port < 1024 || port > 65535) {
-            finish();
+        String address = getIntent().getStringExtra(ADDRESS);
+        boolean allowHttp = address == null || getIntent().getBooleanExtra(ALLOW_HTTP, false);
+        LocalHomeLogin login;
+        try {
+            if (address == null) {
+                login = new LocalHomeLogin(port);
+            } else {
+                address = address.trim();
+                new HomeAssistant(address, () -> "", allowHttp);
+                String origin = address.endsWith("/") ? address.substring(0, address.length() - 1) : address;
+                login = new LocalHomeLogin(origin, origin);
+            }
+        } catch (IllegalArgumentException error) {
+            failed();
             return;
         }
-        LocalHomeLogin login = new LocalHomeLogin(port);
+        boolean remote = address != null;
         web = new WebView(this) {
             @Override public boolean dispatchKeyEvent(KeyEvent event) {
                 int key = event.getKeyCode();
@@ -56,7 +70,7 @@ public final class LocalLoginActivity extends ComponentActivity {
                     return true;
                 }
                 exchanging = true;
-                worker.execute(() -> exchange(login, code, port));
+                worker.execute(() -> exchange(login, code, port, remote, allowHttp));
                 return true;
             }
         });
@@ -64,18 +78,24 @@ public final class LocalLoginActivity extends ComponentActivity {
         web.loadUrl(login.authorize());
     }
 
-    private void exchange(LocalHomeLogin login, String code, int port) {
+    private void exchange(LocalHomeLogin login, String code, int port, boolean remote, boolean allowHttp) {
         try {
             String refresh = login.exchange(code);
-            new HomeAssistant(login.origin(), login.refreshable(refresh, port), true).checkConnection();
+            new HomeAssistant(login.origin(), login.refreshable(refresh), allowHttp).checkConnection();
             runOnUiThread(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 var settings = getSharedPreferences("connection", MODE_PRIVATE);
                 try {
-                    new TokenStore(settings).save(settings.edit().remove("oauth_client_origin").putString("url", login.origin())
-                            .putBoolean("http", true).putInt("oauth_client_port", port)
-                            .putBoolean("local_ready", true).putInt("local_port", port), refresh);
-                    setResult(RESULT_OK);
+                    var edit = settings.edit().putString("url", login.origin())
+                            .putBoolean("http", allowHttp);
+                    if (remote) {
+                        edit.remove("oauth_client_port").putString("oauth_client_origin", login.origin());
+                    } else {
+                        edit.remove("oauth_client_origin").putInt("oauth_client_port", port)
+                                .putBoolean("local_ready", true).putInt("local_port", port);
+                    }
+                    new TokenStore(settings).save(edit, refresh);
+                    setResult(RESULT_OK, new android.content.Intent().putExtra(ADDRESS, remote));
                     finish();
                 } catch (Exception exception) {
                     failed();

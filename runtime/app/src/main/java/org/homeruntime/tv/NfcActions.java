@@ -32,10 +32,6 @@ final class NfcActions {
         actions = activity.getSharedPreferences("nfc_actions", Context.MODE_PRIVATE);
     }
 
-    boolean supported() {
-        return adapter != null;
-    }
-
     void show(Runnable back) {
         var panel = new NordicPanel(activity, R.string.nfc_actions, true);
         var message = panel.status();
@@ -45,7 +41,17 @@ final class NfcActions {
         String origin = activity.nfcOrigin();
         HomeAssistant connection = activity.nfcConnection(origin);
         if (connection == null || adapter == null || !adapter.isEnabled()) {
-            message.setText(connection == null ? R.string.setup_required : R.string.nfc_enable);
+            message.setText(connection == null ? R.string.setup_required
+                    : adapter == null ? R.string.nfc_missing : R.string.nfc_enable);
+            if (adapter != null && !adapter.isEnabled()) {
+                panel.action(R.string.nfc_enable_button, view -> {
+                    try {
+                        activity.startActivity(new android.content.Intent(android.provider.Settings.ACTION_NFC_SETTINGS));
+                    } catch (android.content.ActivityNotFoundException ignored) {
+                        toast(R.string.nfc_enable);
+                    }
+                });
+            }
             return;
         }
         message.setText(R.string.checking);
@@ -76,7 +82,8 @@ final class NfcActions {
                             show(back);
                         }));
                         behavior.setText(activity.getString(R.string.nfc_behavior_for, stored.label(),
-                                activity.getString((stored.confirm() || HomeAssistant.isLock(stored.entity())) ? R.string.nfc_ask : R.string.nfc_direct)));
+                                activity.getString(stored.confirm() ? R.string.nfc_ask
+                                        : HomeAssistant.isLock(stored.entity()) ? R.string.nfc_direct_home : R.string.nfc_direct)));
                         var remove = panel.action(R.string.nfc_remove, view -> {
                             actions.edit().remove(id).apply();
                             show(back);
@@ -89,13 +96,9 @@ final class NfcActions {
     }
 
     private void chooseBehavior(boolean door, java.util.function.Consumer<Boolean> choice) {
-        if (door) {
-            choice.accept(true);
-            return;
-        }
         var dialog = new android.app.Dialog(activity);
         var panel = new NordicPanel(activity, R.string.nfc_behavior, true);
-        panel.action(R.string.nfc_direct, view -> {
+        panel.action(door ? R.string.nfc_direct_home : R.string.nfc_direct, view -> {
             dialog.dismiss();
             choice.accept(false);
         }).requestFocus();
@@ -156,7 +159,7 @@ final class NfcActions {
     }
 
     void handle(Intent intent) {
-        if (!supported() || prompt != null || sending.get()
+        if (adapter == null || prompt != null || sending.get()
                 || !NfcAdapter.ACTION_NDEF_DISCOVERED.equals(intent.getAction())
                 || !NfcDoorTag.MIME.equals(intent.getType())) return;
         if (!unlocked()) {
@@ -183,10 +186,18 @@ final class NfcActions {
             toast(R.string.nfc_unknown);
             return;
         }
-        if (!action.confirm() && !HomeAssistant.isLock(action.entity())) {
-            execute(action);
-            return;
-        }
+        if (action.confirm()) {
+            confirmScan(action);
+        } else if (HomeAssistant.isLock(action.entity())) {
+            activity.checkNearHome(activity.nfcConnection(action.server()), near -> {
+                if (activity.isDestroyed() || !unlocked()) return;
+                if (near) execute(action);
+                else confirmScan(action);
+            });
+        } else execute(action);
+    }
+
+    private void confirmScan(Action action) {
         var dialog = new android.app.Dialog(activity);
         prompt = dialog;
         dialog.setOnDismissListener(ignored -> prompt = null);

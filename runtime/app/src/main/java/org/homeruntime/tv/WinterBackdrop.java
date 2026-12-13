@@ -52,7 +52,7 @@ final class WinterBackdrop extends View {
         photoBounds.set(left, top, left + bitmapWidth, top + bitmapHeight);
         paint.setAlpha(255);
         canvas.drawBitmap(photo, null, photoBounds, paint);
-        canvas.drawColor(0x26202b40);
+        canvas.drawColor(0x86202b40);
 
         if (ValueAnimator.areAnimatorsEnabled()) {
             paint.setColor(Color.WHITE);

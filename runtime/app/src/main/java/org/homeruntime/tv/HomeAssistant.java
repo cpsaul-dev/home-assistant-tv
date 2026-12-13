@@ -15,7 +15,7 @@ final class HomeAssistant {
     record Weather(double temperature, String unit) {}
     record Sensor(String label, double value, String unit) {}
     record Camera(String id, String label) {}
-    record Integration(String domain, String title, String state) {}
+    record Integration(String domain, String title, String state, String entryId, String reason) {}
     record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
     record HomeSnapshot(java.util.List<Device> devices, java.util.List<Sensor> sensors,
                         java.util.List<Camera> cameras, Weather weather, java.util.List<Device> automations) {}
@@ -81,6 +81,15 @@ final class HomeAssistant {
         request("/api/", null);
     }
 
+    record HomeZone(double latitude, double longitude, double radius) {}
+
+    HomeZone homeZone() throws IOException, org.json.JSONException {
+        JSONObject attributes = new JSONObject(request("/api/states/zone.home", null))
+                .getJSONObject("attributes");
+        return new HomeZone(attributes.getDouble("latitude"), attributes.getDouble("longitude"),
+                attributes.getDouble("radius"));
+    }
+
     String homeName() throws IOException, org.json.JSONException {
         return new JSONObject(request("/api/config", null, 256 * 1024)).optString("location_name", "").trim();
     }
@@ -98,10 +107,51 @@ final class HomeAssistant {
         for (int i = 0; i < installed.length(); i++) {
             JSONObject item = installed.getJSONObject(i);
             String domain = item.optString("domain");
-            if (!domain.isEmpty()) result.add(new Integration(domain, item.optString("title", domain), item.optString("state")));
+            if (!domain.isEmpty()) result.add(new Integration(domain, item.optString("title", domain), item.optString("state"), item.optString("entry_id"),
+                    item.isNull("reason") ? "" : item.optString("reason")));
         }
         result.sort(java.util.Comparator.comparing(Integration::title, String.CASE_INSENSITIVE_ORDER));
         return result;
+    }
+
+    void reloadIntegration(Integration integration) throws IOException {
+        String id = integration.entryId();
+        if (!id.matches("[A-Za-z0-9_-]+")) throw new IOException("Invalid configuration entry");
+        request("/api/config/config_entries/entry/" + id + "/reload", "{}", 65536);
+    }
+
+    String matterDiagnostics() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        JSONArray entries = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "system_log/list")).getJSONArray("result");
+        var summary = new StringBuilder();
+        for (var entry : integrations()) {
+            if (entry.domain().equals("matter")) {
+                summary.append("Matter · ").append(entry.state());
+                if (!entry.reason().isBlank()) summary.append(": ").append(entry.reason());
+            }
+        }
+        for (int i = 0; i < entries.length() && summary.length() < 1400; i++) {
+            JSONObject item = entries.getJSONObject(i);
+            String name = item.optString("name");
+            var messages = item.optJSONArray("message");
+            if (messages == null) continue;
+            for (int j = 0; j < messages.length() && summary.length() < 1400; j++) {
+                String message = messages.optString(j);
+                if (name.startsWith("homeassistant.components.matter") || name.startsWith("matter_server")
+                        || message.toLowerCase(java.util.Locale.ROOT).contains("matter")) {
+                    if (summary.length() > 0) summary.append('\n');
+                    summary.append(message, 0, Math.min(message.length(), 400));
+                    String exception = item.optString("exception");
+                    if (!exception.isBlank()) {
+                        String last = exception.strip().replaceAll("(?s).*\\n", "");
+                        summary.append('\n').append(last, 0, Math.min(last.length(), 250));
+                    }
+                }
+            }
+        }
+        return summary.toString();
     }
 
     java.util.List<RegisteredDevice> registeredDevices() throws IOException, org.json.JSONException {
@@ -326,7 +376,7 @@ final class HomeAssistant {
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(5000);
-            connection.setReadTimeout(5000);
+            connection.setReadTimeout(path.endsWith("/reload") ? 30000 : 5000);
             connection.setRequestMethod(method);
             if (path.startsWith("/api/config/config_entries/flow")) {
                 connection.setRequestProperty("HA-Frontend-Base", server.resolve("/").toString().replaceFirst("/$", ""));
