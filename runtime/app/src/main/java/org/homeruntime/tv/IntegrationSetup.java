@@ -30,6 +30,7 @@ final class IntegrationSetup {
     private String flowId;
     private boolean closed;
     private boolean busy;
+    private boolean discovered;
 
     IntegrationSetup(HomeActivity activity, HomeAssistant connection, Executor worker, Runnable back) {
         this.activity = activity;
@@ -74,9 +75,18 @@ final class IntegrationSetup {
         });
     }
 
+    void openDiscovery(String id) {
+        discovered = true;
+        var panel = panel();
+        var status = panel.status();
+        panel.action(R.string.setup_guide_back, view -> close());
+        panel.show();
+        request(status, () -> connection.continueIntegration(id, null), () -> {});
+    }
+
     private void showMatches(NordicPanel panel, LinearLayout rows, TextView status, List<String> catalog, String query) {
         var matches = catalog.stream().filter(domain -> domain.contains(query)
-                || readable(domain).toLowerCase(Locale.ROOT).contains(query)).limit(24).toList();
+                || readable(domain).toLowerCase(Locale.ROOT).contains(query)).limit(24).collect(java.util.stream.Collectors.toList());
         panel.showMenuTiles(rows, matches, IntegrationSetup::readable, domain -> {
             if (busy) return;
             rows.setVisibility(View.GONE);
@@ -96,7 +106,7 @@ final class IntegrationSetup {
 
     private void showStep(JSONObject step) {
         if (closed || activity.isDestroyed()) {
-            cancel(step.optString("flow_id"));
+            if (!discovered) cancel(step.optString("flow_id"));
             return;
         }
         flowId = step.optString("flow_id");
@@ -324,7 +334,7 @@ final class IntegrationSetup {
 
     private void close() {
         closed = true;
-        cancel(flowId);
+        if (!discovered) cancel(flowId);
         back.run();
     }
 

@@ -193,7 +193,8 @@ final class PowerCard {
                     case EFFECT -> attributes.isNull("effect") ? "" : attributes.optString("effect");
                     default -> "";
                 };
-                button.setText(activity.getString(setting.label) + (detail.isEmpty() ? "" : " · " + detail));
+                button.setText(detail.isEmpty() ? activity.getString(setting.label)
+                        : activity.getString(R.string.power_label_detail, activity.getString(setting.label), detail));
             }
         });
     }
@@ -243,7 +244,8 @@ final class PowerCard {
         var lower = options.compactAction(row, R.string.kettle_decrease, view -> {});
         var raise = options.compactAction(row, R.string.kettle_increase, view -> {});
         Runnable update = () -> {
-            reading.setText(value[0] + (brightness ? "%" : " K"));
+            reading.setText(activity.getString(brightness ? R.string.power_brightness_percent
+                    : R.string.power_temperature_kelvin, value[0]));
             lower.setEnabled(value[0] > min);
             raise.setEnabled(value[0] < max);
         };

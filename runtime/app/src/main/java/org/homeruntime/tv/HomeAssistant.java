@@ -13,7 +13,7 @@ final class HomeAssistant {
     record Device(String id, String label, String state, Kettle kettle, boolean outlet) {}
     record LockDetails(String state, boolean canOpen) {}
     record Weather(double temperature, String unit, String condition) {}
-    record Sensor(String id, String label, double value, String unit) {}
+    record Sensor(String id, String label, double value, String unit, boolean environmental) {}
     record Camera(String id, String label, boolean available) {}
     record Integration(String domain, String title, String state, String entryId, String reason) {}
     record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
@@ -255,6 +255,27 @@ final class HomeAssistant {
         return new JSONObject(request(integrationFlowPath(flow), input == null ? null : input.toString()));
     }
 
+    record BluetoothDiscovery(String id, String label) {}
+
+    java.util.List<BluetoothDiscovery> bluetoothDiscoveries() throws IOException, org.json.JSONException {
+        var flows = registryRequest(new JSONObject().put("type", "config_entries/flow/progress")).getJSONArray("result");
+        var devices = new java.util.ArrayList<BluetoothDiscovery>();
+        for (int i = 0; i < flows.length(); i++) {
+            var flow = flows.optJSONObject(i);
+            if (flow == null) continue;
+            var context = flow.optJSONObject("context");
+            if (context == null || !"bluetooth".equals(context.optString("source"))) continue;
+            String id = flow.optString("flow_id");
+            if (!id.matches("[a-zA-Z0-9_-]+")) continue;
+            var placeholders = context.optJSONObject("title_placeholders");
+            String label = placeholders == null ? "" : RoomRegistry.value(placeholders, "name");
+            if (label.isBlank()) label = RoomRegistry.value(flow, "title");
+            if (label.isBlank()) label = flow.optString("handler").replace('_', ' ');
+            if (!label.isBlank()) devices.add(new BluetoothDiscovery(id, label));
+        }
+        return devices;
+    }
+
     void cancelIntegration(String flow) throws IOException {
         request(integrationFlowPath(flow), null, 65536, "DELETE");
     }
@@ -337,35 +358,82 @@ final class HomeAssistant {
     }
 
     private JSONArray kettleRegistry = new JSONArray();
-    private java.util.Map<String, String> kettleNames = java.util.Map.of();
-    private long kettleRegistryNextCheck;
+    private JSONArray registryEntities = new JSONArray();
+    private JSONArray registryDevices = new JSONArray();
+    private JSONArray registryAreas = new JSONArray();
+    private long registryNextCheck;
+    private RoomRegistry roomRegistry = RoomRegistry.EMPTY;
+
+    RoomRegistry roomRegistry() {
+        return roomRegistry;
+    }
+
+    private JSONObject registryRequest(JSONObject command) throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.request(server.resolve("/api/websocket").toString(), token, command, 5);
+    }
+
+    private JSONArray registryList(String type) throws IOException, org.json.JSONException {
+        return registryRequest(new JSONObject().put("type", type)).getJSONArray("result");
+    }
+
+    synchronized RoomRegistry refreshRooms() throws IOException, org.json.JSONException {
+        var entities = registryList("config/entity_registry/list");
+        registryEntities = entities;
+        var entries = new JSONArray();
+        for (int i = 0; i < entities.length(); i++) {
+            var entry = entities.optJSONObject(i);
+            if (Kettle.candidate(entry)) entries.put(entry);
+        }
+        kettleRegistry = entries;
+        try {
+            registryDevices = registryList("config/device_registry/list");
+            registryAreas = registryList("config/area_registry/list");
+        } finally {
+            // A rooms API error should not discard a successful entity visibility read.
+            roomRegistry = RoomRegistry.read(registryEntities, registryDevices, registryAreas);
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
+        }
+        return roomRegistry;
+    }
 
     private synchronized java.util.Map<String, Kettle> kettles(JSONArray states) {
-        long now = android.os.SystemClock.elapsedRealtime();
-        if (now >= kettleRegistryNextCheck) {
-            kettleRegistryNextCheck = now + 60_000;
+        if (android.os.SystemClock.elapsedRealtime() >= registryNextCheck) {
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
             try {
-                String token = credential.access();
-                if (validToken(token)) {
-                    var registry = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
-                            new JSONObject().put("type", "config/entity_registry/list")).getJSONArray("result");
-                    var entries = new JSONArray();
-                    for (int i = 0; i < registry.length(); i++) {
-                        var entry = registry.optJSONObject(i);
-                        if (Kettle.candidate(entry)) entries.put(entry);
-                    }
-                    kettleRegistry = entries;
-                    if (entries.length() > 0) {
-                        var names = new java.util.HashMap<String, String>();
-                        for (var device : registeredDevices()) names.put(device.id(), device.name());
-                        kettleNames = java.util.Map.copyOf(names);
-                    }
-                }
+                refreshRooms();
             } catch (IOException | org.json.JSONException ignored) {
-                // Older servers can still return their normal dashboard without a registry.
+                // Keep the most recent metadata if the server is temporarily unreachable.
             }
         }
         return Kettle.discover(kettleRegistry, states);
+    }
+
+    String saveRoom(String id, String name, String icon) throws IOException, org.json.JSONException {
+        var command = new JSONObject().put("type", id == null ? "config/area_registry/create" : "config/area_registry/update");
+        command.put("name", name);
+        if (icon != null) command.put("icon", icon);
+        if (id != null) command.put("area_id", id);
+        return registryRequest(command).getJSONObject("result").getString("area_id");
+    }
+
+    void deleteRoom(String id) throws IOException, org.json.JSONException {
+        registryRequest(new JSONObject().put("type", "config/area_registry/delete").put("area_id", id));
+    }
+
+    void reorderRooms(java.util.List<String> ids) throws IOException, org.json.JSONException {
+        registryRequest(new JSONObject().put("type", "config/area_registry/reorder")
+                .put("area_ids", new JSONArray(ids)));
+    }
+
+    void assignRoom(RoomRegistry.Assignment assignment, String area) throws IOException, org.json.JSONException {
+        var command = new JSONObject().put("area_id", area == null ? JSONObject.NULL : area);
+        if (assignment.device()) {
+            registryRequest(command.put("type", "config/device_registry/update").put("device_id", assignment.id()));
+        } else {
+            registryRequest(command.put("type", "config/entity_registry/update").put("entity_id", assignment.id()));
+        }
     }
 
     Kettle readKettle(String id) throws Exception {
@@ -410,11 +478,22 @@ final class HomeAssistant {
         var cameras = new java.util.ArrayList<Camera>();
         var kettleDevices = kettles(values);
         var kettleEntities = new java.util.HashSet<String>();
+        var kettleDeviceIds = new java.util.HashSet<String>();
         kettleDevices.forEach((id, kettle) -> {
+            kettleDeviceIds.add(kettle.deviceId());
             kettle.entities().values().forEach(entity -> kettleEntities.add(entity.optString("entity_id")));
+            if (roomRegistry.hidden().contains(id)) return;
             var water = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
-            result.add(new Device(id, kettleNames.getOrDefault(kettle.deviceId(), Kettle.attributes(water).optString("friendly_name", id)), water.optString("state"), kettle, false));
+            result.add(new Device(id, roomRegistry.deviceNames().getOrDefault(kettle.deviceId(), Kettle.attributes(water).optString("friendly_name", id)), water.optString("state"), kettle, false));
         });
+        var kettleSensors = new java.util.HashSet<String>();
+        var entities = registryEntities;
+        for (int i = 0; i < entities.length(); i++) {
+            var entry = entities.optJSONObject(i);
+            if (entry != null && kettleDeviceIds.contains(entry.optString("device_id"))) {
+                kettleSensors.add(entry.optString("entity_id"));
+            }
+        }
         Weather homeWeather = null;
         Weather forecastHome = null;
         Weather firstWeather = null;
@@ -422,18 +501,20 @@ final class HomeAssistant {
         for (int i = 0; i < values.length(); i++) {
             JSONObject item = values.getJSONObject(i);
             String id = item.getString("entity_id");
-            if (kettleEntities.contains(id)) continue;
+            if (kettleEntities.contains(id) || roomRegistry.hidden().contains(id)) continue;
             String state = item.optString("state");
             JSONObject attributes = item.optJSONObject("attributes");
             if (isCamera(id)) {
                 cameras.add(new Camera(id, attributes == null ? id : attributes.optString("friendly_name", id),
                         !"unavailable".equals(state) && !"unknown".equals(state)));
             }
+            String deviceClass = attributes == null ? "" : attributes.optString("device_class");
             if (id.startsWith("sensor.") && attributes != null
-                    && ENVIRONMENT_CLASSES.contains(attributes.optString("device_class"))
+                    && ENVIRONMENT_CLASSES.contains(deviceClass)
                     && !"diagnostic".equals(attributes.optString("entity_category"))) {
                 sensors.add(new Sensor(id, attributes.optString("friendly_name", id), item.optDouble("state"),
-                        attributes.optString("unit_of_measurement")));
+                        attributes.optString("unit_of_measurement"),
+                        !"aqi".equals(deviceClass) && !kettleSensors.contains(id)));
             }
             if (id.startsWith("weather.") && attributes != null
                     && !"unknown".equals(state) && !"unavailable".equals(state)) {

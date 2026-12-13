@@ -77,24 +77,28 @@ final class KettlePanel {
         }
         var bottom = controlRow();
         addControl(bottom, Kettle.Control.TURN_OFF_AFTER_BOIL, R.string.kettle_short_auto_off);
-        var advanced = new LinearLayout(activity);
-        advanced.setOrientation(LinearLayout.VERTICAL);
-        advanced.setVisibility(View.GONE);
-        details = panel.status();
-        panel.content.removeView(details);
-        advanced.addView(details);
-        details.setTextSize(14);
-        addControl(advanced, Kettle.Control.REFRESH, R.string.kettle_refresh);
-        addControl(advanced, Kettle.Control.BLE_PAUSE, R.string.kettle_ble_pause);
-        addControl(advanced, Kettle.Control.DUMP_CHARACTERISTICS, R.string.kettle_diagnostics);
-        var more = panel.compactAction(bottom, R.string.kettle_more, view -> {
-            boolean expanded = !advanced.isShown();
-            advanced.setVisibility(expanded ? View.VISIBLE : View.GONE);
-            ((Button) view).setText(expanded ? R.string.kettle_less : R.string.kettle_more);
-            panel.resizeCompactDialog(dialog);
-        });
-        more.setSingleLine(false);
-        panel.content.addView(advanced);
+        if (touchLayout) {
+            var advanced = new LinearLayout(activity);
+            advanced.setOrientation(LinearLayout.VERTICAL);
+            advanced.setVisibility(View.GONE);
+            details = panel.status();
+            panel.content.removeView(details);
+            advanced.addView(details);
+            details.setTextSize(14);
+            addControl(advanced, Kettle.Control.REFRESH, R.string.kettle_refresh);
+            addControl(advanced, Kettle.Control.BLE_PAUSE, R.string.kettle_ble_pause);
+            addControl(advanced, Kettle.Control.DUMP_CHARACTERISTICS, R.string.kettle_diagnostics);
+            var more = panel.compactAction(bottom, R.string.kettle_more, view -> {
+                boolean expanded = !advanced.isShown();
+                advanced.setVisibility(expanded ? View.VISIBLE : View.GONE);
+                ((Button) view).setText(expanded ? R.string.kettle_less : R.string.kettle_more);
+                panel.resizeCompactDialog(dialog);
+            });
+            more.setSingleLine(false);
+            panel.content.addView(advanced);
+        } else {
+            details = null;
+        }
         panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
         dialog.setOnDismissListener(ignored -> {
             handler.removeCallbacks(poll);
@@ -149,6 +153,7 @@ final class KettlePanel {
         private double step;
         private String unit = "";
 
+        @android.annotation.SuppressLint("AppCompatCustomView")
         SettingSlider(Kettle.Control control) {
             this.control = control;
             container = new LinearLayout(activity);
@@ -169,7 +174,17 @@ final class KettlePanel {
             header.addView(value);
             container.addView(header);
 
-            bar = new SeekBar(activity);
+            bar = new SeekBar(activity) {
+                @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
+                        tracking = false;
+                        dirty = false;
+                        handler.removeCallbacks(commit);
+                        render(kettle.entities().get(control));
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+            };
             bar.setContentDescription(activity.getString(control.label));
             bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff47668e));
             bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff23395b));
@@ -177,15 +192,6 @@ final class KettlePanel {
             int height = Math.round(48 * activity.getResources().getDisplayMetrics().density);
             container.addView(bar, new LinearLayout.LayoutParams(-1, height));
             bar.setOnSeekBarChangeListener(this);
-            bar.setOnTouchListener((view, event) -> {
-                if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
-                    tracking = false;
-                    dirty = false;
-                    handler.removeCallbacks(commit);
-                    render(kettle.entities().get(control));
-                }
-                return false;
-            });
 
             var limits = new LinearLayout(activity);
             var low = new TextView(activity);
@@ -395,14 +401,16 @@ final class KettlePanel {
         temperature.setText(display(activity, kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE)));
         var action = kettle.entities().get(Kettle.Control.ACTION);
         telemetry.setText(display(activity, action));
-        var lines = new java.util.ArrayList<String>();
-        for (var control : new Kettle.Control[]{Kettle.Control.MODE, Kettle.Control.TARGET_TEMPERATURE,
-                Kettle.Control.KEEP_WARM_ELAPSED}) {
-            var entity = kettle.entities().get(control);
-            if (entity != null) lines.add(activity.getString(control.label) + " · " + display(activity, entity));
+        if (details != null) {
+            var lines = new java.util.ArrayList<String>();
+            for (var control : new Kettle.Control[]{Kettle.Control.MODE, Kettle.Control.TARGET_TEMPERATURE,
+                    Kettle.Control.KEEP_WARM_ELAPSED}) {
+                var entity = kettle.entities().get(control);
+                if (entity != null) lines.add(activity.getString(control.label) + " · " + display(activity, entity));
+            }
+            lines.add(activity.getString(R.string.kettle_physical_start));
+            details.setText(String.join("\n", lines));
         }
-        lines.add(activity.getString(R.string.kettle_physical_start));
-        details.setText(String.join("\n", lines));
         sliders.forEach((control, slider) -> slider.render(kettle.entities().get(control)));
         renderPresets();
         buttons.forEach((control, button) -> {

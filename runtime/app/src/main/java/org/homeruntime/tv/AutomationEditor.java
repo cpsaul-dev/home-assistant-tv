@@ -390,7 +390,7 @@ final class AutomationEditor {
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
             default -> false;
-        }).toList();
+        }).collect(java.util.stream.Collectors.toList());
         Picker target = picker(R.string.automation_add_action, targets, false);
         String[] service = {""};
         Button action = panel.action(0, view -> {

@@ -35,4 +35,17 @@
     <string name="nfc_skip_tag">Omitir esta etiqueta</string>
     <string name="nfc_next_tag">Siguiente etiqueta</string>
     <string name="nfc_use_another_tag">Retira la etiqueta grabada y acerca otra distinta.</string>
+    <string name="home_room_local">%1$s · Local</string>
+    <string name="home_room_sync_failed">No se pudo sincronizar la habitación. Comprueba la conexión y los permisos de administrador de Home Assistant.</string>
+    <string name="home_protocol_zigbee">Zigbee</string>
+    <string name="home_protocol_matter">Matter</string>
+    <string name="home_protocol_bluetooth">Bluetooth</string>
+    <string name="home_pair_zigbee_unavailable">Home Assistant no tiene un coordinador Zigbee disponible.</string>
+    <string name="home_pair_matter_unavailable">La integración Matter no está disponible en Home Assistant.</string>
+    <string name="home_pair_bluetooth_refresh">Volver a buscar</string>
+    <string name="home_pair_bluetooth_empty">Home Assistant no ha detectado dispositivos Bluetooth pendientes de añadir.</string>
+    <string name="home_pair_bluetooth_failed">No se pudieron consultar los dispositivos detectados por Home Assistant.</string>
+    <string name="power_label_detail">%1$s · %2$s</string>
+    <string name="power_brightness_percent">%1$d%%</string>
+    <string name="power_temperature_kelvin">%1$d K</string>
 </resources>

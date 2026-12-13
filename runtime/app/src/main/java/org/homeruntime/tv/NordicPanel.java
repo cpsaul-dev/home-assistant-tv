@@ -37,7 +37,6 @@ final class NordicPanel {
     private TextView connectionIndicator;
     private ScrollView dashboardScroll;
     private ScrollView compactDialogScroll;
-    private int dashboardWidth;
     private View roomDrawer;
     private View roomDismissArea;
 
@@ -358,12 +357,16 @@ final class NordicPanel {
     void setRoomDrawer(View drawer, int widthDp, Runnable dismissOnOutsideTap) {
         if (dashboardScroll == null || !(dashboardScroll.getParent() instanceof FrameLayout layers)) return;
         boolean phone = !isTelevision() && activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
-        var slide = new android.transition.Slide(phone ? Gravity.LEFT : Gravity.START);
+        // On phones the drawer is anchored to the physical left-edge swipe.
+        @android.annotation.SuppressLint("RtlHardcoded")
+        int drawerEdge = phone ? Gravity.LEFT : Gravity.START;
+        var slide = new android.transition.Slide(drawerEdge);
         if (roomDrawer != null) slide.addTarget(roomDrawer);
         if (drawer != null) slide.addTarget(drawer);
+        var transform = new android.transition.ChangeTransform().addTarget(dashboardScroll);
+        if (isTelevision() && homeActions != null) transform.addTarget(homeActions);
         var transition = new android.transition.TransitionSet()
-                .addTransition(new android.transition.ChangeBounds().addTarget(dashboardScroll).addTarget(content))
-                .addTransition(new android.transition.ChangeTransform().addTarget(dashboardScroll))
+                .addTransition(transform)
                 .addTransition(slide)
                 .setDuration(180);
         android.transition.TransitionManager.beginDelayedTransition(layers, transition);
@@ -381,19 +384,17 @@ final class NordicPanel {
                 layers.addView(roomDismissArea, new FrameLayout.LayoutParams(-1, -1));
             }
             layers.addView(drawer, new FrameLayout.LayoutParams(-2, -1,
-                    Gravity.TOP | (phone ? Gravity.LEFT : Gravity.START)));
+                    Gravity.TOP | drawerEdge));
         }
-        var page = (FrameLayout.LayoutParams) dashboardScroll.getLayoutParams();
-        page.setMarginStart(phone ? 0 : dp(widthDp));
-        dashboardScroll.setLayoutParams(page);
-        dashboardScroll.setTranslationX(phone ? dp(widthDp) : 0);
+        int direction = phone || layers.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL ? 1 : -1;
+        int offset = dp(widthDp);
+        dashboardScroll.setTranslationX(direction * offset);
+        if (isTelevision() && homeActions != null) {
+            int extra = drawer == null ? 0 : Math.max(0, homeActions.getWidth() + dp(56) - offset);
+            homeActions.setTranslationX(direction * extra);
+        }
         dashboardScroll.setDescendantFocusability(drawer == null
                 ? android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS : android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        var placement = (FrameLayout.LayoutParams) content.getLayoutParams();
-        int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
-        placement.width = drawer == null || phone ? dashboardWidth
-                : Math.min(dashboardWidth, dp(screenWidth - widthDp - 80));
-        content.setLayoutParams(placement);
         if (roomRail != null) roomRail.setVisibility(drawer == null ? View.VISIBLE : View.GONE);
     }
 
@@ -455,6 +456,7 @@ final class NordicPanel {
         var placement = new LinearLayout.LayoutParams(dp(50), dp(50));
         placement.setMarginStart(gap);
         View action = cornerAction(label, image, listener);
+        action.setElevation(0f);
         homeActions.addView(action, placement);
         return action;
     }
@@ -492,8 +494,8 @@ final class NordicPanel {
         var previous = grid.getTag() instanceof DeviceGridLayout cached ? cached : null;
         grid.setTag(layout);
         if (previous != null && previous.columns == columns && previous.drag == dragEnabled
-                && previous.devices.stream().map(HomeAssistant.Device::id).toList()
-                    .equals(devices.stream().map(HomeAssistant.Device::id).toList())) {
+                && previous.devices.stream().map(HomeAssistant.Device::id).collect(java.util.stream.Collectors.toList())
+                    .equals(devices.stream().map(HomeAssistant.Device::id).collect(java.util.stream.Collectors.toList()))) {
             for (int i = 0; i < devices.size(); i++) {
                 if (previous.devices.get(i).equals(devices.get(i))) continue;
                 var row = (LinearLayout) grid.getChildAt(i / columns);
@@ -513,7 +515,7 @@ final class NordicPanel {
             var tile = new LinearLayout(activity);
             tile.setGravity(Gravity.CENTER_VERTICAL);
             tile.setPadding(dp(10), dp(7), dp(10), dp(7));
-            tile.setBackground(buttonBackground());
+            tile.setBackground(deviceTileBackground());
             tile.setClipToOutline(true);
             tile.setMinimumHeight(dp(48));
             tile.setFocusable(true);
@@ -602,6 +604,7 @@ final class NordicPanel {
         int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
         boolean kettle = device.kettle() != null;
         boolean light = device.id().startsWith("light.");
+        tile.setActivated((light || device.outlet()) && "on".equals(device.state()));
         if (kettle) type = R.string.kettle_title;
         if (light) type = R.string.power_light;
         if (device.outlet()) type = R.string.power_outlet;
@@ -762,6 +765,11 @@ final class NordicPanel {
             if (i % columns > 0) placement.setMarginStart(dp(8));
             row.addView(tile, placement);
         }
+        if (quickHome && row != null && sensors.size() % columns != 0) {
+            var space = new LinearLayout.LayoutParams(0, 0, 1);
+            space.setMarginStart(dp(8));
+            row.addView(new android.widget.Space(activity), space);
+        }
     }
 
     void showCameraTiles(LinearLayout grid, java.util.List<HomeAssistant.Camera> cameras,
@@ -811,6 +819,18 @@ final class NordicPanel {
         button.setTextColor(new ColorStateList(states, quickHome ? new int[]{0xffa4a4ab, INK, Color.WHITE} : new int[]{0xff625a56, Color.WHITE, INK}));
         button.setOnClickListener(listener);
         return button;
+    }
+
+    private RippleDrawable deviceTileBackground() {
+        var background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_activated, android.R.attr.state_focused},
+                shape(quickHome ? 0xffffe0ac : 0xff70491e));
+        background.addState(new int[]{android.R.attr.state_focused},
+                shape(quickHome ? 0xfff5f5f5 : INK_BLUE));
+        background.addState(new int[]{android.R.attr.state_activated},
+                shape(quickHome ? 0xff5d452b : 0xffffe0ac));
+        background.addState(new int[0], shape(quickHome ? 0x18ffffff : 0xfffffbf4));
+        return new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null);
     }
 
     private RippleDrawable buttonBackground() {
@@ -1053,7 +1073,6 @@ final class NordicPanel {
         scroll.addView(frame);
         if (homeActions != null) {
             dashboardScroll = scroll;
-            dashboardWidth = width;
         }
         if (landscape != 0) {
             scroll.setBackgroundColor(fullPage ? 0x4010151c : Color.TRANSPARENT);

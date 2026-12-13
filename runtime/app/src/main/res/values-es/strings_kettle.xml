@@ -14,7 +14,7 @@
     <string name="kettle_ble_pause">Pausar conexión Bluetooth</string>
     <string name="kettle_diagnostics">Registrar diagnóstico Bluetooth</string>
     <string name="kettle_physical_start">Para empezar a hervir, pulsa el botón del hervidor.</string>
-    <string name="kettle_advanced">Opciones avanzadas</string>
+
     <string name="kettle_sending">Enviando solicitud…</string>
     <string name="kettle_sent">Solicitud enviada a Home Assistant</string>
     <string name="kettle_read_error">No se pudo actualizar el hervidor</string>

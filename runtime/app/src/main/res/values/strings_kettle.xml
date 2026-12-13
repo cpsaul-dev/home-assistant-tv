@@ -14,7 +14,7 @@
     <string name="kettle_ble_pause">Pause Bluetooth connection</string>
     <string name="kettle_diagnostics">Write Bluetooth diagnostics to log</string>
     <string name="kettle_physical_start">Use the button on the kettle to start boiling.</string>
-    <string name="kettle_advanced">Advanced options</string>
+
     <string name="kettle_sending">Sending request…</string>
     <string name="kettle_sent">Request sent to Home Assistant</string>
     <string name="kettle_read_error">Could not update the kettle</string>

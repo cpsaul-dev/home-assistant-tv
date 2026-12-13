@@ -1,0 +1,192 @@
+# Checklist de regresiones de Hogar, Casa Server y Clean Your TV
+
+Esta lista se mantiene junto con el código. Antes de publicar, añade a la sección correspondiente cada fallo nuevo o ajuste solicitado que no tenga una prueba equivalente. Describe cómo reproducirlo, qué se espera y en qué dispositivo se comprobó.
+
+Marca cada control aplicable como **Pasa**, **Falla**, **Bloqueado** o **No aplica** y anota la versión, el equipo y la evidencia. Una prueba fallida bloquea la publicación del cambio afectado. Una prueba bloqueada requiere identificar qué quedó sin verificar y si existe una comprobación equivalente suficiente. La compilación sola no verifica interacciones con el mando, la cámara, la radio ni la escritura física de una etiqueta.
+
+## Tarjetas, categorías y Habitaciones
+
+- [ ] Con **Todo**, muestra las tarjetas del panel aunque Home Assistant informe de que están sin conexión o que su estado es desconocido. Las tarjetas ocultas explícitamente y el filtro de habitación siguen respetándose.
+- [ ] Con una sola cerradura en una fila que admite varias tarjetas, el icono, el nombre y el estado se ven completos. Repite en **Todo**, en **Cerraduras** y en la burbuja del Launcher.
+- [ ] Renombra un dispositivo de prueba de un nombre largo a uno corto y viceversa. El estado queda junto al nombre sin una línea vacía, los bordes redondeados siguen completos y las tarjetas de una misma fila se alinean.
+- [ ] Comprueba ancho de pantalla, tamaño de texto, notch, barras del sistema y márgenes de TV. Ni título, ni botones, ni submenús ni contenido al hacer scroll quedan cortados. El foco es visible y pulsar no deforma el botón.
+- [ ] Los sensores y cámaras aparecen cuando existen. Un sensor sin lectura muestra su estado y los datos auxiliares y de diagnóstico siguen fuera del panel principal. Los estados de cerradura muestran el candado correspondiente junto al texto.
+- [ ] Las categorías se sitúan en **Dispositivos**, se forman por tipo y admiten editar su contenido y restaurar la selección automática. Los favoritos, el orden y las tarjetas ocultas persisten.
+- [ ] Mantener pulsada una tarjeta abre su menú local. Comprueba nombre sincronizado con Home Assistant, favorito, ocultar y mover. El nombre de la casa procede del servidor y el fondo elegido se conserva al navegar.
+- [ ] La cortinilla de TV se abre con izquierda desde el borde y devuelve el foco con derecha o Atrás. En móvil se abre al deslizar desde la izquierda y carece de botón propio. En tablet se abre desde el lateral. Prueba el gesto Cortinilla/Atrás en un móvil con navegación gestual.
+- [ ] La cortinilla tiene borde degradado suave, ocupa poco ancho, mantiene los nombres legibles y usa el mismo foco que el panel. Mantener pulsada una habitación o **Todas** abre el editor, sin botón de lápiz permanente.
+- [ ] **Editar habitaciones** permite crear, reordenar, cambiar y eliminar. El **+** queda visible, los tipos predefinidos tienen nombre e icono y **Personalizada** deja elegir ambos. Comprueba persistencia y elimina las habitaciones de prueba.
+- [ ] La guía de inicio señala controles y gestos propios de TV, tablet y móvil. Se puede saltar y reabrir. Español e inglés siguen el idioma del sistema, con inglés como respaldo.
+
+## Launcher y mando
+
+- [ ] Abre **Hogar** desde el botón del Launcher junto a Ajustes, comprueba la burbuja de favoritos, cierra con Atrás y verifica que el foco vuelve al acceso original.
+- [ ] Comprueba arranque en frío y reapertura de la burbuja, navegación al primer dispositivo, estados sin conexión y acceso a la app completa. Las animaciones no dejan parpadeos, líneas ni contenido tapado.
+- [ ] Comprueba estilos oscuros consistentes de todas las burbujas, iconos monocromos legibles y submenús compactos de **+** y **…**. Verifica enlaces entre Hogar y Casa Server.
+
+## Onboarding y conectividad
+
+- [ ] Una instalación limpia muestra las dos rutas, conectar con un servidor existente o configurar uno local cuando la aplicación lo admite. La APK de cliente solo ofrece conexión.
+- [ ] En un servidor existente, ejecuta descubrimiento real en la red, muestra las direcciones encontradas y abre el inicio de sesión compatible con gestores de contraseñas. Comprueba conexión por URL y reintento tras cambio de IP, sin conservar resultados de descubrimiento como actuales.
+- [ ] Verifica conexión en red local y, si se cambia el acceso remoto, a través de HTTPS y Cloudflare Tunnel. Con el servidor caído, muestra un error de conexión y un reintento en lugar de una lista vacía.
+- [ ] El onboarding local informa de requisitos, privacidad y desinstalación. Solo solicita permisos en contexto y muestra progreso real y errores legibles. **Abrir Home Assistant** aparece al final. El mando permite navegar la configuración inicial.
+
+## Automatizaciones, NFC y acciones
+
+- [ ] En móvil y tablet, comprueba el permiso de ubicación aproximada desde Ajustes y desde la confirmación de una apertura o lectura NFC que admita omitirla. Aceptar el permiso mantiene la confirmación de la acción actual. Denegarlo conserva el flujo de confirmación. Android TV no pide ubicación.
+
+- [ ] Crea una automatización manual inocua, verifica guardado y recarga en Home Assistant, abre la lista, edita y borra la prueba. Una manual anterior sin disparadores ofrece **Añadir disparador**.
+- [ ] Verifica catálogo real del servidor, disparadores de dispositivo, edición visual, selección manual y refresco tras el guardado. Conserva acciones, condiciones y disparadores existentes al editar.
+- [ ] En móvil, guardar una automatización NFC prepara el código y abre la escritura. Graba una etiqueta de prueba nueva y otra reutilizada, verifica aviso de sobrescritura, lectura, ejecución y confirmación según configuración. No hay menú independiente de acciones NFC.
+- [ ] Comprueba denegación de permiso, NFC apagado, etiqueta de solo lectura y pérdida de contacto. Si la acción puede abrir una puerta, comprueba que la confirmación remota y el bloqueo de pantalla siguen respetándose.
+- [ ] En una cerradura compatible, los controles ofrecen **Desbloquear**, **Abrir puerta**, **Desbloquear y abrir** y **Bloquear** en los estados que corresponden. Verifica sincronización del estado, historial, capacidades de Matter y acciones en Automatizaciones. Para una prueba física usa un dispositivo de prueba o autorización explícita.
+- [ ] Comprueba las notificaciones y avisos que cambie la versión, incluido el permiso, el canal y el comportamiento en silencio cuando corresponda.
+
+## Matter, Zigbee, Bluetooth y cámaras
+
+- [ ] En móvil, el lector Matter reconoce QR reales con la cámara trasera y permite encender y apagar la linterna cuando el dispositivo tiene flash. Comprueba poca luz, enfoque, código girado, márgenes y recorte del sistema, contraste y controles con el estilo de Hogar, además de cancelar y volver al formulario.
+
+- [ ] Escanea un QR de Matter válido y uno ajeno, cancela y deniega el permiso de cámara. El cliente vuelve al formulario sin cerrarse y conserva la opción de código manual. Escanear no envía el alta automáticamente.
+- [ ] Comprueba detección de router Thread y alta Matter con un accesorio de prueba. Verifica que Matter se reconecta tras reiniciar o actualizar sin volver a emparejar.
+- [ ] Para Zigbee, prueba la ventana de emparejamiento con ZHA o Zigbee2MQTT y el coordinador Ethernet, según la instalación. Comprueba el error cuando no hay coordinador.
+- [ ] Si se cambia el puente BLE, confirma que recibe anuncios de más de un tipo de dispositivo y prueba al menos un dispositivo real desde Home Assistant. Verifica Matter después de la prueba de BLE.
+- [ ] Confirma en Home Assistant los adaptadores pasivo y GATT de **Puente Bluetooth**. Comprueba lectura y notificaciones con dos periféricos BLE distintos, liberación del único canal activo y que el transporte autenticado solo escucha en loopback. Valida en hardware los dispositivos que requieren vinculación Android.
+
+- [x] Hervidor Xiaomi YM-K1501EU. Casa Server reenvía BLE y Home Assistant muestra las 13 entidades de Xiaomi Kettle BLE, con una lectura real de 21 °C, un objetivo de 50 °C y un límite de 12 h. Se revisó sin escribir ajustes ni accionar el hervidor.
+- [ ] Tarjeta del hervidor en Hogar. Verificar en móvil y TV que cada dispositivo aparece como una sola tarjeta con su temperatura actual, información de estado y controles disponibles. Comprobar navegación con el mando, opciones ES/EN, valores y unidades de Home Assistant, estados sin conexión y ajuste de temperatura confirmado por una lectura posterior. «Apagar después de hervir» debe presentarse como ajuste y el inicio de ebullición debe indicarse como físico.
+
+- [ ] Si se cambian cámaras o portero, comprueba apertura del vídeo, estado sin conexión y acciones que admita ese equipo.
+
+## Casa Server y conservación de datos
+
+- [ ] Verifica que Home Assistant usa los resolutores de la red activa de Android y que las integraciones con servicios externos se recuperan después de actualizar. Comprueba Met.no, el acceso a GitHub desde Marketplace y la respuesta local y pública de Home Assistant.
+
+- [ ] Verifica que una actualización firmada migra el token guardado a Android Keystore y conserva el túnel tras otro reinicio. Prueba guardar un token nuevo, eliminarlo y distinguir un formato inválido de un rechazo de Cloudflare. Comprueba que el diagnóstico omite el token y que se retira el archivo temporal de arranque.
+
+- [ ] En la tarjeta **Servidor**, comprueba con el mando **Iniciar**, **Detener** y **Reiniciar servidor**. El reinicio recupera Home Assistant y Matter y aplica el token de Cloudflare guardado. Comprueba el acceso por la URL pública con una conexión externa.
+
+- [ ] Comprueba instalación limpia, espacio de disco, progreso observable, reinicio tras apagado y recuperación después de una caída. El usuario puede hacerlo desde la app y el mando en las configuraciones que se anuncian como compatibles.
+- [ ] Home Assistant y Matter muestran estado y hora coherentes. Al arrancar aparece **Iniciando** en amarillo. El servidor responde en el puerto configurado y la comprobación de red distingue un fallo real de una advertencia que no corresponde al runtime.
+- [ ] La actualización de la APK y la de Home Assistant preservan configuración, credenciales y dispositivos. Comprueba respaldo, recuperación de actualización fallida y que no quedan runtimes duplicados ni archivos temporales repartidos.
+- [ ] Verifica almacenamiento privado, desinstalación, diagnóstico exportable y compartible y ausencia de credenciales, códigos Matter o datos personales en los informes.
+
+## Publicación
+
+- [ ] Registra los resultados de esta lista para las áreas afectadas y adjunta capturas actuales que no incluyan datos privados.
+- [ ] Compila y verifica firma, identificador de paquete, nombre de la versión y un `versionCode` superior al de la última publicación. Prueba actualización sin borrar datos cuando el equipo ya tenga Hogar.
+- [ ] Publica cada versión validada de Hogar en GitHub Releases para que llegue por Obtainium al móvil. Usa el tag `hogar-v<VERSION>`, el título `Hogar / Home <VERSION>` y el archivo `hogar.apk` firmado. Verifica que el filtro de Obtainium seleccione esa release y que su huella SHA-256 coincida con la APK local.
+
+## Resultado de Hogar 0.3.16
+
+- **Pasa** · Compilación release, verificación de firma y metadatos de la APK, y `git diff --check`.
+- **Bloqueado** · Prueba posterior a la instalación en TCL y Google TV Streamer, pausada por el usuario. Queda por abrir el panel rápido, revisar el redondeado y la altura de una fila incompleta, confirmar el espaciado entre nombre y estado y verificar que **Todo** conserva los dispositivos sin conexión.
+- **Pendiente** · Publicación en GitHub tras la comprobación en TV.
+
+## Resultado de Casa Server 0.2.3
+
+- **Pasa** · Actualización firmada sobre la instalación del Streamer. Shroot inicia el conector con el DNS de Android a través de su opción `--dns`.
+- **Bloqueado** · El conector informa de un fallo de autenticación. La prueba externa requiere un token de conector válido y una ruta publicada.
+
+## Resultado de Casa Server 0.2.4
+
+- **Pasa** · APK firmada instalada como actualización en el Streamer. El arranque confirmó la migración a Android Keystore y la lectura del token migrado por el conector.
+- **Bloqueado** · El conector clasificó el token anterior como formato inválido. Quedan por validar el token nuevo, la segunda lectura desde Keystore y el acceso por la ruta publicada.
+
+## Resultado de Casa Server 0.2.5
+
+- **Pasa** · Actualización firmada en el Streamer. El conector se registró con la credencial conservada y la URL pública respondió HTTP 200. La configuración de prueba conservó los proxies preexistentes y añadió exclusivamente el loopback IPv4.
+
+## Orden de categorías y apertura de burbujas
+
+- [ ] En un móvil estrecho con **Todo**, **Sensores**, **Seguridad**, **Presencia** y **Accesorios**, comprueba que las pastillas mantienen el mismo tamaño, con etiquetas en una línea y esquinas completas. Desliza horizontalmente hasta la última categoría, verifica la selección y repite con texto ampliado y en tablet y TV.
+- [ ] En móvil, abre Habitaciones con el gesto desde el borde izquierdo. La cortinilla desplaza el contenido, conserva el fondo y el degradado, y devuelve el contenido a su posición al tocar fuera, elegir estancia o pulsar Atrás. Verifica que el deslizamiento de las categorías y el cierre con el mando en TV siguen funcionando.
+
+- [ ] En el panel principal, comprueba que las categorías preceden al encabezado **Dispositivos** y que las tarjetas quedan debajo. Repite con y sin sensores, favoritos y categorías visibles.
+- [ ] Abre y cierra varias veces las acciones de una cerradura con el mando y en móvil. Comprueba que la cuadrícula no salta durante la consulta inicial, que la burbuja aparece con su ancho final y que el fondo no destella. Confirma la posición del foco y verifica un error de consulta sin accionar la cerradura.
+- [ ] En una cerradura de prueba, comprueba que **Abrir puerta** suelta el pestillo directamente y que **Desbloquear y abrir** desde el estado bloqueado ejecuta una sola orden de apertura y retrae el pestillo. Si falta confirmación, comprueba que el aviso no desplaza la cabecera.
+
+
+## Resultado de Hogar 0.3.17
+
+- **Pasa** · Compilación release, lint de release, firma y metadatos de la APK.
+- **Pendiente** · Permiso contextual y confirmación de aperturas en móvil y tablet. Las comprobaciones de Hogar en TCL y Google TV Streamer siguen pausadas. Publicación pendiente de la validación.
+
+## Resultado de Hogar 0.3.18
+
+- **Pasa** · Compilación release, lint, firma, huella y metadatos. El código coloca el encabezado **Dispositivos** después de las categorías y mide cada burbuja antes de mostrarla. El enlace de importación de Obtainium admite el título, tag, versión y APK propuestos.
+- **Pendiente** · Verificar la animación en los equipos y la secuencia combinada con una cerradura autorizada. El usuario confirmó que **Abrir puerta** funciona por separado y que la versión anterior solo desbloqueaba con la acción combinada. La APK de 0.3.18 está preparada localmente.
+
+## Resultado de Hogar 0.3.19
+
+- **Pasa** · Compilación, lint, firma y huella. Actualización en el Streamer y apertura de Hogar con el código de versión 25. La tarjeta y el editor de automatizaciones usan una única llamada de apertura para la acción combinada. El editor reconoce la secuencia de dos pasos de automatizaciones anteriores.
+- **Publicado por indicación del usuario** · GitHub Releases contiene la APK firmada para Obtainium. La huella del archivo publicado coincide con la APK local. Sigue pendiente probar la acción combinada desde bloqueado con la Aqara presente.
+
+## Resultado de Hogar 0.3.20
+
+- **Pasa** · Compilación release, lint, firma y huella. Revisión estática de la tira de categorías y del desplazamiento de la cortinilla.
+- **Pendiente** · Comprobación visual y gestos en móvil y tablet, y comprobación con el mando en TV.
+
+## Hogar 0.3.22 · Hervidor Xiaomi
+
+- **Pasa** · Google TV Streamer con APK de producción firmada. El mando abrió la tarjeta y aplicó 51 °C como temperatura para mantener caliente. «Actualizar estado» volvió a leer los 51 °C por Bluetooth. Se restauró y verificó el valor original de 50 °C. El hervidor permaneció en reposo.
+- **Pasa** · Emulador Android móvil con APK debug y servidor simulado. La tarjeta agrupó los controles, mostró 21 °C y el editor táctil guardó 51 °C, que se leyó de nuevo desde el servidor. La captura comprobó el contraste, la jerarquía visual y el redondeo de los controles.
+- **Pasa** · GitHub Releases publicó `hogar-v0.3.22` con `hogar.apk` firmado y `versionCode 28`. El título y el archivo coinciden con el filtro registrado para Obtainium y la huella SHA-256 publicada coincide con la APK local.
+
+## Hogar 0.3.23 · Enchufes, bombillas y panel móvil
+
+- [ ] Enchufe e interruptor. Abrir la tarjeta con toque o mando, comprobar encendido y apagado en un dispositivo de prueba y verificar el estado posterior. El estado no disponible bloquea las órdenes.
+- [ ] Bombillas. Una bombilla básica solo ofrece encendido y apagado. Una regulable expone brillo, y temperatura de blanco, colores o efectos aparecen según las capacidades informadas por Home Assistant.
+- [ ] Panel móvil. Los dispositivos con los mismos identificadores y orden conservan sus vistas al cambiar un estado. Las categorías siguen en una sola fila horizontal y se alinean al terminar el gesto. Los nombres largos, estados y bordes de las tarjetas se mantienen legibles.
+- [ ] Sensores debajo de categorías. El nombre de la casa, el tiempo, las categorías y los dispositivos se desplazan juntos al recorrer una casa larga. El icono del tiempo acompaña a la temperatura.
+- [ ] Cortinilla móvil. El deslizamiento horizontal hacia la derecha abre Habitaciones desde el centro del panel sin interceptar el desplazamiento vertical ni un gesto para retroceder en las categorías. El título se alinea con la cabecera de Casa y Todo queda debajo con margen.
+
+**Resultado 0.3.23**. Pasaron la compilación, lint y las pruebas unitarias, y la APK firmada pasó la verificación de huella. En móvil debug con Home Assistant simulado se verificó encendido y apagado de un enchufe, lectura de brillo al 55 %, controles según la bombilla, alineación y desplazamiento horizontal de categorías, orden de Sensores, icono del tiempo, apertura de Habitaciones por gesto central y desplazamiento vertical de la cabecera. Los cambios de color, temperatura de blanco y efectos se revisaron como opciones visibles, y queda pendiente probar su escritura en bombillas reales.
+
+## Hogar 0.3.24 · Tarjeta compacta y botón del enchufe
+
+- [ ] Hervidor. La temperatura domina la tarjeta, el estado ocupa una línea y los ajustes conservan sus acciones en controles de dos columnas. Opciones muestra la información secundaria, la actualización y los controles Bluetooth. Probar con toque y comprobar que el editor sigue guardando el ajuste.
+- [ ] Enchufe. Con una respuesta lenta, Encender y Apagar conservan posición y contraste durante el envío, sin una orden duplicada por pulsaciones repetidas. El texto sigue el estado leído del servidor.
+- [ ] Casa y automatizaciones. Al recrear la actividad o abrir de nuevo Hogar, las tarjetas previamente cargadas se muestran desde la caché de esa conexión mientras se consulta el servidor. La lista de automatizaciones y su desplazamiento se restauran al recrear la actividad. Cambiar de conexión invalida la caché.
+- [ ] Sensores. Mantener pulsado permite mover antes o después, ocultar y renombrar. El orden permanece al reabrir Hogar y el sensor oculto puede volver desde Tarjetas ocultas.
+- [ ] Habitaciones. El icono y el texto forman un solo botón visible y el foco usa el mismo contraste que la pantalla principal. Los nombres largos tienen espacio para dos líneas.
+
+**Resultado 0.3.24 en debug**. Pasaron el ajuste del hervidor y la expansión de Opciones. El botón del enchufe tuvo los mismos límites antes, durante y después de una respuesta simulada lenta, y cambió a Encender tras apagar. Pasaron el gesto de Habitaciones y mover y ocultar un sensor de prueba.
+La lista de automatizaciones sobrevivió al segundo plano y a la recreación de la actividad sin red. En arranque en frío sin red, Hogar mostró la última Casa con sus tarjetas. Se recuperó el sensor oculto y el carrusel mostró pastillas completas en sus dos extremos.
+
+## Hogar 0.3.25 · Deslizadores del hervidor
+
+- [ ] En teléfono y tablet, comprobar que los deslizadores visibles muestran su valor y sus límites reales. Arrastrar temperatura y duración. Cada cambio se envía al soltar, y la lectura posterior coincide con el servidor. Un gesto táctil cancelado no cambia el valor.
+- [ ] En TV, conservar el editor de pasos, el foco del mando y el panel de opciones. En todos los formatos, un hervidor fuera de línea bloquea los ajustes.
+- [ ] Tarjetas por capacidad. Una integración de hervidor con otro nombre puede usar los mismos controles si publica las entidades de temperatura actual, temperatura de mantenimiento y duración bajo el mismo dispositivo. Las bombillas y cerraduras usan el dominio de Home Assistant y permiten solo los ajustes o funciones que declara la entidad.
+
+**Resultado 0.3.25**. Con Home Assistant simulado, el hervidor de integración genérica mostró controles de temperatura y duración. Se verificaron ambos deslizadores y la persistencia tras reabrir en tamaño de móvil, y se volvió a cambiar y leer la temperatura en tamaño de tablet. Pasaron compilación, lint y pruebas unitarias. La rama de TV conserva sus editores de pasos, sin una nueva prueba física en esta versión.
+Dos bombillas de prueba mostraron únicamente sus capacidades respectivas. Dos cerraduras simuladas mostraron el control de pestillo solo en la entidad que declaró esa función. No se enviaron órdenes a las cerraduras.
+
+## Hogar 0.3.26 · Preajustes de temperatura
+
+- [ ] En teléfono y tablet, comprobar que aparecen los preajustes reales de la entidad y que la temperatura cambia al seleccionar uno. El deslizador de temperatura queda en Personalizado y respeta los límites y pasos del dispositivo. La duración conserva su deslizador. Si el hervidor carece de preajustes, el deslizador permanece visible.
+- **Pasa** · En la APK debug con servidor simulado, los cinco preajustes aparecieron como botones. Se verificaron 80 °C y 70 °C desde móvil, 90 °C desde tablet y un valor intermedio guardado desde Personalizado. La temperatura volvió a leerse del servidor en cada caso. Pasaron compilación, lint y firma.
+
+## Hogar 0.3.27 · Acciones rápidas y varias etiquetas NFC
+
+- [ ] En teléfono y tablet, un toque en una luz o un enchufe cambia el estado una sola vez. Mantener pulsado abre detalles y ajustes disponibles sin enviar un cambio de encendido. Desde detalles se puede crear una automatización con la entidad ya seleccionada y abrir la gestión de la tarjeta.
+- [ ] En TV, pulsar OK brevemente ejecuta el toque y mantener OK abre detalles sin ejecutar el toque al soltar. Una pulsación cancelada o que pierde el foco no acciona el dispositivo.
+- [ ] Una automatización acepta varias etiquetas NFC como disparadores independientes. Al guardar, Hogar permite grabar cada etiqueta pendiente o saltarla, y pide una etiqueta distinta si la anterior sigue detectándose. Los disparadores y las etiquetas previamente grabadas se conservan al editar.
+
+**Resultado 0.3.27**. En móvil debug con Home Assistant simulado, un toque encendió y apagó el enchufe. La pulsación larga abrió los detalles sin emitir otra orden. El editor abrió la automatización con el enchufe seleccionado y Home Assistant simulado recibió dos disparadores NFC con IDs distintos. La grabación física de las etiquetas y la prueba con un mando TV físico quedan pendientes.
+En tamaño tablet, la pulsación larga abrió los ajustes de brillo sin accionar la bombilla y un toque encendió la bombilla básica. Se borraron el directorio de migración temporal y la captura antigua del Streamer. Home Assistant respondió HTTP 200 después de la limpieza.
+
+## Hogar 0.3.28 · Áreas y visibilidad de Home Assistant
+
+- [ ] Leer áreas y miembros del servidor. Una entidad con área propia usa esa área y las demás heredan la de su dispositivo. Una entidad oculta o deshabilitada en Home Assistant queda fuera de tarjetas, sensores y cámaras. Ejecutar cambios externos y volver a sincronizar el panel.
+- [ ] Desde Hogar, crear, renombrar, asignar y quitar miembros, ordenar y borrar un área de prueba. Verificar los resultados al reabrir el panel. Las habitaciones locales solo se importan al guardarlas explícitamente.
+- [ ] En Android TV, la cabecera de acciones sale con la cortinilla y regresa al cerrarla. La tarjeta del hervidor muestra los controles principales. En móvil y tablet sigue disponible Opciones.
+- [ ] Enchufes y luces cambian a ámbar solo cuando Home Assistant confirma el estado Encendido. Comprobar el color apagado, indisponible y el contraste de foco con mando.
+- [ ] El botón + abre Zigbee, Matter y Bluetooth directamente con iconos. Bluetooth lista solo descubrimientos reales de Home Assistant y dejar la pantalla de alta no cancela un descubrimiento del servidor. Integraciones va en el menú de tres puntos.
+- [ ] + y tres puntos abren burbujas del mismo estilo a la misma distancia del ancla, sin superponerse a los botones. Los botones de cabecera no proyectan sombras recortadas. La cortinilla desplaza las tarjetas de TV sin cambiar su ancho, alto ni forma.
+- [ ] Favoritos está entre Sensores y Dispositivos, aparece al marcar una tarjeta y se oculta al quitar la última. La burbuja de Inicio muestra solo favoritos explícitos.
+
+- [ ] Desde +, entrar a Zigbee, Matter sobre Thread o Bluetooth. Volver mediante botón, gesto o mando regresa a Hogar sin reabrir el selector de protocolos. El emparejamiento Matter no enlaza al registro de dispositivos.
+- [ ] En Inicio, comprobar que un único sensor mantiene el ancho de una celda. Mostrar temperatura ambiente, humedad, COV, partículas y monóxido de carbono si Home Assistant expone las lecturas. El índice AQI y los sensores de hervidores reconocidos quedan fuera del resumen.
+
+**Hogar 0.3.29**. Android Lint y las pruebas unitarias se ejecutan antes de publicar. Las excepciones de lint se limitan al despacho de eventos de Activity, a las coordenadas físicas de la interfaz y al deslizador con colores aplicados por código.

@@ -14,7 +14,7 @@
     <string name="home_favorites_empty">Hold a device tile in Home to add a favorite.</string>
     <string name="home_favorite_added">Added to favorites.</string>
     <string name="home_favorite_removed">Removed from favorites.</string>
-    <string name="home_favorites_limit">You can add up to four favorites.</string>
+
     <string name="setup_guide_title">Before you begin</string>
     <string name="setup_guide_accept">I understand and accept</string>
     <string name="setup_guide_back">Back</string>
@@ -104,8 +104,8 @@
     <string name="home_integration_not_loaded">Not loaded</string>
     <string name="home_sensors">Sensors</string>
     <string name="home_category_all">All</string>
-    <string name="home_category_climate">Climate</string>
-    <string name="home_category_security">Security</string>
+
+
     <string name="home_category_presence">Presence</string>
     <string name="home_weather_unavailable">· Weather unavailable</string>
     <string name="home_lock_action">Lock</string>
@@ -184,7 +184,7 @@
     <string name="home_location_enable">Allow approximate location</string>
     <string name="home_location_disable">Stop using location</string>
     <string name="home_location_explanation">Hogar checks the network location only when you request to open a lock. It does not use GPS or keep a location history. If it cannot verify that you are home, it asks for confirmation.</string>
-    <string name="nfc_missing">This device does not support NFC.</string>
+
     <string name="nfc_enable_button">Open NFC settings</string>
     <string name="home_tile_unavailable">Unavailable</string>
     <string name="home_edit_automations">Edit configuration</string>
@@ -193,7 +193,7 @@
     <string name="automation_enabled">Enabled</string>
     <string name="automation_disabled">Disabled</string>
     <string name="automation_unavailable">Unavailable</string>
-    <string name="automation_list_item">%1$s · %2$s</string>
+
     <string name="automation_enable">Enable</string>
     <string name="automation_disable">Disable</string>
     <string name="automation_read_error">Unable to open the configuration. Check your permissions and where this automation is stored.</string>
@@ -203,19 +203,19 @@
     <string name="automation_state_change">When a state changes</string>
     <string name="automation_advanced">Advanced editor (JSON)</string>
     <string name="automation_name">Automation name</string>
-    <string name="automation_entity">Choose an entity</string>
-    <string name="automation_time_hint">Time (HH:mm)</string>
-    <string name="automation_to_state">New state (optional)</string>
+
+
+
     <string name="automation_condition">Only if</string>
     <string name="automation_no_condition">No condition</string>
     <string name="automation_required_state">Required state</string>
     <string name="automation_then">Do this</string>
-    <string name="automation_activate">Activate scene</string>
+
     <string name="automation_turn_on">Turn on or start</string>
     <string name="automation_turn_off">Turn off or stop</string>
     <string name="automation_save">Save automation</string>
     <string name="automation_check_fields">Check the name, trigger, condition and target.</string>
-    <string name="automation_state_hint">Use the state reported by Home Assistant, such as on, off or home.</string>
+
     <string name="automation_json_hint">Edit the Home Assistant configuration as JSON.</string>
     <string name="automation_invalid_json">Enter a valid JSON object.</string>
     <string name="automation_saving">Saving…</string>
@@ -246,7 +246,7 @@
     <string name="automation_add_action">Add an action</string>
     <string name="automation_run_short">Run</string>
     <string name="automation_nfc">NFC tag</string>
-    <string name="automation_tag_id">Home Assistant tag ID</string>
+
     <string name="automation_manual_controls">Manual controls</string>
     <string name="automation_automatic_controls">Automatic controls</string>
     <string name="automation_other_controls">Other rules</string>
@@ -257,7 +257,7 @@
     <string name="home_search_no_server">No Home Assistant server responded on this network. You can enter its address.</string>
     <string name="home_tile_drag">Move by dragging</string>
     <string name="home_pair_capabilities_failed">Could not check the pairing options in Home Assistant.</string>
-    <string name="home_pair_no_radios">Set up a Zigbee coordinator or enable the Matter integration in Home Assistant.</string>
+
     <string name="home_pair_zha">Zigbee · ZHA</string>
     <string name="home_pair_zigbee_mqtt">Zigbee · Zigbee2MQTT</string>
     <string name="home_pair_matter_thread">Matter · Thread or Wi-Fi</string>
@@ -318,7 +318,7 @@
     <string name="nfc_connection_needed">Reconnect to Home Assistant before writing the tag.</string>
     <string name="nfc_hold_to_replace">Hold the tag against the back of your device. This replaces any data on that tag.</string>
     <string name="nfc_saved_write_on_phone">Automation saved. Open it on a phone with NFC and save it there to write the tag.</string>
-    <string name="nfc_write_after_save">After saving, hold a tag against your device to link it to this automation.</string>
+
     <string name="home_room_custom">Custom room</string>
     <string name="nfc_confirm_scan">Ask before running this automation</string>
     <string name="home_guide_add_device_phone">Tap + to add a device or manage integrations.</string>

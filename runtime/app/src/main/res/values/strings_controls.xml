@@ -35,4 +35,18 @@
     <string name="nfc_skip_tag">Skip this tag</string>
     <string name="nfc_next_tag">Next tag</string>
     <string name="nfc_use_another_tag">Remove the written tag and use a different one.</string>
+    <string name="home_room_local">%1$s · Local</string>
+    <string name="home_room_sync_failed">Could not sync this room. Check the connection and Home Assistant administrator permissions.</string>
+    <string name="home_protocol_zigbee">Zigbee</string>
+    <string name="home_protocol_matter">Matter</string>
+    <string name="home_protocol_bluetooth">Bluetooth</string>
+    <string name="home_pair_zigbee_unavailable">Home Assistant has no available Zigbee coordinator.</string>
+    <string name="home_pair_matter_unavailable">The Matter integration is not available in Home Assistant.</string>
+    <string name="home_pair_bluetooth_refresh">Check again</string>
+    <string name="home_pair_bluetooth_empty">Home Assistant has no Bluetooth devices waiting to be added.</string>
+    <string name="home_pair_bluetooth_failed">Could not read the devices discovered by Home Assistant.</string>
+    <string name="power_label_detail">%1$s · %2$s</string>
+    <string name="power_brightness_percent">%1$d%%</string>
+    <string name="power_temperature_kelvin">%1$d K</string>
+    <string name="home_pair_zigbee_default_topic" translatable="false">zigbee2mqtt</string>
 </resources>

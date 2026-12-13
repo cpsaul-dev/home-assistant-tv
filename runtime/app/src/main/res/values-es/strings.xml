@@ -14,7 +14,7 @@
     <string name="home_favorites_empty">Mantén pulsada una tarjeta en Casa para añadir un favorito.</string>
     <string name="home_favorite_added">Añadido a favoritos.</string>
     <string name="home_favorite_removed">Quitado de favoritos.</string>
-    <string name="home_favorites_limit">Puedes añadir hasta cuatro favoritos.</string>
+
     <string name="setup_guide_title">Antes de empezar</string>
     <string name="setup_guide_accept">Lo entiendo y acepto</string>
     <string name="setup_guide_back">Volver</string>
@@ -101,8 +101,8 @@
     <string name="home_integration_not_loaded">Sin cargar</string>
     <string name="home_sensors">Sensores</string>
     <string name="home_category_all">Todo</string>
-    <string name="home_category_climate">Clima</string>
-    <string name="home_category_security">Seguridad</string>
+
+
     <string name="home_category_presence">Presencia</string>
     <string name="home_weather_unavailable">· Tiempo no disponible</string>
     <string name="home_lock_action">Bloquear</string>
@@ -180,7 +180,7 @@
     <string name="home_location_enable">Permitir ubicación aproximada</string>
     <string name="home_location_disable">Dejar de usar la ubicación</string>
     <string name="home_location_explanation">Hogar consulta la ubicación por red cuando pides abrir una cerradura. No usa GPS ni guarda un historial. Si no puede verificar que estás en casa, pide confirmación.</string>
-    <string name="nfc_missing">Este dispositivo no es compatible con NFC.</string>
+
     <string name="nfc_enable_button">Abrir ajustes de NFC</string>
     <string name="home_tile_unavailable">No disponible</string>
     <string name="home_edit_automations">Editar configuración</string>
@@ -189,7 +189,7 @@
     <string name="automation_enabled">Activa</string>
     <string name="automation_disabled">Desactivada</string>
     <string name="automation_unavailable">No disponible</string>
-    <string name="automation_list_item">%1$s · %2$s</string>
+
     <string name="automation_enable">Activar</string>
     <string name="automation_disable">Desactivar</string>
     <string name="automation_read_error">No se pudo abrir la configuración. Comprueba tus permisos y dónde está guardada la automatización.</string>
@@ -199,19 +199,19 @@
     <string name="automation_state_change">Cuando cambia un estado</string>
     <string name="automation_advanced">Editor avanzado (JSON)</string>
     <string name="automation_name">Nombre de la automatización</string>
-    <string name="automation_entity">Elegir una entidad</string>
-    <string name="automation_time_hint">Hora (HH:mm)</string>
-    <string name="automation_to_state">Nuevo estado (opcional)</string>
+
+
+
     <string name="automation_condition">Solo si</string>
     <string name="automation_no_condition">Sin condición</string>
     <string name="automation_required_state">Estado requerido</string>
     <string name="automation_then">Acción</string>
-    <string name="automation_activate">Activar escena</string>
+
     <string name="automation_turn_on">Encender o iniciar</string>
     <string name="automation_turn_off">Apagar o detener</string>
     <string name="automation_save">Guardar automatización</string>
     <string name="automation_check_fields">Revisa el nombre, el disparador, la condición y el destino.</string>
-    <string name="automation_state_hint">Usa el estado que comunica Home Assistant, como on, off o home.</string>
+
     <string name="automation_json_hint">Edita la configuración de Home Assistant en JSON.</string>
     <string name="automation_invalid_json">Introduce un objeto JSON válido.</string>
     <string name="automation_saving">Guardando…</string>
@@ -242,7 +242,7 @@
     <string name="automation_add_action">Añadir una acción</string>
     <string name="automation_run_short">Ejecutar</string>
     <string name="automation_nfc">Etiqueta NFC</string>
-    <string name="automation_tag_id">ID de etiqueta de Home Assistant</string>
+
     <string name="automation_manual_controls">Controles manuales</string>
     <string name="automation_automatic_controls">Controles automáticos</string>
     <string name="automation_other_controls">Otras reglas</string>
@@ -253,7 +253,7 @@
     <string name="home_search_no_server">No respondió ningún Home Assistant en esta red. Puedes introducir su dirección.</string>
     <string name="home_tile_drag">Mover arrastrando</string>
     <string name="home_pair_capabilities_failed">No se pudieron comprobar las opciones de emparejamiento en Home Assistant.</string>
-    <string name="home_pair_no_radios">Configura un coordinador Zigbee o activa la integración Matter en Home Assistant.</string>
+
     <string name="home_pair_zha">Zigbee · ZHA</string>
     <string name="home_pair_zigbee_mqtt">Zigbee · Zigbee2MQTT</string>
     <string name="home_pair_matter_thread">Matter · Thread o Wi-Fi</string>
@@ -314,7 +314,7 @@
     <string name="nfc_connection_needed">Vuelve a conectarte a Home Assistant antes de grabar la etiqueta.</string>
     <string name="nfc_hold_to_replace">Acerca la etiqueta a la parte trasera del dispositivo. Se reemplazará cualquier contenido que tenga.</string>
     <string name="nfc_saved_write_on_phone">Automatización guardada. Ábrela en un móvil con NFC y guárdala allí para grabar la etiqueta.</string>
-    <string name="nfc_write_after_save">Cuando guardes, acerca una etiqueta al dispositivo para vincularla a esta automatización.</string>
+
     <string name="home_room_custom">Personalizada</string>
     <string name="nfc_confirm_scan">Pedir confirmación al leer la etiqueta</string>
     <string name="home_guide_add_device_phone">Toca + para añadir un dispositivo o gestionar integraciones.</string>

@@ -42,6 +42,9 @@ public class HomeActivity extends ComponentActivity {
     private android.widget.HorizontalScrollView categoryStrip;
     private TextView emptyRoom;
     private String selectedRoom;
+    private RoomRegistry syncedRooms = RoomRegistry.EMPTY;
+    private String roomScope;
+    private boolean savingRoom;
     private Runnable closeRoomDrawer;
     private float roomSwipeX;
     private float roomSwipeY;
@@ -402,7 +405,13 @@ public class HomeActivity extends ComponentActivity {
         connectionRetryMs = 2_000;
         NordicPanel panel = new NordicPanel(this, R.string.home, false, isQuickHome());
         devicePanel = panel;
-        displayedSnapshot = dashboardScope().equals(cachedDashboardScope) ? cachedDashboard : null;
+        String roomConnectionScope = dashboardScope();
+        if (!roomConnectionScope.equals(roomScope)) {
+            syncedRooms = RoomRegistry.EMPTY;
+            selectedRoom = null;
+            roomScope = roomConnectionScope;
+        }
+        displayedSnapshot = roomConnectionScope.equals(cachedDashboardScope) ? cachedDashboard : null;
         if (displayedSnapshot == null) cachedHomeName = "";
         lastHomeNameReadMs = 0;
         homeConnectionLabel = isQuickHome() ? null : panel.homeConnectionLabel();
@@ -456,13 +465,6 @@ public class HomeActivity extends ComponentActivity {
                 showHome();
             });
         }
-        favoriteHeading = panel.section(R.string.home_favorites);
-        panel.foregroundText(favoriteHeading);
-        favoriteHeading.setVisibility(View.GONE);
-        favoriteGrid = new LinearLayout(this);
-        favoriteGrid.setOrientation(LinearLayout.VERTICAL);
-        favoriteGrid.setVisibility(View.GONE);
-        panel.content.addView(favoriteGrid);
         if (!isQuickHome()) {
             var placement = new LinearLayout.LayoutParams(-1, -2);
             float density = getResources().getDisplayMetrics().density;
@@ -477,6 +479,13 @@ public class HomeActivity extends ComponentActivity {
         sensorGrid.setOrientation(LinearLayout.VERTICAL);
         sensorGrid.setVisibility(android.view.View.GONE);
         panel.content.addView(sensorGrid);
+        favoriteHeading = panel.section(R.string.home_favorites);
+        panel.foregroundText(favoriteHeading);
+        favoriteHeading.setVisibility(View.GONE);
+        favoriteGrid = new LinearLayout(this);
+        favoriteGrid.setOrientation(LinearLayout.VERTICAL);
+        favoriteGrid.setVisibility(View.GONE);
+        panel.content.addView(favoriteGrid);
         deviceHeading = panel.section(R.string.devices_section);
         if (!isQuickHome()) panel.foregroundText(deviceHeading);
         else deviceHeading.setVisibility(View.GONE);
@@ -559,71 +568,51 @@ public class HomeActivity extends ComponentActivity {
         }
     }
 
+    private record HeaderOption(int label, int icon, Runnable open) {}
+
     private void showHomeAddMenu(View anchor) {
-        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
-        menu.getMenu().add(0, 1, 0, R.string.home_add_device);
-        menu.getMenu().add(0, 2, 1, R.string.home_integrations);
-        menu.setOnMenuItemClickListener(item -> {
-            if (item.getItemId() == 1) addDevice();
-            else if (item.getItemId() == 2) showIntegrations(this::showHome);
-            else return false;
-            return true;
-        });
-        menu.show();
+        var pairing = devicePairing();
+        showHeaderMenu(anchor, java.util.List.of(
+                new HeaderOption(R.string.home_protocol_zigbee, R.drawable.ic_protocol_zigbee, pairing::showZigbee),
+                new HeaderOption(R.string.home_protocol_matter, R.drawable.ic_protocol_matter, pairing::checkMatter),
+                new HeaderOption(R.string.home_protocol_bluetooth, R.drawable.ic_protocol_bluetooth, pairing::showBluetooth)));
     }
 
     private void showHomeActionsMenu(View anchor) {
-        if (isTvClient()) {
-            showTvHomeActions(anchor);
-            return;
-        }
-        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
-        menu.getMenu().add(0, 1, 0, R.string.home_settings);
-        menu.getMenu().add(0, 3, 2, R.string.home_hidden_tiles);
-        menu.getMenu().add(0, 4, 3, R.string.home_automations);
-        menu.setOnMenuItemClickListener(item -> {
-            switch (item.getItemId()) {
-                case 1 -> showSettings(this::showHome);
-                case 3 -> showHiddenTiles(this::showHome);
-                case 4 -> showAutomations();
-                default -> { return false; }
-            }
-            return true;
-        });
-        menu.show();
+        showHeaderMenu(anchor, java.util.List.of(
+                new HeaderOption(R.string.home_settings, 0, () -> showSettings(this::showHome)),
+                new HeaderOption(R.string.home_integrations, 0, () -> showIntegrations(this::showHome)),
+                new HeaderOption(R.string.home_hidden_tiles, 0, () -> showHiddenTiles(this::showHome)),
+                new HeaderOption(R.string.home_automations, 0, this::showAutomations)));
     }
 
-    private void showTvHomeActions(View anchor) {
+    private void showHeaderMenu(View anchor, java.util.List<HeaderOption> options) {
+        if (!anchor.isShown()) return;
         var panel = new NordicPanel(this, R.string.home_settings);
         var content = panel.content;
         content.removeView(panel.heading);
         float density = getResources().getDisplayMetrics().density;
-        int inset = Math.round(12 * density);
-        content.setPadding(inset, 0, inset, inset);
-        int width = Math.min(336, getResources().getConfiguration().screenWidthDp - 72);
+        int inset = Math.round(8 * density);
+        content.setPadding(inset, inset, inset, inset);
+        int width = Math.min(isTvClient() ? 260 : 232, getResources().getConfiguration().screenWidthDp - 32);
         var popup = new android.widget.PopupWindow(content, Math.round(width * density), -2, true);
         popup.setBackgroundDrawable(androidx.core.content.ContextCompat.getDrawable(this, R.drawable.home_popup));
-        popup.setElevation(Math.round(12 * density));
+        popup.setElevation(Math.round(6 * density));
         popup.setOutsideTouchable(true);
         popup.setOnDismissListener(() -> {
-            if (anchor.isAttachedToWindow()) anchor.requestFocus();
+            if (isTvClient() && anchor.isAttachedToWindow()) anchor.requestFocus();
         });
-        var first = panel.action(R.string.home_settings, view -> {
-            popup.dismiss();
-            showSettings(this::showHome);
-        });
-        panel.action(R.string.home_hidden_tiles, view -> {
-            popup.dismiss();
-            showHiddenTiles(this::showHome);
-        });
-        panel.action(R.string.home_automations, view -> {
-            popup.dismiss();
-            showAutomations();
-        });
-        int offset = Math.round(36 * density);
-        if (anchor.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL) offset = -offset;
-        popup.showAsDropDown(anchor, offset, Math.round(10 * density), android.view.Gravity.END);
-        first.requestFocus();
+        Button first = null;
+        for (var option : options) {
+            var button = panel.compactAction(content, option.label(), view -> {
+                popup.dismiss();
+                option.open().run();
+            });
+            if (option.icon() != 0) panel.roomIcon(button, option.icon());
+            if (first == null) first = button;
+        }
+        popup.showAsDropDown(anchor, 0, Math.round(8 * density), android.view.Gravity.END);
+        if (first != null && isTvClient()) first.requestFocus();
     }
 
     boolean isTvClient() {
@@ -699,7 +688,7 @@ public class HomeActivity extends ComponentActivity {
             int y = anchorPosition[1] - rootPosition[1];
             bounds.set(x, y, x + anchor.getWidth(), y + anchor.getHeight());
             bounds.inset(-inset / 3, -inset / 3);
-            bounds.intersect(0, 0, root.getWidth(), root.getHeight());
+            if (!bounds.intersect(0, 0, root.getWidth(), root.getHeight())) bounds.setEmpty();
         }
         var highlight = new android.graphics.drawable.GradientDrawable();
         highlight.setCornerRadius(inset);
@@ -749,7 +738,10 @@ public class HomeActivity extends ComponentActivity {
         int x = Math.max(inset, Math.min(bounds.left, root.getWidth() - width - inset));
         int y = bounds.bottom + inset;
         if (y + height > root.getHeight() - inset) y = Math.max(inset, bounds.top - height - inset);
-        popup.showAtLocation(root, android.view.Gravity.LEFT | android.view.Gravity.TOP,
+        // The highlight coordinates are absolute screen positions.
+        @android.annotation.SuppressLint("RtlHardcoded")
+        int screenGravity = android.view.Gravity.LEFT | android.view.Gravity.TOP;
+        popup.showAtLocation(root, screenGravity,
                 x + rootPosition[0], y + rootPosition[1]);
         primary.post(primary::requestFocus);
     }
@@ -1007,15 +999,43 @@ public class HomeActivity extends ComponentActivity {
             this.drawable = drawable;
         }
 
+        String registryIcon() {
+            return switch (this) {
+                case HOME -> "mdi:home";
+                case LIVING -> "mdi:sofa";
+                case BEDROOM -> "mdi:bed";
+                case KITCHEN -> "mdi:stove";
+                case BATHROOM -> "mdi:shower";
+                case GARAGE -> "mdi:garage";
+            };
+        }
+
+        static RoomIcon fromRegistry(String value) {
+            for (RoomIcon icon : values()) if (icon.registryIcon().equals(value)) return icon;
+            return HOME;
+        }
+
         static RoomIcon decode(String value) {
             for (RoomIcon icon : values()) if (icon.name().equals(value)) return icon;
             return HOME;
         }
     }
 
-    private record Room(String id, String label, RoomIcon icon) {}
+    private record Room(String id, String label, RoomIcon icon) {
+        boolean synced() { return id.startsWith("ha:"); }
+        String areaId() { return id.substring(3); }
+    }
 
     private List<Room> rooms() {
+        var combined = new ArrayList<Room>();
+        for (var area : syncedRooms.areas()) {
+            combined.add(new Room("ha:" + area.id(), area.label(), RoomIcon.fromRegistry(area.icon())));
+        }
+        combined.addAll(localRooms());
+        return combined;
+    }
+
+    private List<Room> localRooms() {
         var rooms = new ArrayList<Room>();
         try {
             var stored = new org.json.JSONArray(settings.getString("dashboard_rooms", "[]"));
@@ -1032,6 +1052,7 @@ public class HomeActivity extends ComponentActivity {
     private void writeRooms(SharedPreferences.Editor editor, List<Room> rooms) {
         var stored = new org.json.JSONArray();
         for (var room : rooms) {
+            if (room.synced()) continue;
             stored.put(new org.json.JSONObject(java.util.Map.of("id", room.id(), "label", room.label(), "icon", room.icon().name())));
         }
         editor.putString("dashboard_rooms", stored.toString());
@@ -1093,6 +1114,8 @@ public class HomeActivity extends ComponentActivity {
         return bounds.contains((int) event.getRawX(), (int) event.getRawY());
     }
 
+    // The drawer intercepts D-pad input before the focused view handles it.
+    @android.annotation.SuppressLint("RestrictedApi")
     @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
         if (isTvClient() && closeRoomDrawer != null) {
             if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
@@ -1161,7 +1184,8 @@ public class HomeActivity extends ComponentActivity {
         enableRoomEditing(first, close, null);
         for (var room : rooms) {
             boolean active = room.id().equals(selectedRoom);
-            var button = panel.roomDestination(room.label(), room.label(), room.icon().drawable, active,
+            String label = room.synced() ? room.label() : getString(R.string.home_room_local, room.label());
+            var button = panel.roomDestination(label, label, room.icon().drawable, active,
                     view -> chooseRoom(close, room.id()));
             enableRoomEditing(button, close, room);
             if (active) first = button;
@@ -1203,15 +1227,15 @@ public class HomeActivity extends ComponentActivity {
                         Runnable previous = () -> showRoomList(back, room);
                         showRoomEditor(room, room.icon(), false, previous, previous);
                     });
-            edit.setText(room.label());
+            edit.setText(room.synced() ? room.label() : getString(R.string.home_room_local, room.label()));
             panel.roomIcon(edit, room.icon().drawable);
             int index = i;
             var earlier = panel.roomControl(row, R.string.home_tile_earlier, R.drawable.ic_home_up,
                     view -> moveRoom(rooms, index, index - 1, back));
             var later = panel.roomControl(row, R.string.home_tile_later, R.drawable.ic_home_down,
                     view -> moveRoom(rooms, index, index + 1, back));
-            earlier.setEnabled(i > 0);
-            later.setEnabled(i + 1 < rooms.size());
+            earlier.setEnabled(i > 0 && rooms.get(i - 1).synced() == room.synced());
+            later.setEnabled(i + 1 < rooms.size() && rooms.get(i + 1).synced() == room.synced());
             if (room.equals(focusRoom)) focus = edit;
         }
         panel.action(R.string.setup_guide_back, view -> back.run());
@@ -1221,8 +1245,15 @@ public class HomeActivity extends ComponentActivity {
 
     private void moveRoom(List<Room> rooms, int index, int to, Runnable back) {
         if (to < 0 || to >= rooms.size()) return;
-        Room room = rooms.remove(index);
+        Room room = rooms.get(index);
+        if (room.synced() != rooms.get(to).synced()) return;
+        rooms.remove(index);
         rooms.add(to, room);
+        if (room.synced()) {
+            var ids = rooms.stream().filter(Room::synced).map(Room::areaId).collect(java.util.stream.Collectors.toList());
+            updateRooms(null, connection -> connection.reorderRooms(ids), () -> showRoomList(back, room));
+            return;
+        }
         var editor = settings.edit();
         writeRooms(editor, rooms);
         editor.apply();
@@ -1278,7 +1309,7 @@ public class HomeActivity extends ComponentActivity {
             }
         }
         var custom = room == null ? null : categoryCheckbox(panel, getString(R.string.home_room_custom_name),
-                !room.label().equals(getString(preset.label)));
+                room.synced() || !room.label().equals(getString(preset.label)));
         var name = field(panel, R.string.home_room_name, room == null ? "" : room.label(), InputType.TYPE_CLASS_TEXT);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
         boolean startsCustom = customNew || (custom != null && custom.isChecked());
@@ -1292,15 +1323,29 @@ public class HomeActivity extends ComponentActivity {
             suggested.setVisibility(checked ? View.GONE : View.VISIBLE);
             if (checked) name.requestFocus();
         });
-        String id = room == null ? java.util.UUID.randomUUID().toString() : room.id();
+        String id = room == null ? "" : room.id();
         String key = "dashboard_room_members_" + id;
-        var saved = settings.getStringSet(key, java.util.Set.of());
-        var choices = new java.util.LinkedHashMap<String, CheckBox>();
+        var legacyMembers = room == null || room.synced() ? java.util.Set.<String>of()
+                : settings.getStringSet(key, java.util.Set.of());
+        var choices = new java.util.LinkedHashMap<RoomRegistry.Assignment, CheckBox>();
         var members = dashboardMembers();
-        panel.status().setText(members.isEmpty() ? R.string.home_category_no_members : R.string.home_room_members);
+        var status = panel.status();
+        status.setText(members.isEmpty() ? R.string.home_category_no_members : R.string.home_room_members);
+        String areaId = room != null && room.synced() ? room.areaId() : null;
+        var assignments = new java.util.LinkedHashMap<RoomRegistry.Assignment, Boolean>();
+        var missingLegacy = new java.util.HashSet<>(legacyMembers);
+        missingLegacy.removeAll(syncedRooms.assignments().keySet());
         for (var member : members) {
-            choices.put(member.id(), categoryCheckbox(panel, member.label(), saved.contains(member.id())));
+            var assignment = syncedRooms.assignments().get(member.id());
+            if (assignment == null) continue;
+            boolean selected = areaId != null ? areaId.equals(assignment.area()) : legacyMembers.contains(member.id());
+            assignments.merge(assignment, selected, (previous, next) -> previous || next);
+            if (!choices.containsKey(assignment)) {
+                String label = assignment.label().isBlank() ? member.label() : assignment.label();
+                choices.put(assignment, categoryCheckbox(panel, label, selected));
+            }
         }
+        assignments.forEach((assignment, checked) -> choices.get(assignment).setChecked(checked));
         panel.action(R.string.save, view -> {
             boolean usesCustomName = customNew || (custom != null && custom.isChecked());
             String label = usesCustomName ? name.getText().toString().trim() : getString(selectedIcon[0].label);
@@ -1309,26 +1354,60 @@ public class HomeActivity extends ComponentActivity {
                 name.requestFocus();
                 return;
             }
-            var updated = rooms();
-            int index = room == null ? -1 : updated.indexOf(room);
-            if (!usesCustomName) {
-                var names = new java.util.HashSet<String>();
-                for (var existing : updated) if (!existing.id().equals(id)) names.add(existing.label());
-                String base = label;
-                for (int suffix = 2; names.contains(label); suffix++) label = base + " " + suffix;
-            }
-            var replacement = new Room(id, label, selectedIcon[0]);
-            if (index < 0) updated.add(replacement);
-            else updated.set(index, replacement);
-            var selected = new java.util.HashSet<>(saved);
-            choices.forEach((entity, checkbox) -> {
-                if (checkbox.isChecked()) selected.add(entity);
-                else selected.remove(entity);
+            String targetName = label;
+            String areaIcon = room != null && room.synced() && selectedIcon[0] == room.icon()
+                    ? null : selectedIcon[0].registryIcon();
+            var changed = new java.util.LinkedHashMap<RoomRegistry.Assignment, Boolean>();
+            choices.forEach((assignment, checkbox) -> {
+                if (areaId == null ? checkbox.isChecked() : checkbox.isChecked() != assignments.get(assignment)) {
+                    changed.put(assignment, checkbox.isChecked());
+                }
             });
-            var editor = settings.edit().putStringSet(key, selected);
-            writeRooms(editor, updated);
-            editor.apply();
-            afterSave.run();
+            if (areaId == null) {
+                for (String legacyMember : legacyMembers) {
+                    var existing = syncedRooms.assignments().get(legacyMember);
+                    if (existing != null && !choices.containsKey(existing)) changed.put(existing, true);
+                }
+            }
+            view.setEnabled(false);
+            updateRooms(status, connection -> {
+                var latest = connection.refreshRooms();
+                String targetId = areaId;
+                // Reuse a matching area when importing a local room or retrying a partial creation.
+                if (targetId == null) {
+                    targetId = latest.areas().stream().filter(area -> area.label().equalsIgnoreCase(targetName))
+                            .map(RoomRegistry.Area::id).findFirst().orElse(null);
+                }
+                targetId = connection.saveRoom(targetId, targetName, areaIcon);
+                for (var entry : changed.entrySet()) {
+                    var requested = entry.getKey();
+                    String finalAreaId = targetId;
+                    var actual = latest.assignments().values().stream()
+                            .filter(current -> current.device() == requested.device() && current.id().equals(requested.id()))
+                            .findFirst().orElse(null);
+                    if (actual == null) continue;
+                    if (entry.getValue()) {
+                        if (!finalAreaId.equals(actual.area())) connection.assignRoom(actual, finalAreaId);
+                    } else if (finalAreaId.equals(actual.area())) {
+                        connection.assignRoom(actual, null);
+                    }
+                }
+            }, () -> {
+                if (room != null && !room.synced()) {
+                    var locals = localRooms();
+                    locals.remove(room);
+                    var editor = settings.edit();
+                    if (missingLegacy.isEmpty()) editor.remove(key);
+                    else {
+                        locals.add(room);
+                        editor.putStringSet(key, missingLegacy);
+                    }
+                    writeRooms(editor, locals);
+                    editor.apply();
+                    if (id.equals(selectedRoom)) selectedRoom = null;
+                }
+                afterSave.run();
+            }, view);
         });
         if (room != null) {
             panel.action(R.string.home_room_delete, view -> {
@@ -1337,7 +1416,16 @@ public class HomeActivity extends ComponentActivity {
                 Runnable cancel = () -> showRoomEditor(room, room.icon(), false, back, afterSave);
                 backAction = cancel;
                 confirm.action(R.string.home_room_delete, action -> {
-                    var updated = rooms();
+                    if (room.synced()) {
+                        action.setEnabled(false);
+                        var feedback = confirm.status();
+                        updateRooms(feedback, connection -> connection.deleteRoom(room.areaId()), () -> {
+                            if (id.equals(selectedRoom)) selectedRoom = null;
+                            back.run();
+                        }, action);
+                        return;
+                    }
+                    var updated = localRooms();
                     updated.remove(room);
                     var editor = settings.edit().remove(key);
                     writeRooms(editor, updated);
@@ -1351,6 +1439,47 @@ public class HomeActivity extends ComponentActivity {
         }
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    @FunctionalInterface
+    private interface RoomUpdate {
+        void run(HomeAssistant connection) throws Exception;
+    }
+
+    private void updateRooms(TextView feedback, RoomUpdate update, Runnable done, View... disabled) {
+        HomeAssistant connection = assistant;
+        if (connection == null || savingRoom) {
+            for (View control : disabled) control.setEnabled(true);
+            if (feedback != null) feedback.setText(R.string.home_room_sync_failed);
+            return;
+        }
+        if (feedback != null) feedback.setText(R.string.checking);
+        savingRoom = true;
+        worker.execute(() -> {
+            boolean successful = false;
+            try {
+                update.run(connection);
+                successful = true;
+            } catch (Exception failure) {
+                Diagnostics.record(this, "home_room_sync_failed");
+            }
+            try {
+                connection.refreshRooms();
+            } catch (Exception failure) {
+                successful = false;
+            }
+            boolean saved = successful;
+            runOnUiThread(() -> {
+                savingRoom = false;
+                for (View control : disabled) control.setEnabled(true);
+                if (isDestroyed() || assistant != connection) return;
+                syncedRooms = connection.roomRegistry();
+                if (feedback != null && !feedback.isAttachedToWindow()) return;
+                if (saved) done.run();
+                else if (feedback != null) feedback.setText(R.string.home_room_sync_failed);
+                else android.widget.Toast.makeText(this, R.string.home_room_sync_failed, android.widget.Toast.LENGTH_LONG).show();
+            });
+        });
     }
 
     private android.widget.CheckBox categoryCheckbox(NordicPanel panel, String label, boolean checked) {
@@ -1446,8 +1575,7 @@ public class HomeActivity extends ComponentActivity {
 
     private DevicePairing devicePairing() {
         HomeAssistant connection = assistant;
-        return new DevicePairing(this, connection, worker, () -> assistant == connection, this::showHome,
-                this::showIntegrations, this::showDeviceRegistry);
+        return new DevicePairing(this, connection, worker, () -> assistant == connection, this::showHome);
     }
 
     private void addDevice() {
@@ -2119,7 +2247,13 @@ public class HomeActivity extends ComponentActivity {
                     if (entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
                     return;
                 }
+                boolean roomsChanged = !syncedRooms.equals(connection.roomRegistry());
                 if (updated != null) {
+                    syncedRooms = connection.roomRegistry();
+                    if (selectedRoom != null && selectedRoom.startsWith("ha:")
+                            && syncedRooms.areas().stream().noneMatch(area -> ("ha:" + area.id()).equals(selectedRoom))) {
+                        selectedRoom = null;
+                    }
                     String scope = dashboardScope();
                     if (!scope.equals(cachedDashboardScope) || !updated.equals(cachedDashboard)) {
                         String cache = DashboardCache.encode(updated);
@@ -2133,7 +2267,7 @@ public class HomeActivity extends ComponentActivity {
                     cachedDashboard = updated;
                     cachedDashboardScope = scope;
                 }
-                if (updated != null && !updated.equals(displayedSnapshot)) {
+                if (updated != null && (roomsChanged || !updated.equals(displayedSnapshot))) {
                     displayedSnapshot = updated;
                     renderHome(updated);
                     if (focusFirstDevice && homeResumed && isTvClient()) {
@@ -2205,7 +2339,8 @@ public class HomeActivity extends ComponentActivity {
         Object focusedEntity = focus == null ? null : focus.getTag();
         var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
-            renderSensors(visibleSensors(home.sensors()));
+            renderSensors(visibleSensors(home.sensors()).stream()
+                    .filter(HomeAssistant.Sensor::environmental).collect(java.util.stream.Collectors.toList()));
             devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice,
                     (anchor, device) -> {
                         if (PowerCard.supports(device.id())) showPowerDetails(device, null);
@@ -2215,7 +2350,10 @@ public class HomeActivity extends ComponentActivity {
             if (replacement != null) replacement.requestFocus();
             return;
         }
-        var roomMembers = selectedRoom == null ? null
+        java.util.Set<String> roomMembers = selectedRoom == null ? null : selectedRoom.startsWith("ha:")
+                ? syncedRooms.assignments().entrySet().stream()
+                        .filter(entry -> ("ha:" + entry.getValue().area()).equals(selectedRoom))
+                        .map(java.util.Map.Entry::getKey).collect(java.util.stream.Collectors.toSet())
                 : settings.getStringSet("dashboard_room_members_" + selectedRoom, java.util.Set.of());
         if (roomMembers != null) visibleDevices.removeIf(device -> !roomMembers.contains(device.id()));
         var roomSensors = visibleSensors(home.sensors()).stream()
@@ -2245,7 +2383,6 @@ public class HomeActivity extends ComponentActivity {
             button.setTypeface(android.graphics.Typeface.DEFAULT,
                     selected ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
-        boolean all = category == Category.ALL;
         Category activeCategory = category;
         var selection = categorySelection(activeCategory);
         var devices = visibleDevices.stream()
@@ -2257,7 +2394,7 @@ public class HomeActivity extends ComponentActivity {
         var cameras = roomCameras.stream()
                 .filter(camera -> inCategory(activeCategory, selection, camera.id(), Category.CAMERAS))
                 .collect(java.util.stream.Collectors.toList());
-        var favorites = all ? explicitFavorites(devices) : java.util.List.<HomeAssistant.Device>of();
+        var favorites = explicitFavorites(devices);
         favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
         favoriteGrid.setVisibility(favoriteHeading.getVisibility());
         devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice,
@@ -2562,7 +2699,7 @@ public class HomeActivity extends ComponentActivity {
     private void reorderDashboardTile(HomeAssistant.Device source, HomeAssistant.Device target) {
         if (displayedSnapshot == null || source.id().equals(target.id())) return;
         var favorites = settings.getStringSet("favorite_devices", java.util.Set.of());
-        if (category == Category.ALL && favorites.contains(source.id()) != favorites.contains(target.id())) return;
+        if (favorites.contains(source.id()) != favorites.contains(target.id())) return;
         var order = orderedDashboardDevices(displayedSnapshot.devices()).stream()
                 .map(HomeAssistant.Device::id).collect(java.util.stream.Collectors.toCollection(ArrayList::new));
         int destination = order.indexOf(target.id());
@@ -2573,13 +2710,13 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private java.util.List<HomeAssistant.Device> favoriteDevices(java.util.List<HomeAssistant.Device> devices) {
-        var saved = settings.getStringSet("favorite_devices", null);
-        return devices.stream().filter(device -> saved == null || saved.contains(device.id())).limit(4)
-                .collect(java.util.stream.Collectors.toList());
+        return explicitFavorites(devices).stream().limit(4).collect(java.util.stream.Collectors.toList());
     }
 
     private java.util.List<HomeAssistant.Device> explicitFavorites(java.util.List<HomeAssistant.Device> devices) {
-        return settings.contains("favorite_devices") ? favoriteDevices(devices) : java.util.List.of();
+        var saved = settings.getStringSet("favorite_devices", java.util.Set.of());
+        return devices.stream().filter(device -> saved.contains(device.id()))
+                .collect(java.util.stream.Collectors.toList());
     }
 
     private void toggleFavorite(HomeAssistant.Device device) {
@@ -2589,8 +2726,6 @@ public class HomeActivity extends ComponentActivity {
         int message;
         if (favorites.remove(device.id())) {
             message = R.string.home_favorite_removed;
-        } else if (favorites.size() >= 4) {
-            message = R.string.home_favorites_limit;
         } else {
             favorites.add(device.id());
             message = R.string.home_favorite_added;

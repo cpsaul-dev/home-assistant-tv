@@ -8,7 +8,6 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
 import org.json.JSONException;
 
 final class DevicePairing {
@@ -17,70 +16,109 @@ final class DevicePairing {
     private final Executor worker;
     private final BooleanSupplier connected;
     private final Runnable back;
-    private final Consumer<Runnable> integrations;
-    private final Consumer<Runnable> devices;
 
     DevicePairing(HomeActivity activity, HomeAssistant connection, Executor worker,
-                  BooleanSupplier connected, Runnable back, Consumer<Runnable> integrations,
-                  Consumer<Runnable> devices) {
+                  BooleanSupplier connected, Runnable back) {
         this.activity = activity;
         this.connection = connection;
         this.worker = worker;
         this.connected = connected;
         this.back = back;
-        this.integrations = integrations;
-        this.devices = devices;
     }
 
     void show() {
         var panel = screen(R.string.home_add_device, back);
-        var status = status(panel);
-        status.setText(connection == null ? R.string.setup_required : R.string.checking);
-        var grid = new android.widget.LinearLayout(activity);
-        grid.setOrientation(android.widget.LinearLayout.VERTICAL);
-        panel.content.addView(grid);
-        showChoices(panel, grid, null);
+        var zigbee = panel.action(R.string.home_protocol_zigbee, view -> showZigbee());
+        panel.roomIcon(zigbee, R.drawable.ic_protocol_zigbee);
+        var matter = panel.action(R.string.home_protocol_matter, view -> checkMatter());
+        panel.roomIcon(matter, R.drawable.ic_protocol_matter);
+        var bluetooth = panel.action(R.string.home_protocol_bluetooth, view -> showBluetooth());
+        panel.roomIcon(bluetooth, R.drawable.ic_protocol_bluetooth);
+        panel.action(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
-        if (connection == null) return;
-        worker.execute(() -> {
-            HomeAssistant.PairingSupport support;
-            try {
-                support = connection.pairingSupport();
-            } catch (IOException | JSONException error) {
-                activity.runOnUiThread(() -> {
-                    if (visible(status)) status.setText(R.string.home_pair_capabilities_failed);
-                });
-                return;
-            }
-            activity.runOnUiThread(() -> {
-                if (!visible(status)) return;
-                boolean canPair = support.zha() || support.mqtt() || support.matter();
-                status.setVisibility(canPair ? android.view.View.GONE : android.view.View.VISIBLE);
-                if (!canPair) status.setText(R.string.home_pair_no_radios);
-                showChoices(panel, grid, support);
-            });
+        zigbee.requestFocus();
+    }
+
+    void showZigbee() {
+        checkSupport(R.string.home_protocol_zigbee, (panel, message, support) -> {
+            if (support.zha() && !support.mqtt()) showZha();
+            else if (!support.zha() && support.mqtt()) showMqtt();
+            else if (support.zha()) {
+                message.setVisibility(android.view.View.GONE);
+                panel.action(R.string.home_pair_zha, view -> showZha());
+                panel.action(R.string.home_pair_zigbee_mqtt, view -> showMqtt());
+                panel.action(R.string.setup_guide_back, view -> back.run());
+            } else message.setText(R.string.home_pair_zigbee_unavailable);
         });
     }
 
-    private void showChoices(NordicPanel panel, android.widget.LinearLayout grid,
-                             HomeAssistant.PairingSupport support) {
-        var choices = new java.util.ArrayList<PairingChoice>();
-        if (support != null) {
-            if (support.zha()) choices.add(new PairingChoice(R.string.home_pair_zha, this::showZha));
-            if (support.mqtt()) choices.add(new PairingChoice(R.string.home_pair_zigbee_mqtt, this::showMqtt));
-            if (support.matter()) choices.add(new PairingChoice(R.string.home_pair_matter_thread, this::showMatter));
-        }
-        if (connection != null) choices.add(new PairingChoice(R.string.home_integrations, () -> integrations.accept(this::show)));
-        choices.add(new PairingChoice(R.string.setup_guide_back, back));
-        panel.showMenuTiles(grid, choices, choice -> activity.getString(choice.label()), choice -> choice.open().run());
-        var firstRow = (android.widget.LinearLayout) grid.getChildAt(0);
-        firstRow.getChildAt(0).requestFocus();
+    void checkMatter() {
+        checkSupport(R.string.home_protocol_matter, (panel, message, support) -> {
+            if (support.matter()) showMatter();
+            else message.setText(R.string.home_pair_matter_unavailable);
+        });
     }
 
-    private record PairingChoice(int label, Runnable open) {}
+    private interface PairingResult {
+        void show(NordicPanel panel, TextView message, HomeAssistant.PairingSupport support);
+    }
+
+    private void checkSupport(int title, PairingResult result) {
+        var panel = screen(title, back);
+        var message = status(panel);
+        message.setText(connection == null ? R.string.setup_required : R.string.checking);
+        var backButton = panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.showFullPage();
+        if (connection == null) return;
+        worker.execute(() -> {
+            try {
+                var support = connection.pairingSupport();
+                activity.runOnUiThread(() -> {
+                    if (visible(message)) {
+                        result.show(panel, message, support);
+                        if (message.getVisibility() == android.view.View.GONE) backButton.setVisibility(android.view.View.GONE);
+                    }
+                });
+            } catch (IOException | JSONException failure) {
+                activity.runOnUiThread(() -> {
+                    if (visible(message)) message.setText(R.string.home_pair_capabilities_failed);
+                });
+            }
+        });
+    }
+
+    void showBluetooth() {
+        var panel = screen(R.string.home_protocol_bluetooth, back);
+        var message = status(panel);
+        message.setText(connection == null ? R.string.setup_required : R.string.checking);
+        var list = new android.widget.LinearLayout(activity);
+        list.setOrientation(android.widget.LinearLayout.VERTICAL);
+        panel.content.addView(list);
+        if (connection != null) panel.action(R.string.home_pair_bluetooth_refresh, view -> showBluetooth());
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.showFullPage();
+        if (connection == null) return;
+        worker.execute(() -> {
+            try {
+                var discovered = connection.bluetoothDiscoveries();
+                activity.runOnUiThread(() -> {
+                    if (!visible(message)) return;
+                    if (discovered.isEmpty()) message.setText(R.string.home_pair_bluetooth_empty);
+                    else message.setVisibility(android.view.View.GONE);
+                    panel.showMenuTiles(list, discovered, HomeAssistant.BluetoothDiscovery::label,
+                            device -> new IntegrationSetup(activity, connection, worker, this::showBluetooth)
+                                    .openDiscovery(device.id()));
+                });
+            } catch (IOException | JSONException failure) {
+                activity.runOnUiThread(() -> {
+                    if (visible(message)) message.setText(R.string.home_pair_bluetooth_failed);
+                });
+            }
+        });
+    }
 
     private void showZha() {
-        var panel = screen(R.string.home_pair_zha, this::show);
+        var panel = screen(R.string.home_pair_zha, back);
         var status = status(panel);
         status.setText(R.string.home_pair_zigbee_ready);
         panel.action(R.string.home_pair_zigbee, view -> run((Button) view, status, connection::startZigbeePairing,
@@ -89,11 +127,11 @@ final class DevicePairing {
     }
 
     private void showMqtt() {
-        var panel = screen(R.string.home_pair_zigbee_mqtt, this::show);
+        var panel = screen(R.string.home_pair_zigbee_mqtt, back);
         var status = status(panel);
         status.setText(R.string.home_pair_zigbee_mqtt_hint);
         var topic = field(panel, R.string.home_pair_zigbee_topic);
-        topic.setText("zigbee2mqtt");
+        topic.setText(R.string.home_pair_zigbee_default_topic);
         panel.action(R.string.home_pair_zigbee, view -> {
             String base = topic.getText().toString().trim();
             if (!HomeAssistant.validZigbeeTopic(base)) {
@@ -112,7 +150,7 @@ final class DevicePairing {
     }
 
     void showMatter(String scannedCode) {
-        var panel = screen(R.string.home_pair_matter_thread, this::show);
+        var panel = screen(R.string.home_pair_matter_thread, back);
         var status = status(panel);
         status.setText(R.string.home_pair_matter_on_network);
         var code = field(panel, R.string.home_pair_matter_code);
@@ -167,12 +205,7 @@ final class DevicePairing {
     }
 
     private void end(NordicPanel panel) {
-        var links = new android.widget.LinearLayout(activity);
-        var position = new android.widget.LinearLayout.LayoutParams(-1, -2);
-        position.topMargin = Math.round(8 * activity.getResources().getDisplayMetrics().density);
-        panel.content.addView(links, position);
-        panel.compactAction(links, R.string.devices_section, view -> devices.accept(this::show));
-        panel.compactAction(links, R.string.setup_guide_back, view -> show());
+        panel.action(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
     }
 
