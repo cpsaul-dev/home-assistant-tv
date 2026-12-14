@@ -51,7 +51,7 @@
     <string name="robot_schedule_enabled">Schedule enabled</string>
     <string name="robot_schedule_save">Save schedule</string>
     <string name="robot_schedule_choose_days">Choose at least one day.</string>
-    <string name="robot_schedule_changed">The schedule changed in Home Assistant. Reopen this screen to load it.</string>
+    <string name="robot_schedule_changed">The schedule changed in Home Assistant. Reload it to edit the latest version.</string>
     <string name="robot_schedule_saved">Schedule saved in Home Assistant.</string>
     <string name="robot_schedule_error">Couldn’t load or save the schedule. Check your Home Assistant connection and permissions.</string>
     <string name="robot_schedule_time">Time · %1$s</string>
@@ -65,4 +65,17 @@
     <string name="robot_cleaning_completed">Completed</string>
     <string name="robot_cleaning_interrupted">Interrupted</string>
     <string name="robot_map_error">Couldn’t load this cleaning map.</string>
+    <string name="robot_schedule_empty">No schedule saved yet.</string>
+    <string name="robot_schedule_days">Days of the week</string>
+    <string name="robot_schedule_verify_error">Home Assistant accepted the change. Reload the schedule to check the saved settings.</string>
+    <string name="robot_tools_retry">Try again</string>
+    <string name="robot_tools_reload">Reload</string>
+    <string name="robot_run_details">Cleaning details</string>
+    <string name="robot_run_datetime">%1$s · %2$s</string>
+    <string name="robot_run_open">Cleaning details for %1$s</string>
+    <string name="robot_run_area">Area cleaned</string>
+    <string name="robot_run_duration">Duration</string>
+    <string name="robot_run_map_unavailable">Dreame has no map for this cleaning run.</string>
+    <string name="robot_map_zoom_in">Zoom in</string>
+    <string name="robot_map_zoom_out">Zoom out</string>
 </resources>

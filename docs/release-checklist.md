@@ -14,10 +14,22 @@ Marca cada control aplicable como **Pasa**, **Falla**, **Bloqueado** o **No apli
 - [ ] Las categorías se sitúan en **Dispositivos**, se forman por tipo y admiten editar su contenido y restaurar la selección automática. Los favoritos, el orden y las tarjetas ocultas persisten.
 - [ ] Mantener pulsada una tarjeta abre su menú local. Comprueba nombre sincronizado con Home Assistant, favorito, ocultar y mover. El nombre de la casa procede del servidor y el fondo elegido se conserva al navegar.
 - [ ] En móvil y tablet, comprueba que las pastillas oscuras de sensores forman una sola fila desplazable debajo de «Sensores». Arrastra dispositivos y sensores, vuelve a abrir Hogar y comprueba el orden guardado. Oculta una lectura y recupérala desde Ajustes. Verifica que las tarjetas de dispositivos conservan su tamaño.
+- [ ] Llena las filas de categorías y sensores hasta que desborden. Desliza cada fila en ambos sentidos. El área desplazable llega a los bordes de la pantalla y el margen va dentro de la fila. La primera y la última pastilla se ven completas al llegar a su extremo, sin degradado lateral.
 - [ ] La cortinilla de TV se abre con izquierda desde el borde y devuelve el foco con derecha o Atrás. En móvil se abre al deslizar desde la izquierda y carece de botón propio. En tablet se abre desde el lateral. Prueba el gesto Cortinilla/Atrás en un móvil con navegación gestual.
 - [ ] La cortinilla tiene borde degradado suave, ocupa poco ancho, mantiene los nombres legibles y usa el mismo foco que el panel. Mantener pulsada una habitación o **Todas** abre el editor, sin botón de lápiz permanente.
+- [ ] En móvil y tablet, abre Habitaciones y ciérrala con un gesto y con Atrás. Repite con una reapertura rápida. El degradado se mueve unido a la cortina y desaparece con ella, sin imagen residual. **Casa** y la pastilla **Todo** quedan alineadas y conservan el mismo margen desde el final del degradado que tenían desde el borde de la pantalla al estar cerrada.
+- [ ] Filtra por una habitación y vuelve a abrir la cortina. La selección se distingue del foco con relleno azul marino y texto claro. Las demás opciones van en crema, con pastillas compactas, separación uniforme y un respiro debajo de **Todas**.
+- [ ] Carga las habitaciones y reinicia Hogar con el servidor sin conexión. La cortina muestra de inmediato las últimas estancias, en el mismo orden y con sus iconos, aunque haya pasado tiempo desde la última sincronización. Reconecta, modifica una estancia y vuelve a abrir la cortina para ver el cambio. Al cambiar de servidor, comprueba que la lista corresponde a la nueva conexión.
 - [ ] **Editar habitaciones** permite crear, reordenar, cambiar y eliminar. El **+** queda visible, los tipos predefinidos tienen nombre e icono y **Personalizada** deja elegir ambos. Comprueba persistencia y elimina las habitaciones de prueba.
 - [ ] La guía de inicio señala controles y gestos propios de TV, tablet y móvil. Se puede saltar y reabrir. Español e inglés siguen el idioma del sistema, con inglés como respaldo.
+
+## Fichas de Mi Kettle y Tomasa
+
+- [ ] En Mi Kettle, con móvil estrecho y tablet, alterna ambos modos y desplaza la ficha. Las píldoras conservan tamaño y margen interior, el texto queda en una línea con el tamaño estándar y **Volver** permanece fijo abajo. Con letra grande, iconos y texto se leen completos.
+- [ ] Selecciona un perfil de temperatura y mueve el deslizador. El relleno termina en el centro del indicador, que se alinea con el perfil seleccionado cuando todos están en una fila. El icono recibe el subrayado al instante, solo se pueden elegir temperaturas admitidas y un ajuste rechazado restaura el valor confirmado.
+- [ ] En Tomasa, abre la ficha con una lectura lenta y simula un fallo breve al refrescar. La tarjeta conserva su tamaño, posición, último estado conocido y selección, sin parpadeos.
+- [ ] En **Mapa e historial**, cambia de pestaña, usa el zoom y reintenta una carga fallida. Abre limpiezas con mapa y sin él. Fecha, duración, superficie y estado reflejan los datos disponibles de Dreame. **Volver** sigue accesible al desplazarse.
+- [ ] En **Programación**, edita la hora y los días, guarda, reabre y desactiva el horario semanal. Comprueba el valor persistido y el estado en Home Assistant. Si el guardado falla, el formulario conserva los cambios y permite reintentar. Repite en móvil y tablet, en español e inglés, y comprueba el foco con teclado o mando.
 
 ## Launcher y mando
 
@@ -39,6 +51,7 @@ Marca cada control aplicable como **Pasa**, **Falla**, **Bloqueado** o **No apli
 - [ ] Crea una automatización manual inocua, verifica guardado y recarga en Home Assistant, abre la lista, edita y borra la prueba. Una manual anterior sin disparadores ofrece **Añadir disparador**.
 - [ ] Verifica catálogo real del servidor, disparadores de dispositivo, edición visual, selección manual y refresco tras el guardado. Conserva acciones, condiciones y disparadores existentes al editar.
 - [ ] En móvil, guardar una automatización NFC prepara el código y abre la escritura. Graba una etiqueta de prueba nueva y otra reutilizada, verifica aviso de sobrescritura, lectura, ejecución y confirmación según configuración. No hay menú independiente de acciones NFC.
+- [ ] Lee dos veces una etiqueta NFC protegida y una etiqueta sin contraseña. La protegida solicita la clave en cada lectura. Ambas usan la sesión de Home Assistant que ya está guardada y respetan la confirmación configurada.
 - [ ] Comprueba denegación de permiso, NFC apagado, etiqueta de solo lectura y pérdida de contacto. Si la acción puede abrir una puerta, comprueba que la confirmación remota y el bloqueo de pantalla siguen respetándose.
 - [ ] En una cerradura compatible, los controles ofrecen **Desbloquear**, **Abrir puerta**, **Desbloquear y abrir** y **Bloquear** en los estados que corresponden. Verifica sincronización del estado, historial, capacidades de Matter y acciones en Automatizaciones. Para una prueba física usa un dispositivo de prueba o autorización explícita.
 - [ ] Comprueba las notificaciones y avisos que cambie la versión, incluido el permiso, el canal y el comportamiento en silencio cuando corresponda.
@@ -306,3 +319,20 @@ Emulador en español con Home Assistant simulado. Las capturas confirmaron el mo
 - [x] Simular un fallo breve al leer el robot y comprobar que el tamaño de la tarjeta y el último estado visible se conservan.
 - [x] En móvil y tablet, comprobar que el degradado se mueve con la cortina y que «Casa» y «Todo» conservan su margen desde el final del degradado. Verificar el cierre por gesto y con Atrás.
 - [x] Verificar compilación release, lint, 14 pruebas unitarias, firma y actualización de 0.3.42 a 0.3.43 en el emulador sin reinstalación.
+
+## Tomasa · Mapa, historial y programación
+
+- [x] En móvil y tablet, alternar entre el mapa actual y el historial con «Volver» siempre accesible. Verificar los controles de zoom y el reintento después de un fallo del mapa.
+- [x] Abrir una limpieza con mapa y otra sin él. Comprobar fecha, superficie, duración y estado según lo que informa Dreame.
+- [x] Editar y guardar los días, reabrir el horario y desactivarlo en Home Assistant. Forzar un fallo de guardado y comprobar que el formulario conserva los cambios.
+- [x] En tablet con la interfaz en inglés, cambiar la hora, confirmar el valor en Home Assistant y comprobar el foco de teclado en el mapa y las etiquetas del historial.
+- [ ] Repetir las comprobaciones con el robot físico conectado.
+
+Pruebas visuales y flujos completos en el emulador con Home Assistant y Dreame simulados. Pasaron las 14 pruebas unitarias y el lint de Android.
+
+## Hogar 0.3.44 · Caché de Habitaciones e interfaz de Tomasa
+
+- [x] Reiniciar Hogar con Home Assistant simulado fuera de línea y abrir Habitaciones. La lista conserva el orden. Renombrar una estancia al reconectar y comprobar que el nombre actualizado aparece también tras otro reinicio sin conexión.
+- [x] Cambiar a un segundo servidor simulado. Las habitaciones de la conexión anterior quedan fuera de la cortina y la lista del nuevo servidor se muestra cuando responde.
+- [x] Ejecutar las comprobaciones de mapa, historial y programación de Tomasa descritas arriba en móvil y tablet con el servidor simulado.
+- [x] Compilar la APK release, ejecutar las 16 pruebas unitarias y lint, verificar la firma e instalar sobre la 0.3.43 sin reinstalar en el emulador.

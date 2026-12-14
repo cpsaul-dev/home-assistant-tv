@@ -361,12 +361,15 @@ final class HomeAssistant {
     private JSONArray kettleRegistry = new JSONArray();
     private JSONArray registryEntities = new JSONArray();
     private JSONArray registryDevices = new JSONArray();
-    private JSONArray registryAreas = new JSONArray();
     private long registryNextCheck;
-    private RoomRegistry roomRegistry = RoomRegistry.EMPTY;
+    private volatile RoomRegistry roomRegistry = RoomRegistry.EMPTY;
 
     RoomRegistry roomRegistry() {
         return roomRegistry;
+    }
+
+    void seedRoomRegistry(RoomRegistry cached) {
+        roomRegistry = cached;
     }
 
     private JSONObject registryRequest(JSONObject command) throws IOException, org.json.JSONException {
@@ -390,10 +393,14 @@ final class HomeAssistant {
         kettleRegistry = entries;
         try {
             registryDevices = registryList("config/device_registry/list");
-            registryAreas = registryList("config/area_registry/list");
+            var areas = registryList("config/area_registry/list");
+            roomRegistry = RoomRegistry.read(entities, registryDevices, areas);
+        } catch (IOException | org.json.JSONException failure) {
+            // Preserve the last complete rooms list and apply any new visibility restrictions.
+            var partial = RoomRegistry.read(entities, registryDevices, new JSONArray());
+            roomRegistry = roomRegistry.withAdditionalHidden(partial.hidden());
+            throw failure;
         } finally {
-            // A rooms API error should not discard a successful entity visibility read.
-            roomRegistry = RoomRegistry.read(registryEntities, registryDevices, registryAreas);
             registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
         }
         return roomRegistry;

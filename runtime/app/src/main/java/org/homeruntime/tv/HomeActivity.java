@@ -46,6 +46,9 @@ public class HomeActivity extends ComponentActivity {
     private String selectedRoom;
     private RoomRegistry syncedRooms = RoomRegistry.EMPTY;
     private String roomScope;
+    private RoomMenu roomMenu;
+    private String localRoomsSource;
+    private List<Room> cachedLocalRooms = List.of();
     private boolean savingRoom;
     private Runnable closeRoomDrawer;
     private float roomSwipeX;
@@ -413,7 +416,8 @@ public class HomeActivity extends ComponentActivity {
         devicePanel = panel;
         String roomConnectionScope = dashboardScope();
         if (!roomConnectionScope.equals(roomScope)) {
-            syncedRooms = RoomRegistry.EMPTY;
+            syncedRooms = roomConnectionScope.equals(settings.getString("room_cache_scope", ""))
+                    ? RoomRegistry.decode(settings.getString("room_cache", "")) : RoomRegistry.EMPTY;
             selectedRoom = null;
             roomScope = roomConnectionScope;
         }
@@ -561,6 +565,7 @@ public class HomeActivity extends ComponentActivity {
                 } else {
                     assistant = new HomeAssistant(address, token, settings.getBoolean("http", false));
                 }
+                assistant.seedRoomRegistry(syncedRooms);
                 if (configure != null) configure.setVisibility(View.GONE);
                 entityGrid.post(refreshVisibleHome);
                 return;
@@ -1043,19 +1048,32 @@ public class HomeActivity extends ComponentActivity {
         String areaId() { return id.substring(3); }
     }
 
+    private record RoomMenu(List<RoomRegistry.Area> areas, List<Room> locals, List<Room> destinations) {}
+
     private List<Room> rooms() {
-        var combined = new ArrayList<Room>();
-        for (var area : syncedRooms.areas()) {
-            combined.add(new Room("ha:" + area.id(), area.label(), RoomIcon.fromRegistry(area.icon())));
+        var areas = syncedRooms.areas();
+        var locals = localRoomSnapshot();
+        if (roomMenu == null || !roomMenu.areas().equals(areas) || roomMenu.locals() != locals) {
+            var combined = new ArrayList<Room>();
+            for (var area : areas) {
+                combined.add(new Room("ha:" + area.id(), area.label(), RoomIcon.fromRegistry(area.icon())));
+            }
+            combined.addAll(locals);
+            roomMenu = new RoomMenu(areas, locals, List.copyOf(combined));
         }
-        combined.addAll(localRooms());
-        return combined;
+        return roomMenu.destinations();
     }
 
     private List<Room> localRooms() {
+        return new ArrayList<>(localRoomSnapshot());
+    }
+
+    private List<Room> localRoomSnapshot() {
+        String source = settings.getString("dashboard_rooms", "[]");
+        if (source.equals(localRoomsSource)) return cachedLocalRooms;
         var rooms = new ArrayList<Room>();
         try {
-            var stored = new org.json.JSONArray(settings.getString("dashboard_rooms", "[]"));
+            var stored = new org.json.JSONArray(source);
             for (int i = 0; i < stored.length(); i++) {
                 var room = stored.getJSONObject(i);
                 rooms.add(new Room(room.getString("id"), room.getString("label"), RoomIcon.decode(room.optString("icon"))));
@@ -1063,7 +1081,18 @@ public class HomeActivity extends ComponentActivity {
         } catch (org.json.JSONException invalid) {
             Diagnostics.record(this, "dashboard_rooms_invalid");
         }
-        return rooms;
+        localRoomsSource = source;
+        cachedLocalRooms = List.copyOf(rooms);
+        return cachedLocalRooms;
+    }
+
+    private boolean rememberRooms(RoomRegistry latest) {
+        if (latest.equals(syncedRooms)) return false;
+        syncedRooms = latest;
+        String encoded = latest.encode();
+        if (!encoded.isEmpty()) settings.edit().putString("room_cache_scope", roomScope)
+                .putString("room_cache", encoded).apply();
+        return true;
     }
 
     private void writeRooms(SharedPreferences.Editor editor, List<Room> rooms) {
@@ -1197,7 +1226,6 @@ public class HomeActivity extends ComponentActivity {
         };
         closeRoomDrawer = close;
         backAction = close;
-        dashboard.openRoomDrawer(drawer, close);
         var first = panel.roomDestination(getString(R.string.home_rooms_all_short),
                 getString(R.string.home_rooms_all), R.drawable.ic_room_home, selectedRoom == null,
                 view -> chooseRoom(close, null));
@@ -1213,6 +1241,7 @@ public class HomeActivity extends ComponentActivity {
             enableRoomEditing(button, close, room);
             if (active) first = button;
         }
+        dashboard.openRoomDrawer(drawer, close);
         first.post(first::requestFocus);
     }
 
@@ -1496,7 +1525,7 @@ public class HomeActivity extends ComponentActivity {
                 savingRoom = false;
                 for (View control : disabled) control.setEnabled(true);
                 if (isDestroyed() || assistant != connection) return;
-                syncedRooms = connection.roomRegistry();
+                rememberRooms(connection.roomRegistry());
                 if (feedback != null && !feedback.isAttachedToWindow()) return;
                 if (saved) done.run();
                 else if (feedback != null) feedback.setText(R.string.home_room_sync_failed);
@@ -2270,9 +2299,9 @@ public class HomeActivity extends ComponentActivity {
                     if (entityGrid != null && entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
                     return;
                 }
-                boolean roomsChanged = !syncedRooms.equals(connection.roomRegistry());
+                boolean roomsChanged = false;
                 if (updated != null) {
-                    syncedRooms = connection.roomRegistry();
+                    roomsChanged = rememberRooms(connection.roomRegistry());
                     if (selectedRoom != null && selectedRoom.startsWith("ha:")
                             && syncedRooms.areas().stream().noneMatch(area -> ("ha:" + area.id()).equals(selectedRoom))) {
                         selectedRoom = null;

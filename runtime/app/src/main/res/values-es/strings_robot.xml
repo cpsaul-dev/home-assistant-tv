@@ -51,7 +51,7 @@
     <string name="robot_schedule_enabled">Programación activa</string>
     <string name="robot_schedule_save">Guardar horario</string>
     <string name="robot_schedule_choose_days">Elige al menos un día.</string>
-    <string name="robot_schedule_changed">El horario cambió en Home Assistant. Vuelve a abrir la pantalla para cargarlo.</string>
+    <string name="robot_schedule_changed">El horario cambió en Home Assistant. Vuelve a cargarlo para editar la versión actual.</string>
     <string name="robot_schedule_saved">Horario guardado en Home Assistant.</string>
     <string name="robot_schedule_error">No se pudo cargar o guardar el horario. Comprueba la conexión y los permisos de Home Assistant.</string>
     <string name="robot_schedule_time">Hora · %1$s</string>
@@ -65,4 +65,17 @@
     <string name="robot_cleaning_completed">Completada</string>
     <string name="robot_cleaning_interrupted">Interrumpida</string>
     <string name="robot_map_error">No se pudo cargar este mapa de limpieza.</string>
+    <string name="robot_schedule_empty">Aún no hay un horario guardado.</string>
+    <string name="robot_schedule_days">Días de la semana</string>
+    <string name="robot_schedule_verify_error">Home Assistant aceptó el cambio. Vuelve a cargar el horario para comprobar los ajustes guardados.</string>
+    <string name="robot_tools_retry">Reintentar</string>
+    <string name="robot_tools_reload">Recargar</string>
+    <string name="robot_run_details">Detalles de la limpieza</string>
+    <string name="robot_run_datetime">%1$s · %2$s</string>
+    <string name="robot_run_open">Detalles de la limpieza del %1$s</string>
+    <string name="robot_run_area">Superficie limpiada</string>
+    <string name="robot_run_duration">Duración</string>
+    <string name="robot_run_map_unavailable">Dreame no tiene un mapa para esta limpieza.</string>
+    <string name="robot_map_zoom_in">Acercar</string>
+    <string name="robot_map_zoom_out">Alejar</string>
 </resources>

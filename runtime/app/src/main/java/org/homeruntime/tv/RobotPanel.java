@@ -605,9 +605,11 @@ final class RobotPanel {
             if (toolsOpen || !connected.getAsBoolean()) return;
             toolsOpen = true;
             handler.removeCallbacks(poll);
+            RobotToolsPanel.setCovered(dialog, true);
             open.accept(() -> {
                 toolsOpen = false;
                 if (dialog.isShowing() && !activity.isDestroyed()) {
+                    RobotToolsPanel.setCovered(dialog, false);
                     handler.removeCallbacks(poll);
                     handler.postDelayed(poll, 400);
                 }

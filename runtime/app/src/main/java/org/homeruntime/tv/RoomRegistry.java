@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 record RoomRegistry(List<Area> areas, Map<String, Assignment> assignments, Set<String> hidden,
@@ -19,6 +20,67 @@ record RoomRegistry(List<Area> areas, Map<String, Assignment> assignments, Set<S
     String areaOf(String entity) {
         var assignment = assignments.get(entity);
         return assignment == null ? "" : assignment.area();
+    }
+
+    String encode() {
+        try {
+            var storedAreas = new JSONArray();
+            for (var area : areas) {
+                storedAreas.put(new JSONObject().put("id", area.id()).put("label", area.label()).put("icon", area.icon()));
+            }
+            var storedLinks = new JSONObject();
+            for (var entry : assignments.entrySet()) {
+                var link = entry.getValue();
+                storedLinks.put(entry.getKey(), new JSONObject().put("device", link.device())
+                        .put("id", link.id()).put("area", link.area()).put("label", link.label()));
+            }
+            return new JSONObject().put("areas", storedAreas).put("assignments", storedLinks)
+                    .put("hidden", new JSONArray(hidden)).put("device_names", new JSONObject(deviceNames)).toString();
+        } catch (JSONException invalid) {
+            return "";
+        }
+    }
+
+    static RoomRegistry decode(String text) {
+        if (text == null || text.isEmpty()) return EMPTY;
+        try {
+            var stored = new JSONObject(text);
+            var rooms = new ArrayList<Area>();
+            var storedAreas = stored.getJSONArray("areas");
+            for (int i = 0; i < storedAreas.length(); i++) {
+                var item = storedAreas.getJSONObject(i);
+                rooms.add(new Area(item.getString("id"), item.getString("label"), item.getString("icon")));
+            }
+            var links = new HashMap<String, Assignment>();
+            var storedLinks = stored.getJSONObject("assignments");
+            var entities = storedLinks.keys();
+            while (entities.hasNext()) {
+                String entity = entities.next();
+                var link = storedLinks.getJSONObject(entity);
+                links.put(entity, new Assignment(link.getBoolean("device"), link.getString("id"),
+                        link.getString("area"), link.getString("label")));
+            }
+            var hidden = new HashSet<String>();
+            var storedHidden = stored.getJSONArray("hidden");
+            for (int i = 0; i < storedHidden.length(); i++) hidden.add(storedHidden.getString(i));
+            var names = new HashMap<String, String>();
+            var storedNames = stored.getJSONObject("device_names");
+            var devices = storedNames.keys();
+            while (devices.hasNext()) {
+                String id = devices.next();
+                names.put(id, storedNames.getString(id));
+            }
+            return new RoomRegistry(List.copyOf(rooms), Map.copyOf(links), Set.copyOf(hidden), Map.copyOf(names));
+        } catch (JSONException invalid) {
+            return EMPTY;
+        }
+    }
+
+    RoomRegistry withAdditionalHidden(Set<String> entities) {
+        if (hidden.containsAll(entities)) return this;
+        var merged = new HashSet<>(hidden);
+        merged.addAll(entities);
+        return new RoomRegistry(areas, assignments, Set.copyOf(merged), deviceNames);
     }
 
     static String value(JSONObject item, String key) {
