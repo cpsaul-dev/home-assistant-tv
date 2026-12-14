@@ -1,0 +1,9 @@
+# Fichas de Hogar
+
+- Parte de la referencia aprobada para la ficha concreta. Enumera las acciones visibles y revisa ese inventario antes de añadir otro botón.
+- En claro, conserva el crema y azul marino de Hogar como base y utiliza el tema dinámico para matices. En oscuro, usa roles del tema con contraste legible. Distingue selección, foco y deshabilitado también en escala de grises.
+- Usa superficies tonales suaves y bordes discretos. Mantén juntos los controles relacionados y evita repetir etiquetas o encerrar cada elemento en otra tarjeta.
+- Da prioridad visual a la acción principal. Mantén las acciones secundarias de una misma fila con igual anchura, altura y radio.
+- Usa márgenes de 8–12 dp entre secciones, iconos de 20–24 dp en acciones y áreas táctiles de al menos 48 dp. Ajusta las etiquetas antes de comprimir botones. Conserva el nombre completo en la descripción accesible si introduces un texto abreviado.
+- Comprueba que Atrás sigue accesible al desplazar. Verifica una pantalla estrecha, una tablet, tema claro y oscuro, y letra ampliada. Usa capturas con datos de prueba.
+- Muestra la lectura disponible del servidor y una ausencia explícita para los sensores no expuestos. Los controles dependen de la capacidad, el estado y la confirmación del dispositivo.

@@ -1,0 +1,16 @@
+# Índice de diseño y código
+
+| Consulta | Documento |
+| --- | --- |
+| Jerarquía, color, tamaños y estados de Hogar | [Guía de fichas](fichas-hogar.md) |
+| Referencia de Tomasa y decisiones sobre sus controles | [Ficha del robot](robot.md) |
+| Funciones, datos, servicios y flujo de confirmación | [Código del robot](robot-code.md) |
+| Cómo preparar un cambio de interfaz | [Plantilla de diseño](../templates/cambio-de-interfaz.md) |
+| Cómo comparar la propuesta y registrar lo que pasó | [Plantilla de evaluación](../templates/evaluacion-de-interfaz.md) |
+| Casos que deben repetirse en cada publicación aplicable | [Checklist de regresiones](../release-checklist.md) |
+
+## Organización del cliente Android
+
+El cliente está en [runtime/app](../../runtime/app). Los componentes reutilizables del robot empiezan en [robot/ui](../../runtime/app/src/main/java/org/homeruntime/tv/robot/ui). La ficha, el estado del dispositivo y Home Assistant siguen en el [paquete existente](../../runtime/app/src/main/java/org/homeruntime/tv). Mueve cada pieza cuando haya un caso que permita comprobar su comportamiento antes y después.
+
+Los iconos Android van en [drawable](../../runtime/app/src/main/res/drawable), los textos del robot en [values](../../runtime/app/src/main/res/values/strings_robot.xml) y [values-es](../../runtime/app/src/main/res/values-es/strings_robot.xml), y las pruebas junto a las [pruebas Android](../../runtime/app/src/test/java/org/homeruntime/tv). Actualiza este índice y la checklist cuando cambie la estructura o una referencia aprobada.

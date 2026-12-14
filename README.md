@@ -14,6 +14,8 @@ Run upstream Home Assistant Core on a Google TV Streamer with **Casa Server**. C
 
 [Install Obtainium](https://github.com/ImranR98/Obtainium/releases/latest) · [Add Hogar or Clean Your TV](#current-downloads)
 
+[Design and development index](docs/design/README.md)
+
 ## Reference setup
 
 The goal is a Home Assistant setup that looks good on the TV and gives older Android devices a second life as control panels.

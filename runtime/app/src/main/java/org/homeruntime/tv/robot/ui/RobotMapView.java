@@ -1,4 +1,4 @@
-package org.homeruntime.tv;
+package org.homeruntime.tv.robot.ui;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -8,7 +8,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import androidx.appcompat.widget.AppCompatImageView;
 
-final class RobotMapView extends AppCompatImageView {
+public final class RobotMapView extends AppCompatImageView {
     private static final float MAX_ZOOM = 4f;
     private static final float ZOOM_STEP = 1.5f;
     private final Matrix transform = new Matrix();
@@ -20,7 +20,7 @@ final class RobotMapView extends AppCompatImageView {
     private float offsetX;
     private float offsetY;
 
-    RobotMapView(Context context) {
+    public RobotMapView(Context context) {
         super(context);
         setScaleType(ScaleType.MATRIX);
         setClipToOutline(true);
@@ -45,11 +45,11 @@ final class RobotMapView extends AppCompatImageView {
         });
     }
 
-    void setOnZoomChanged(Runnable listener) {
+    public void setOnZoomChanged(Runnable listener) {
         zoomChanged = listener;
     }
 
-    void showMap(Bitmap bitmap) {
+    public void showMap(Bitmap bitmap) {
         map = bitmap;
         zoom = 1f;
         offsetX = 0f;
@@ -59,15 +59,15 @@ final class RobotMapView extends AppCompatImageView {
         zoomChanged.run();
     }
 
-    boolean canZoomIn() {
+    public boolean canZoomIn() {
         return map != null && zoom < MAX_ZOOM;
     }
 
-    boolean canZoomOut() {
+    public boolean canZoomOut() {
         return map != null && zoom > 1f;
     }
 
-    void zoom(boolean increase) {
+    public void zoom(boolean increase) {
         zoomTo(increase ? zoom * ZOOM_STEP : zoom / ZOOM_STEP, getWidth() / 2f, getHeight() / 2f);
     }
 

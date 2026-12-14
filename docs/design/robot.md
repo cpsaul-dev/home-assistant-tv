@@ -1,0 +1,17 @@
+# Ficha de Tomasa
+
+Referencia vigente: la propuesta de filas compactas con cabecera sans-serif de diciembre de 2026. El robot se identifica por su nombre y su estado. Su imagen no forma parte de la ficha.
+
+| Sección | Criterio |
+| --- | --- |
+| Cabecera | Atrás a la izquierda, título centrado y menú a la derecha. Mantenerla visible al hacer scroll. Mostrar estado y una sola fila de batería, agua, filtro y depósito. |
+| Zona | Control de ancho completo con Todo, Habitaciones y Zonas. Mantener los destinos reales de cada selección. |
+| Modo | Una sola fila, con hasta cuatro botones de igual ancho e icono encima. La etiqueta puede usar varias líneas previstas. Mantener una sola selección. |
+| Pasadas | Título e icono a la izquierda y selector 1×, 2×, 3× a la derecha. |
+| Potencia | Sección independiente debajo de Pasadas, con etiquetas alineadas con los niveles del modelo. Ocultar cuando el modo no aspira. |
+| Agua | Deslizador cuando el modo friega y Home Assistant publica el ajuste global de volumen, humedad o nivel. Mostrar el valor confirmado y evitar envíos duplicados. |
+| Acciones | Iniciar limpieza a todo el ancho. Segunda fila Programar y Mapa. Tercera fila A la base y Localizar robot. Sin accesos duplicados en el menú, que conserva Consumibles. |
+
+Programar abre el editor semanal existente. Mapa abre el mapa actual y el historial de Dreame. Conserva soporte para los modelos con capacidades distintas. Antes de cerrar un cambio, compara una captura en claro con esta guía y ejecuta los casos correspondientes de la [checklist](../release-checklist.md).
+
+Para localizar una función, consulta el [mapa de código y llamadas](robot-code.md).

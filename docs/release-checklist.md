@@ -28,9 +28,11 @@ Marca cada control aplicable como **Pasa**, **Falla**, **Bloqueado** o **No apli
 - [ ] En Mi Kettle, con móvil estrecho y tablet, alterna ambos modos y desplaza la ficha. Las píldoras conservan tamaño y margen interior, el texto queda en una línea con el tamaño estándar y **Volver** permanece fijo abajo. Con letra grande, iconos y texto se leen completos.
 - [ ] Selecciona un perfil de temperatura y mueve el deslizador. El relleno termina en el centro del indicador, que se alinea con el perfil seleccionado cuando todos están en una fila. El icono recibe el subrayado al instante, solo se pueden elegir temperaturas admitidas y un ajuste rechazado restaura el valor confirmado.
 - [ ] En Tomasa, abre la ficha con una lectura lenta y simula un fallo breve al refrescar. La tarjeta conserva su tamaño, posición, último estado conocido y selección, sin parpadeos.
-- [ ] En Tomasa, comprueba un único título y una cabecera que distingue estado y batería. Los tres depósitos muestran sus iconos y valores en una sola línea. Repite con valores idénticos y con un aviso largo. El lector de pantalla anuncia a qué depósito corresponde cada valor.
-- [ ] En un robot con cuatro modos, verifica que se ven como un único selector de dos filas, con botones de igual altura y una sola opción activa. Envía un cambio y comprueba la opción exacta de Home Assistant. Con menos modos, ofrece solo los disponibles y conserva la lectura del modo actual cuando el control esté fuera de servicio.
-- [ ] En móvil y tablet, comprueba la jerarquía de acciones. **Iniciar limpieza** ocupa todo el ancho, **A la base** y **Localizar robot** forman una pareja, y **Programación** y **Mapa e historial** tienen las mismas dimensiones y espaciado. **A la base** se desactiva cuando el robot está acoplado. **Volver** permanece visible y quieto al hacer scroll.
+- [ ] En Tomasa, verifica la cabecera con Atrás, nombre centrado, menú y estado. Batería, Agua, Filtro y Depósito caben en una fila con sus lecturas reales. Comprueba un modelo sin sensor de filtro y abre **Consumibles** desde el menú.
+- [ ] En un robot con cuatro modos, verifica una sola fila de cuatro botones de igual tamaño, iconos encima del texto y una única selección. Envía cada cambio y comprueba la opción exacta de Home Assistant. Con menos modos, ofrece solo los disponibles y conserva la lectura del modo actual cuando el control esté fuera de servicio.
+- [ ] Cambia entre Todo, Habitaciones y Zonas y selecciona sus destinos. Comprueba 1×, 2× y 3× según el modelo. Pasadas y Potencia se apilan en filas independientes. En Potencia, las etiquetas coinciden con las posiciones y la pista se oculta en Solo fregar.
+- [ ] En modos de fregado, verifica las entidades globales de volumen de agua, humedad de mopa o nivel numérico disponibles. El deslizador respeta los niveles de Home Assistant, bloquea otro envío mientras se confirma y descarta un gesto cancelado. Repite con un robot que no exponga el control de agua.
+- [ ] En móvil y tablet, comprueba la jerarquía de acciones. **Iniciar limpieza** ocupa todo el ancho, **Programar** y **Mapa** abren sus pantallas, y **A la base** y **Localizar robot** conservan su servicio. Las parejas tienen igual tamaño. **A la base** se desactiva al acoplarse y Atrás permanece visible al hacer scroll. Comprueba el tema claro y oscuro.
 - [ ] En **Mapa e historial**, cambia de pestaña, usa el zoom y reintenta una carga fallida. Abre limpiezas con mapa y sin él. Fecha, duración, superficie y estado reflejan los datos disponibles de Dreame. **Volver** sigue accesible al desplazarse.
 - [ ] En **Programación**, edita la hora y los días, guarda, reabre y desactiva el horario semanal. Comprueba el valor persistido y el estado en Home Assistant. Si el guardado falla, el formulario conserva los cambios y permite reintentar. Repite en móvil y tablet, en español e inglés, y comprueba el foco con teclado o mando.
 
@@ -349,3 +351,12 @@ Pruebas visuales y flujos completos en el emulador con Home Assistant y Dreame s
 | Volver queda fuera de la zona visible. | **Pasa** en móvil y tablet simulados. Sus coordenadas se mantienen al desplazar la tarjeta. |
 
 En el móvil simulado se abrieron Programación y Mapa e historial desde la ficha. Los estados de depósitos se mantuvieron en una sola fila y el lector de pantalla conservó sus nombres. Pasaron las 16 pruebas unitarias y el lint. Queda por repetir esta evaluación visual en un dispositivo físico.
+
+## Tomasa · Referencia compacta y ajuste de agua
+
+| Criterio | Resultado |
+| --- | --- |
+| Cabecera fija, estados en una fila y cuatro modos del mismo ancho | Comprobados en el emulador con móvil de 320 dp en tema claro y tablet en oscuro. En móvil estrecho, Habitaciones cabe en una línea. |
+| Pasadas, potencia y fregado | Home Assistant simulado recibió los cuatro modos, las cuatro potencias, una limpieza de habitación con dos pasadas y una limpieza de zona con tres. El agua cambió en el servidor y Solo fregar ocultó la potencia. |
+| Acciones y herramientas | El servidor simulado recibió A la base y Localizar. Se abrieron Programar y Mapa desde la ficha. La cabecera conservó el acceso Atrás al desplazar la tarjeta. |
+| Aspirador físico | Pendiente de comprobación. |

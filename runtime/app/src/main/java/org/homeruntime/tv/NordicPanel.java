@@ -24,9 +24,11 @@ import android.widget.TextView;
 
 final class NordicPanel {
     private static final String SETUP_LAYERS = "home-setup-layers";
-    private static final int PAPER = Color.rgb(247, 241, 232);
-    private static final int INK = Color.rgb(38, 40, 50);
-    private static final int INK_BLUE = Color.rgb(35, 57, 91);
+    static final int PAPER = Color.rgb(247, 241, 232);
+    static final int INK = Color.rgb(38, 40, 50);
+    static final int INK_BLUE = Color.rgb(35, 57, 91);
+    static final int SUCCESS_TEXT = 0xff267346;
+    static final int SUCCESS_SURFACE = 0xffe1f1e0;
     private final Activity activity;
     final LinearLayout content;
     final TextView heading;

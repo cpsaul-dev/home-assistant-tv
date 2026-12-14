@@ -46,9 +46,9 @@ final class RobotVacuum {
 
     enum CleaningMode {
         SWEEP(R.string.robot_vacuum_only, R.drawable.ic_robot_broom),
-        SWEEP_AND_MOP(R.string.robot_vacuum_and_mop, R.drawable.ic_robot_water),
+        SWEEP_AND_MOP(R.string.robot_vacuum_and_mop, R.drawable.ic_robot_vacuum_mop),
         MOP(R.string.robot_mop_only, R.drawable.ic_robot_water),
-        MOP_AFTER_SWEEP(R.string.robot_mop_after_vacuum, R.drawable.ic_robot_water);
+        MOP_AFTER_SWEEP(R.string.robot_mop_after_vacuum, R.drawable.ic_robot_layers);
 
         final int label;
         final int icon;
@@ -115,6 +115,24 @@ final class RobotVacuum {
                 if (CleaningMode.from(option) == mode) return option;
             }
             return "";
+        }
+
+        String filterLife() {
+            for (String key : List.of("filter_left", "filter_life")) {
+                var sensor = settings.get(key);
+                String value = percent(sensor == null ? attributes().optDouble(key) : sensor.optDouble("state"));
+                if (!value.isEmpty()) return value;
+            }
+            return "";
+        }
+
+        JSONObject waterSetting() {
+            if (!dreame) return null;
+            for (String key : List.of("wetness_level", "mop_pad_humidity", "water_volume")) {
+                var entity = settings.get(key);
+                if (entity != null && Kettle.available(entity) && !waterStops(entity).isEmpty()) return entity;
+            }
+            return null;
         }
 
         String battery() {
@@ -274,6 +292,8 @@ final class RobotVacuum {
             String key = entry.optString("translation_key");
             if ("cleaning_mode".equals(key) && (!entity.startsWith("select.")
                     || entity.contains("_room_") || entry.optString("unique_id").contains("_room_"))) continue;
+            if (Set.of("wetness_level", "mop_pad_humidity", "water_volume").contains(key)
+                    && (entity.contains("_room_") || entry.optString("unique_id").contains("_room_"))) continue;
             keys.put(entity, key);
         }
         var settings = new HashMap<String, JSONObject>();
@@ -320,6 +340,42 @@ final class RobotVacuum {
             if (!speed.isBlank()) result.add(speed);
         }
         return result;
+    }
+
+    static List<String> waterStops(JSONObject entity) {
+        if (entity == null) return List.of();
+        String id = entity.optString("entity_id");
+        var attrs = Kettle.attributes(entity);
+        var result = new ArrayList<String>();
+        if (id.startsWith("select.")) {
+            var options = attrs.optJSONArray("options");
+            if (options != null) for (int i = 0; i < options.length(); i++) {
+                String option = options.optString(i);
+                if (!option.isBlank()) result.add(option);
+            }
+        } else if (id.startsWith("number.")) {
+            double min = attrs.optDouble("min");
+            double max = attrs.optDouble("max");
+            double step = attrs.optDouble("step");
+            double count = (max - min) / step;
+            if (step > 0 && Double.isFinite(count) && count >= 0 && count <= 200) {
+                for (int i = 0; i <= (int) Math.floor(count + 1e-8); i++) {
+                    result.add(java.math.BigDecimal.valueOf(min).add(java.math.BigDecimal.valueOf(step)
+                            .multiply(java.math.BigDecimal.valueOf(i))).stripTrailingZeros().toPlainString());
+                }
+            }
+        }
+        return result;
+    }
+
+    static int waterPosition(JSONObject setting, List<String> stops) {
+        String state = setting.optString("state");
+        if (!setting.optString("entity_id").startsWith("number.")) return stops.indexOf(state);
+        double value = setting.optDouble("state");
+        for (int i = 0; i < stops.size(); i++) {
+            if (Math.abs(value - Double.parseDouble(stops.get(i))) < 1e-8) return i;
+        }
+        return -1;
     }
 
     private static String percent(double value) {

@@ -455,6 +455,25 @@ final class HomeAssistant {
         request("/api/services/vacuum/" + command.service, data.toString());
     }
 
+    void setRobotWater(RobotVacuum.Details robot, String value) throws IOException, org.json.JSONException {
+        var setting = robot.waterSetting();
+        if (setting == null || robot.activeMode() == null || robot.activeMode() == RobotVacuum.CleaningMode.SWEEP) {
+            throw new IOException("Vacuum water control unavailable");
+        }
+        String id = setting.optString("entity_id");
+        if (!id.matches("(select|number)\\.[a-z0-9_]+")) throw new IOException("Invalid vacuum water entity");
+        var current = new JSONObject(request("/api/states/" + id, null));
+        if (!Kettle.available(current) || !RobotVacuum.waterStops(current).contains(value)) {
+            throw new IOException("Vacuum water setting unavailable");
+        }
+        var data = new JSONObject().put("entity_id", id);
+        if (id.startsWith("select.")) {
+            request("/api/services/select/select_option", data.put("option", value).toString());
+        } else {
+            request("/api/services/number/set_value", data.put("value", Double.parseDouble(value)).toString());
+        }
+    }
+
     void setRobotMode(RobotVacuum.Details robot, RobotVacuum.CleaningMode mode)
             throws IOException, org.json.JSONException {
         var setting = robot.modeSetting();
