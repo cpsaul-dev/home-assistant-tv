@@ -30,6 +30,7 @@ import java.util.concurrent.Executors;
 
 public class HomeActivity extends ComponentActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService deviceControls = Executors.newSingleThreadExecutor();
     private NordicPanel devicePanel;
     private LinearLayout entityGrid;
     private LinearLayout sensorGrid;
@@ -2771,7 +2772,7 @@ public class HomeActivity extends ComponentActivity {
         if (RobotVacuum.supports(device.id())) {
             var connection = assistant;
             if (connection != null) {
-                new RobotPanel(this, connection, device, worker, () -> assistant == connection,
+                new RobotPanel(this, connection, device, deviceControls, () -> assistant == connection,
                         this::refreshDevices).show();
             }
             return;
@@ -2779,7 +2780,7 @@ public class HomeActivity extends ComponentActivity {
         if (device.kettle() != null) {
             var connection = assistant;
             if (connection != null) {
-                new KettlePanel(this, connection, device, worker, () -> assistant == connection, isQuickHome()).show();
+                new KettlePanel(this, connection, device, deviceControls, () -> assistant == connection, isQuickHome()).show();
             }
             return;
         }
@@ -3205,6 +3206,7 @@ public class HomeActivity extends ComponentActivity {
         closePairing();
         if (stopDiscovery != null) stopDiscovery.run();
         worker.shutdownNow();
+        deviceControls.shutdownNow();
         super.onDestroy();
     }
 }

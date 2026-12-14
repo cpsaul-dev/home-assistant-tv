@@ -3,12 +3,14 @@ package org.homeruntime.tv;
 import android.app.Dialog;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.Button;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.text.NumberFormat;
-import java.util.ArrayDeque;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.EnumMap;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
@@ -30,10 +32,13 @@ final class KettlePanel {
     private final EnumMap<Kettle.Control, Button> buttons = new EnumMap<>(Kettle.Control.class);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = () -> load(null, null);
-    private record SettingChange(Kettle.Control control, Object value) {}
+    private record Confirmation(Object value, long deadline) {}
 
     private final KettleSheet sheet;
-    private final ArrayDeque<SettingChange> pending = new ArrayDeque<>();
+    private final Map<Kettle.Control, Object> pending = new LinkedHashMap<>();
+    private final Map<Kettle.Control, Confirmation> confirming = new EnumMap<>(Kettle.Control.class);
+    private Kettle.Control sendingControl;
+    private Object sendingValue;
     private boolean responding;
     private Kettle kettle;
     private boolean busy;
@@ -83,7 +88,7 @@ final class KettlePanel {
 
     void show() {
         if (sheet != null) {
-            sheet.render(kettle, false, false);
+            renderSheet(false);
             sheet.show();
         } else {
             render();
@@ -94,8 +99,25 @@ final class KettlePanel {
 
     private void changeSetting(Kettle.Control control, Object value) {
         if (!responding || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
-        if (busy) pending.addLast(new SettingChange(control, value));
-        else load(control, value);
+        pending.put(control, value);
+        renderSheet(true);
+        sendNext();
+    }
+
+    private void sendNext() {
+        if (busy || pending.isEmpty()) return;
+        var next = pending.entrySet().iterator().next();
+        var control = next.getKey();
+        var value = pending.remove(control);
+        load(control, value);
+    }
+
+    private void renderSheet(boolean hasRead) {
+        var desired = new EnumMap<Kettle.Control, Object>(Kettle.Control.class);
+        confirming.forEach((control, confirmation) -> desired.put(control, confirmation.value()));
+        if (sendingControl != null) desired.put(sendingControl, sendingValue);
+        desired.putAll(pending);
+        sheet.render(kettle, responding, hasRead, desired);
     }
 
     private LinearLayout controlRow() {
@@ -145,25 +167,23 @@ final class KettlePanel {
         busy = true;
         if (control != null) {
             if (sheet == null) message(R.string.kettle_sending);
-            else sheet.message(R.string.kettle_sending);
+            else sheet.message(0);
         }
+        sendingControl = control;
+        sendingValue = value;
+        var setting = control == null ? null : kettle.entities().get(control);
         worker.execute(() -> {
             boolean sent = false;
             Kettle latest = null;
             try {
                 if (control != null) {
-                    connection.changeKettle(device.id(), control, value);
+                    if (sheet == null) connection.changeKettle(device.id(), control, value);
+                    else connection.writeKettle(setting, control, value);
                     sent = true;
                 }
-                latest = connection.readKettle(device.id());
+                if (sheet == null || control == null) latest = connection.readKettle(device.id());
             } catch (Exception ignored) {
-                if (sheet != null && control != null && !sent) {
-                    try {
-                        latest = connection.readKettle(device.id());
-                    } catch (Exception unavailable) {
-                        // Keep the last reading and mark the sheet disconnected.
-                    }
-                }
+                // Keep the last reading. The sheet reports the error and refreshes the actual state.
             }
             boolean accepted = sent;
             Kettle observation = latest;
@@ -198,22 +218,49 @@ final class KettlePanel {
     }
 
     private void finishSheetRequest(Kettle.Control control, boolean accepted, Kettle observation) {
-        if (observation != null) kettle = observation;
-        var reading = observation == null ? null : observation.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
-        responding = reading != null && Kettle.available(reading);
-        if (!responding) {
+        boolean connectedNow = connected.getAsBoolean();
+        boolean timedOut = false;
+        if (control != null) {
+            if (accepted && connectedNow) {
+                confirming.put(control, new Confirmation(sendingValue, SystemClock.uptimeMillis() + 4_000));
+            } else {
+                sheet.message(R.string.kettle_write_error);
+            }
+        } else if (observation != null) {
+            kettle = observation;
+            var reading = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
+            responding = reading != null && Kettle.available(reading);
+            var confirmations = confirming.entrySet().iterator();
+            while (confirmations.hasNext()) {
+                var entry = confirmations.next();
+                var entity = kettle.entities().get(entry.getKey());
+                var confirmation = entry.getValue();
+                boolean matches = entity != null && (confirmation.value() instanceof Double number
+                        ? Math.abs(entity.optDouble("state") - number) < 1e-8
+                        : confirmation.value().equals(entity.optString("state")));
+                if (matches || SystemClock.uptimeMillis() >= confirmation.deadline()) {
+                    confirmations.remove();
+                    timedOut |= !matches;
+                }
+            }
+        } else {
+            responding = false;
+            sheet.message(R.string.kettle_read_error);
+        }
+        sendingControl = null;
+        sendingValue = null;
+        if (!responding || !connectedNow) {
+            responding = false;
             pending.clear();
+            confirming.clear();
             sheet.cancelEdits();
         }
-        sheet.render(kettle, responding, true);
-        if (control != null && !accepted) sheet.message(R.string.kettle_write_error);
-        else if (observation == null) sheet.message(R.string.kettle_read_error);
-        else if (control != null) sheet.message(0);
-        else sheet.clearReadError();
-
-        SettingChange next = pending.pollFirst();
-        if (next != null) load(next.control(), next.value());
-        else if (connected.getAsBoolean()) handler.postDelayed(poll, 12_000);
+        renderSheet(true);
+        if (timedOut) sheet.message(R.string.kettle_write_error);
+        else if (control == null && observation != null) sheet.clearReadError();
+        if (!pending.isEmpty()) sendNext();
+        else if (connectedNow) handler.postDelayed(poll,
+                !confirming.isEmpty() || control != null && !accepted ? 650 : 12_000);
     }
 
     private void message(int message) {

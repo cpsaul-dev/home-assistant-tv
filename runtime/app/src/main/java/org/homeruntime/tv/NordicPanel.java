@@ -31,6 +31,8 @@ final class NordicPanel {
     final TextView heading;
     private final boolean centered;
     private final boolean quickHome;
+    private final java.util.List<Button> backButtons = new java.util.ArrayList<>();
+    private boolean darkBackSurface;
     private LinearLayout homeActions;
     private View roomRail;
     private View addGuideAnchor;
@@ -53,6 +55,7 @@ final class NordicPanel {
         this.activity = activity;
         this.centered = centered;
         this.quickHome = quickHome;
+        darkBackSurface = quickHome;
         content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
         int inset = dp(activity.getResources().getConfiguration().screenWidthDp >= 720 ? 48 : 24);
@@ -266,6 +269,7 @@ final class NordicPanel {
 
     private Button coloredAction(int label, View.OnClickListener listener, int fill, int focusedFill) {
         Button button = action(label, listener);
+        if (label == R.string.setup_guide_back) return button;
         int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
         int[] fills = {0xffe6ded5, focusedFill, fill};
         var background = new StateListDrawable();
@@ -784,6 +788,7 @@ final class NordicPanel {
     }
 
     void showQuickHome() {
+        updateBackContrast(true);
         var scroll = new ScrollView(activity);
         scroll.setBackground(quickHomeBackground());
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -1056,6 +1061,11 @@ final class NordicPanel {
     }
 
     private Button control(int label, View.OnClickListener listener) {
+        if (label == R.string.setup_guide_back) {
+            Button back = backButton(activity, darkBackSurface, listener);
+            backButtons.add(back);
+            return back;
+        }
         Button button = new Button(activity);
         if (label != 0) button.setText(label);
         button.setAllCaps(false);
@@ -1069,6 +1079,49 @@ final class NordicPanel {
         button.setTextColor(new ColorStateList(states, quickHome ? new int[]{0xffa4a4ab, INK, Color.WHITE} : new int[]{0xff625a56, Color.WHITE, INK}));
         button.setOnClickListener(listener);
         return button;
+    }
+
+    static Button backButton(Activity activity, boolean darkSurface, View.OnClickListener listener) {
+        float density = activity.getResources().getDisplayMetrics().density;
+        var button = new Button(activity);
+        button.setText(R.string.setup_guide_back);
+        button.setAllCaps(false);
+        button.setTextSize(16);
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        button.setGravity(Gravity.CENTER);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinimumHeight(0);
+        button.setMinHeight(Math.round(48 * density));
+        int side = Math.round(12 * density);
+        int vertical = Math.round(6 * density);
+        button.setPaddingRelative(side, vertical, side, vertical);
+        button.setStateListAnimator(null);
+        button.setOnClickListener(listener);
+        applyBackContrast(button, darkSurface);
+        return button;
+    }
+
+    private void updateBackContrast(boolean darkSurface) {
+        if (darkBackSurface == darkSurface) return;
+        darkBackSurface = darkSurface;
+        for (Button button : backButtons) applyBackContrast(button, darkSurface);
+    }
+
+    private static void applyBackContrast(Button button, boolean darkSurface) {
+        float density = button.getResources().getDisplayMetrics().density;
+        int textColor = darkSurface ? Color.WHITE : 0xff0f1b35;
+        button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
+                new int[]{darkSurface ? 0xffb8c2d4 : 0xff666055, textColor}));
+        var focused = new GradientDrawable();
+        focused.setColor(darkSurface ? 0x26ffffff : 0x0d0f1b35);
+        focused.setCornerRadius(24 * density);
+        focused.setStroke(Math.round(2 * density), darkSurface ? 0xffcadcf3 : INK_BLUE);
+        var states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused}, focused);
+        states.addState(new int[0], shape(Color.TRANSPARENT, 24 * density));
+        button.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(darkSurface ? 0x33ffffff : 0x220f1b35), states, shape(Color.WHITE, 24 * density)));
     }
 
     private RippleDrawable deviceTileBackground(boolean unavailable) {
@@ -1095,6 +1148,7 @@ final class NordicPanel {
     }
 
     void showDialog(android.app.Dialog dialog) {
+        updateBackContrast(quickHome);
         ScrollView scroll = new ScrollView(activity);
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
@@ -1114,6 +1168,7 @@ final class NordicPanel {
     }
 
     void showCompactDialog(android.app.Dialog dialog, int headingSize) {
+        updateBackContrast(quickHome);
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
         heading.setTextSize(headingSize);
         var scroll = new ScrollView(activity);
@@ -1149,9 +1204,11 @@ final class NordicPanel {
 
     Button compactAction(LinearLayout parent, int label, View.OnClickListener listener) {
         Button button = control(label, listener);
-        button.setTextSize(15);
-        button.setMinHeight(dp(48));
-        button.setPadding(dp(8), dp(5), dp(8), dp(5));
+        if (label != R.string.setup_guide_back) {
+            button.setTextSize(15);
+            button.setMinHeight(dp(48));
+            button.setPadding(dp(8), dp(5), dp(8), dp(5));
+        }
         if (parent.getOrientation() == LinearLayout.VERTICAL) {
             add(parent, button);
         } else {
@@ -1265,6 +1322,7 @@ final class NordicPanel {
     }
 
     private void show(int landscape, boolean fullPage) {
+        updateBackContrast(landscape != 0 && (!centered || fullPage));
         ScrollView scroll = new ScrollView(activity);
         scroll.setBackgroundColor(PAPER);
         scroll.setFillViewport(true);
@@ -1419,9 +1477,13 @@ final class NordicPanel {
     }
 
     private GradientDrawable shape(int color) {
+        return shape(color, dp(18));
+    }
+
+    private static GradientDrawable shape(int color, float radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
-        shape.setCornerRadius(dp(18));
+        shape.setCornerRadius(radius);
         return shape;
     }
 

@@ -46,4 +46,23 @@
     <string name="robot_tank_disabled">Disabled</string>
     <string name="robot_tank_check">Check</string>
     <string name="robot_fan_auto">Auto</string>
+    <string name="robot_schedule">Schedule</string>
+    <string name="robot_schedule_hint">Weekly whole-home cleaning runs in Home Assistant at the server’s local time.</string>
+    <string name="robot_schedule_enabled">Schedule enabled</string>
+    <string name="robot_schedule_save">Save schedule</string>
+    <string name="robot_schedule_choose_days">Choose at least one day.</string>
+    <string name="robot_schedule_changed">The schedule changed in Home Assistant. Reopen this screen to load it.</string>
+    <string name="robot_schedule_saved">Schedule saved in Home Assistant.</string>
+    <string name="robot_schedule_error">Couldn’t load or save the schedule. Check your Home Assistant connection and permissions.</string>
+    <string name="robot_schedule_time">Time · %1$s</string>
+    <string name="robot_schedule_alias">%1$s · Scheduled cleaning</string>
+    <string name="robot_maps_history">Map and history</string>
+    <string name="robot_current_map">Current map</string>
+    <string name="robot_run_map">Cleaning map</string>
+    <string name="robot_maps_unavailable">Home Assistant has no map or cleaning history entities for this robot.</string>
+    <string name="robot_history_empty">No cleaning runs available yet.</string>
+    <string name="robot_cleaning_history">Cleaning history</string>
+    <string name="robot_cleaning_completed">Completed</string>
+    <string name="robot_cleaning_interrupted">Interrupted</string>
+    <string name="robot_map_error">Couldn’t load this cleaning map.</string>
 </resources>

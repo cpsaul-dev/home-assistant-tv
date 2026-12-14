@@ -534,7 +534,10 @@ final class HomeAssistant {
     }
 
     void changeKettle(String kettleId, Kettle.Control control, Object value) throws Exception {
-        var entity = readKettle(kettleId).entities().get(control);
+        writeKettle(readKettle(kettleId).entities().get(control), control, value);
+    }
+
+    void writeKettle(JSONObject entity, Kettle.Control control, Object value) throws IOException, org.json.JSONException {
         if (entity == null || "unavailable".equals(entity.optString("state"))
                 || (!Kettle.available(entity) && !control.domain.equals("button") && !control.domain.equals("select"))) throw new IOException("Kettle control unavailable");
         var data = new JSONObject().put("entity_id", entity.getString("entity_id"));
@@ -765,6 +768,32 @@ final class HomeAssistant {
                 .getJSONObject("result");
     }
 
+    JSONObject robotScheduleConfig(String robot) throws IOException, org.json.JSONException {
+        try {
+            return automationConfig(RobotSchedule.id(robot));
+        } catch (HttpStatus failure) {
+            if (failure.code == 404) return null;
+            throw failure;
+        }
+    }
+
+    byte[] robotMap(JSONObject camera, RobotCleaningHistory.Run run) throws IOException, org.json.JSONException {
+        String entity = camera == null ? "" : camera.optString("entity_id");
+        if (!isCamera(entity)) throw new IOException("Vacuum map unavailable");
+        var freshCamera = new JSONObject(request("/api/states/" + entity, null, 1024 * 1024));
+        if (!Kettle.available(freshCamera)) throw new IOException("Vacuum map unavailable");
+        if (run == null) return requestBytes("/api/camera_proxy/" + entity, null, 6 * 1024 * 1024, "GET");
+        // The history list can change while the dialog is open. Resolve the index again by timestamp.
+        int index = 0;
+        for (var listed : RobotCleaningHistory.read(freshCamera, null)) {
+            if (listed.timestamp() == run.timestamp()) index = listed.mapIndex();
+        }
+        String token = Kettle.attributes(freshCamera).optString("access_token");
+        if (index == 0 || token.isBlank()) throw new IOException("Vacuum history map unavailable");
+        return requestBytes("/api/camera_history_map_proxy/" + entity + "?index=" + index
+                + "&token=" + android.net.Uri.encode(token), null, 6 * 1024 * 1024, "GET");
+    }
+
     JSONObject automationConfig(String id) throws IOException, org.json.JSONException {
         return new JSONObject(request(automationPath(id), null, 1024 * 1024));
     }
@@ -794,6 +823,19 @@ final class HomeAssistant {
     }
 
     private String request(String path, String body, int maxBytes, String method) throws IOException {
+        return new String(requestBytes(path, body, maxBytes, method), StandardCharsets.UTF_8);
+    }
+
+    private static final class HttpStatus extends IOException {
+        final int code;
+
+        HttpStatus(int code) {
+            super("Home Assistant respondió HTTP " + code + ".");
+            this.code = code;
+        }
+    }
+
+    private byte[] requestBytes(String path, String body, int maxBytes, String method) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -816,7 +858,7 @@ final class HomeAssistant {
             }
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) {
-                throw new IOException("Home Assistant respondió HTTP " + status + ".");
+                throw new HttpStatus(status);
             }
             try (var stream = connection.getInputStream()) {
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
@@ -828,7 +870,7 @@ final class HomeAssistant {
                     }
                     output.write(buffer, 0, count);
                 }
-                return new String(output.toByteArray(), StandardCharsets.UTF_8);
+                return output.toByteArray();
             }
         } finally {
             connection.disconnect();

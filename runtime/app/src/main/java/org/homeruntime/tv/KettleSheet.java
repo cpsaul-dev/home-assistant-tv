@@ -124,8 +124,7 @@ final class KettleSheet {
         status.setPadding(0, dp(3), 0, dp(3));
         add(body, status, 6);
 
-        Button back = button(R.string.setup_guide_back, 16);
-        back.setOnClickListener(view -> dialog.dismiss());
+        Button back = NordicPanel.backButton(activity, false, view -> dialog.dismiss());
         add(body, back, 8);
         dialog.setContentView(sheet);
     }
@@ -140,7 +139,7 @@ final class KettleSheet {
         dialog.show();
     }
 
-    void render(Kettle kettle, boolean responding, boolean hasRead) {
+    void render(Kettle kettle, boolean responding, boolean hasRead, Map<Kettle.Control, Object> desired) {
         var entities = kettle.entities();
         var reading = entities.get(Kettle.Control.CURRENT_TEMPERATURE);
         boolean online = responding && reading != null && Kettle.available(reading);
@@ -149,15 +148,21 @@ final class KettleSheet {
         NordicPanel.updateText(temperature, reading != null && Kettle.available(reading)
                 ? KettlePanel.display(activity, reading) : "—");
         var mode = entities.get(Kettle.Control.KEEP_WARM_TYPE);
+        String activeMode = desired.get(Kettle.Control.KEEP_WARM_TYPE) instanceof String draft
+                ? draft : mode == null ? "" : mode.optString("state");
         modes.forEach((choice, button) -> renderOption(button, mode, choice.option(), online,
-                mode != null && choice.option().equals(mode.optString("state"))));
+                choice.option().equals(activeMode)));
         var warm = entities.get(Kettle.Control.KEEP_WARM_TEMPERATURE);
+        heatingTemperature.render(warm, online, desired.get(Kettle.Control.KEEP_WARM_TEMPERATURE));
+        duration.render(entities.get(Kettle.Control.KEEP_WARM_TIME_LIMIT), online,
+                desired.get(Kettle.Control.KEEP_WARM_TIME_LIMIT));
+    }
+
+    private void highlightPreset(JSONObject warm, boolean online, double selection) {
         presets.forEach((preset, tile) -> {
             boolean available = preset.supported(warm) && Kettle.available(warm);
-            tile.render(online && available, available && warm.optDouble("state") == preset.degrees);
+            tile.render(online && available, available && Math.abs(selection - preset.degrees) < 1e-8);
         });
-        heatingTemperature.render(warm, online);
-        duration.render(entities.get(Kettle.Control.KEEP_WARM_TIME_LIMIT), online);
     }
 
     void message(int message) {
@@ -221,7 +226,7 @@ final class KettleSheet {
 
     private void addPresets(LinearLayout card) {
         var screen = activity.getResources().getConfiguration();
-        int columns = screen.fontScale >= 1.6f ? 2 : (screen.screenWidthDp < 350 || screen.fontScale > 1.2f ? 3 : 5);
+        int columns = presetColumns(screen);
         HeatingPreset[] available = HeatingPreset.values();
         for (int start = 0; start < available.length; start += columns) {
             int count = Math.min(columns, available.length - start);
@@ -240,10 +245,16 @@ final class KettleSheet {
         }
     }
 
+    private static int presetColumns(android.content.res.Configuration screen) {
+        if (screen.fontScale >= 1.6f) return 2;
+        return screen.screenWidthDp < 350 || screen.fontScale > 1.2f ? 3 : HeatingPreset.values().length;
+    }
+
     private final class PresetTile extends LinearLayout {
         private final ImageView icon;
         private final TextView degrees;
         private final TextView name;
+        private final View underline;
 
         PresetTile(HeatingPreset preset) {
             super(activity);
@@ -269,6 +280,9 @@ final class KettleSheet {
             icon.setBackground(iconBackground);
             addView(icon, new LayoutParams(dp(36), dp(36)));
 
+            underline = new View(activity);
+            underline.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addView(underline, new LayoutParams(dp(20), dp(2)));
             degrees = text(0, 12, true);
             String temperature = KettlePanel.number(preset.degrees, "°C");
             degrees.setText(temperature.replace(' ', '\u00a0'));
@@ -283,7 +297,10 @@ final class KettleSheet {
             setContentDescription(activity.getString(R.string.kettle_preset_with_use,
                     temperature, activity.getString(preset.label)));
             setOnClickListener(view -> {
-                if (!isSelected()) change.accept(Kettle.Control.KEEP_WARM_TEMPERATURE, (double) preset.degrees);
+                if (!isSelected()) {
+                    heatingTemperature.cancelEdit();
+                    change.accept(Kettle.Control.KEEP_WARM_TEMPERATURE, (double) preset.degrees);
+                }
             });
         }
 
@@ -295,6 +312,7 @@ final class KettleSheet {
             setEnabled(enabled);
             setSelected(selected);
             icon.setSelected(selected);
+            underline.setBackgroundColor(selected ? NAVY : Color.TRANSPARENT);
             icon.setColorFilter(selected ? Color.WHITE : enabled ? NAVY : MUTED);
             degrees.setTextColor(enabled || selected ? NAVY : MUTED);
             name.setTextColor(enabled || selected ? NAVY : MUTED);
@@ -314,8 +332,11 @@ final class KettleSheet {
         private final SeekBar bar;
         private final Runnable commit = this::commitDraft;
         private double[] stops = {};
+        private boolean[] selectable = {};
         private String unit = "";
         private double confirmed = Double.NaN;
+        private JSONObject entity;
+        private boolean online;
         private boolean tracking;
         private boolean dirty;
         private boolean cancelled;
@@ -345,6 +366,13 @@ final class KettleSheet {
             };
             bar.setContentDescription(activity.getString(label));
             bar.setPaddingRelative(dp(10), 0, dp(10), 0);
+            int columns = presetColumns(activity.getResources().getConfiguration());
+            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && columns == HeatingPreset.values().length) {
+                bar.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                    int inset = (right - left) / (2 * columns);
+                    if (inset > 0 && inset != bar.getPaddingStart()) bar.setPaddingRelative(inset, 0, inset, 0);
+                });
+            }
             bar.setSplitTrack(false);
             bar.setTickMark(null);
             bar.setProgressDrawable(sliderTrack());
@@ -366,29 +394,55 @@ final class KettleSheet {
             }
         }
 
-        void render(JSONObject entity, boolean responding) {
-            bar.setEnabled(responding && entity != null && Kettle.available(entity) && stops.length > 1);
-            if (tracking || dirty) return;
+        void render(JSONObject entity, boolean responding, Object desired) {
+            this.entity = entity;
+            online = responding;
+            if (tracking || dirty) {
+                if (!responding || entity == null || !Kettle.available(entity)) bar.setEnabled(false);
+                return;
+            }
             JSONObject attributes = entity == null ? new JSONObject() : Kettle.attributes(entity);
             unit = attributes.optString("unit_of_measurement");
-            confirmed = entity != null && Kettle.available(entity) ? entity.optDouble("state") : Double.NaN;
-            stops = Kettle.numberSettings(control, entity);
+            confirmed = desired instanceof Double number ? number
+                    : entity != null && Kettle.available(entity) ? entity.optDouble("state") : Double.NaN;
+            var allowed = Kettle.numberSettings(control, entity);
+            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && "°C".equals(unit)) {
+                var ordered = HeatingPreset.values();
+                stops = new double[ordered.length];
+                selectable = new boolean[ordered.length];
+                for (int i = 0; i < ordered.length; i++) {
+                    stops[i] = ordered[i].degrees;
+                    selectable[i] = ordered[i].supported(entity);
+                }
+            } else {
+                stops = allowed;
+                selectable = new boolean[stops.length];
+                java.util.Arrays.fill(selectable, true);
+            }
             bar.setMax(Math.max(0, stops.length - 1));
             bar.setKeyProgressIncrement(1);
-            bar.setEnabled(responding && Double.isFinite(confirmed) && stops.length > 1);
+            bar.setEnabled(responding && Double.isFinite(confirmed) && allowed.length > 1);
             showConfirmed();
         }
 
-        private void showConfirmed() {
-            int nearest = 0;
-            for (int i = 1; i < stops.length; i++) {
-                if (Math.abs(stops[i] - confirmed) < Math.abs(stops[nearest] - confirmed)) nearest = i;
+        private int nearestAllowed(double reading) {
+            int nearest = -1;
+            for (int i = 0; i < stops.length; i++) {
+                if (selectable[i] && (nearest == -1 || Math.abs(stops[i] - reading) < Math.abs(stops[nearest] - reading))) {
+                    nearest = i;
+                }
             }
-            bar.setProgress(nearest);
-            showValue(confirmed, stops.length > 0 && Math.abs(stops[nearest] - confirmed) < 1e-8);
+            return nearest;
+        }
+
+        private void showConfirmed() {
+            int nearest = nearestAllowed(confirmed);
+            bar.setProgress(Math.max(nearest, 0));
+            showValue(confirmed, nearest >= 0 && Math.abs(stops[nearest] - confirmed) < 1e-8);
         }
 
         private void showValue(double reading, boolean onScale) {
+            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE) highlightPreset(entity, online, reading);
             String label = Double.isFinite(reading) ? KettlePanel.number(reading, unit)
                     : activity.getString(R.string.home_tile_unavailable);
             NordicPanel.updateText(value, label);
@@ -404,10 +458,13 @@ final class KettleSheet {
 
         @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
             if (!fromUser || !bar.isEnabled() || progress >= stops.length) return;
+            int nearest = selectable[progress] ? progress : nearestAllowed(stops[progress]);
+            if (nearest < 0) return;
+            if (nearest != progress) bar.setProgress(nearest);
             dirty = true;
-            showValue(stops[progress], true);
+            showValue(stops[nearest], true);
             handler.removeCallbacks(commit);
-            if (!tracking) handler.postDelayed(commit, 300);
+            if (!tracking) handler.postDelayed(commit, 160);
         }
 
         @Override public void onStopTrackingTouch(SeekBar bar) {
@@ -422,7 +479,7 @@ final class KettleSheet {
             if (!dirty || tracking || !bar.isEnabled()) return;
             dirty = false;
             double desired = stops[bar.getProgress()];
-            if (Math.abs(confirmed - desired) > 1e-8) change.accept(control, desired);
+            if (!Double.isFinite(confirmed) || Math.abs(confirmed - desired) > 1e-8) change.accept(control, desired);
             else showConfirmed();
         }
 
@@ -452,31 +509,6 @@ final class KettleSheet {
         background.addState(new int[0], shape(CARD, 14, BORDER));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33557098), background,
                 shape(Color.WHITE, 14, Color.TRANSPARENT)));
-        return button;
-    }
-
-    private Button button(int label, int size) {
-        Button button = new Button(activity);
-        if (label != 0) button.setText(label);
-        button.setTextSize(size);
-        button.setTextColor(new ColorStateList(new int[][] {
-                {android.R.attr.state_selected}, {-android.R.attr.state_enabled}, {}},
-                new int[]{Color.WHITE, MUTED, NAVY}));
-        button.setAllCaps(false);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(dp(48));
-        button.setMinimumHeight(0);
-        button.setStateListAnimator(null);
-        button.setGravity(Gravity.CENTER);
-        var background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_selected, android.R.attr.state_focused},
-                shape(NAVY, PILL_RADIUS, 0xff94aac8));
-        background.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, PILL_RADIUS, Color.TRANSPARENT));
-        background.addState(new int[]{android.R.attr.state_focused}, shape(CARD, PILL_RADIUS, NAVY));
-        background.addState(new int[0], shape(Color.TRANSPARENT, PILL_RADIUS, Color.TRANSPARENT));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33557098), background,
-                shape(Color.WHITE, PILL_RADIUS, Color.TRANSPARENT)));
         return button;
     }
 

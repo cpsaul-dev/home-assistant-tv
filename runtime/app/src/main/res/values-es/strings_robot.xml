@@ -46,4 +46,23 @@
     <string name="robot_tank_disabled">Desactivado</string>
     <string name="robot_tank_check">Revisar</string>
     <string name="robot_fan_auto">Automático</string>
+    <string name="robot_schedule">Programación</string>
+    <string name="robot_schedule_hint">La limpieza semanal de toda la casa se ejecuta en Home Assistant con la hora local del servidor.</string>
+    <string name="robot_schedule_enabled">Programación activa</string>
+    <string name="robot_schedule_save">Guardar horario</string>
+    <string name="robot_schedule_choose_days">Elige al menos un día.</string>
+    <string name="robot_schedule_changed">El horario cambió en Home Assistant. Vuelve a abrir la pantalla para cargarlo.</string>
+    <string name="robot_schedule_saved">Horario guardado en Home Assistant.</string>
+    <string name="robot_schedule_error">No se pudo cargar o guardar el horario. Comprueba la conexión y los permisos de Home Assistant.</string>
+    <string name="robot_schedule_time">Hora · %1$s</string>
+    <string name="robot_schedule_alias">%1$s · Limpieza programada</string>
+    <string name="robot_maps_history">Mapa e historial</string>
+    <string name="robot_current_map">Mapa actual</string>
+    <string name="robot_run_map">Mapa de limpieza</string>
+    <string name="robot_maps_unavailable">Home Assistant no tiene entidades de mapa ni de historial para este robot.</string>
+    <string name="robot_history_empty">Todavía no hay limpiezas disponibles.</string>
+    <string name="robot_cleaning_history">Historial de limpieza</string>
+    <string name="robot_cleaning_completed">Completada</string>
+    <string name="robot_cleaning_interrupted">Interrumpida</string>
+    <string name="robot_map_error">No se pudo cargar este mapa de limpieza.</string>
 </resources>

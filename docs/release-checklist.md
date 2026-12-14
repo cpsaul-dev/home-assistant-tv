@@ -292,3 +292,10 @@ En el emulador, con móvil compacto, letra al 160 % y formato tablet, se comprob
 - [x] Verificar en español los estados de depósitos y los nombres de potencia. Comprobar una lectura lenta y una lectura fallida sin perder la última selección conocida.
 
 Emulador en español con Home Assistant simulado. Las capturas confirmaron el modo seleccionado durante la lectura lenta y la fila de depósitos sin marcos. Se verificaron los límites de los botones durante una actualización periódica, el texto accesible de los depósitos y la orden de solo fregar. Durante un fallo de lectura se conservó el modo visible. Al quedar inhabilitado el selector, se mostró el modo que informa el robot sin habilitar la escritura. Compilación, lint, 12 pruebas unitarias y firma verificados.
+
+## Hogar 0.3.42 · Ajustes rápidos del hervidor y programación del robot
+
+- [x] Comprobar que el selector del hervidor marca y subraya el perfil antes de recibir la respuesta del servidor y recupera el último valor confirmado si se rechaza el ajuste.
+- [x] Guardar, reabrir y desactivar un horario semanal de limpieza mediante la API de automatizaciones con Home Assistant simulado.
+- [x] Abrir el mapa actual y una limpieza anterior desde sus entidades Dreame simuladas. El historial muestra los datos de superficie y duración de esa limpieza.
+- [x] Verificar compilación release, lint, 14 pruebas unitarias, firma y actualización de 0.3.41 a 0.3.42 en el emulador sin reinstalación.
