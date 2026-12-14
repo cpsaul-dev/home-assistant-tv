@@ -36,10 +36,12 @@ public class HomeActivity extends ComponentActivity {
     private android.widget.HorizontalScrollView sensorStrip;
     private TextView favoriteHeading;
     private LinearLayout favoriteGrid;
+    private LinearLayout unavailableGrid;
     private TextView sensorHeading;
     private LinearLayout cameraGrid;
     private TextView cameraHeading;
     private TextView deviceHeading;
+    private TextView unavailableHeading;
     private android.widget.HorizontalScrollView categoryStrip;
     private TextView emptyRoom;
     private String selectedRoom;
@@ -509,6 +511,13 @@ public class HomeActivity extends ComponentActivity {
         entityGrid = new LinearLayout(this);
         entityGrid.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(entityGrid);
+        unavailableHeading = panel.section(R.string.home_unavailable_devices);
+        panel.foregroundText(unavailableHeading);
+        unavailableHeading.setVisibility(View.GONE);
+        unavailableGrid = new LinearLayout(this);
+        unavailableGrid.setOrientation(LinearLayout.VERTICAL);
+        unavailableGrid.setVisibility(View.GONE);
+        panel.content.addView(unavailableGrid);
         cameraHeading = panel.section(R.string.home_cameras);
         panel.foregroundText(cameraHeading);
         cameraHeading.setVisibility(android.view.View.GONE);
@@ -679,10 +688,10 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private View dashboardGuideTile() {
-        for (LinearLayout grid : List.of(favoriteGrid, entityGrid, cameraGrid)) {
-            if (grid.isShown() && grid.getChildAt(0) instanceof LinearLayout row && row.getChildAt(0) != null) {
-                return row.getChildAt(0);
-            }
+        for (LinearLayout grid : List.of(favoriteGrid, entityGrid, unavailableGrid, cameraGrid)) {
+            if (!grid.isShown() || grid.getChildCount() == 0) continue;
+            var first = grid.getChildAt(0);
+            return first instanceof LinearLayout row ? row.getChildAt(0) : first;
         }
         return null;
     }
@@ -2340,17 +2349,7 @@ public class HomeActivity extends ComponentActivity {
                     displayedSnapshot = updated;
                     renderHome(updated);
                     if (focusFirstDevice && homeResumed && isTvClient()) {
-                        var visible = isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices()))
-                                : visibleDashboardDevices(updated.devices());
-                        View first = null;
-                        if (!isQuickHome()) {
-                            var favorites = explicitFavorites(visible);
-                            if (!favorites.isEmpty()) first = favoriteGrid.findViewWithTag(favorites.get(0).id());
-                        }
-                        if (first == null && !visible.isEmpty()) first = grid.findViewWithTag(visible.get(0).id());
-                        if (!isQuickHome() && first == null && !updated.cameras().isEmpty()) {
-                            first = cameraGrid.findViewWithTag(updated.cameras().get(0).id());
-                        }
+                        View first = dashboardGuideTile();
                         if (first != null && first.requestFocus()) focusFirstDevice = false;
                     }
                 }
@@ -2416,12 +2415,21 @@ public class HomeActivity extends ComponentActivity {
         if (isQuickHome()) {
             renderSensors(visibleSensors(home.sensors()).stream()
                     .filter(HomeAssistant.Sensor::environmental).collect(java.util.stream.Collectors.toList()));
-            devicePanel.showEntityTiles(entityGrid, favoriteDevices(visibleDevices), this::selectDevice,
+            var favorites = favoriteDevices(visibleDevices);
+            var active = favorites.stream().filter(device -> !device.unavailable())
+                    .collect(java.util.stream.Collectors.toList());
+            var unavailable = favorites.stream().filter(HomeAssistant.Device::unavailable)
+                    .collect(java.util.stream.Collectors.toList());
+            devicePanel.showEntityTiles(entityGrid, active, this::selectDevice,
                     (anchor, device) -> {
                         if (PowerCard.supports(device.id())) showPowerDetails(device, null);
                         else selectDevice(device);
                     }, null, false);
+            showUnavailableDevices(unavailable);
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
+            if (replacement == null && focusedEntity instanceof String) {
+                replacement = unavailableGrid.findViewWithTag(focusedEntity);
+            }
             if (replacement != null) replacement.requestFocus();
             return;
         }
@@ -2470,6 +2478,9 @@ public class HomeActivity extends ComponentActivity {
         var cameras = roomCameras.stream()
                 .filter(camera -> inCategory(activeCategory, selection, camera.id(), Category.CAMERAS))
                 .collect(java.util.stream.Collectors.toList());
+        var unavailable = devices.stream().filter(HomeAssistant.Device::unavailable)
+                .collect(java.util.stream.Collectors.toList());
+        devices.removeIf(HomeAssistant.Device::unavailable);
         var favorites = explicitFavorites(devices);
         favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
         favoriteGrid.setVisibility(favoriteHeading.getVisibility());
@@ -2481,11 +2492,12 @@ public class HomeActivity extends ComponentActivity {
         }
         renderSensors(sensors);
         categoryStrip.setVisibility(shown.size() > 1 ? View.VISIBLE : View.GONE);
-        deviceHeading.setVisibility(devices.isEmpty() && shown.size() <= 1 ? View.GONE : View.VISIBLE);
+        deviceHeading.setVisibility(devices.isEmpty() ? View.GONE : View.VISIBLE);
         entityGrid.setVisibility(deviceHeading.getVisibility());
         var remaining = devices;
         devicePanel.showEntityTiles(entityGrid, remaining, this::selectDevice,
                 (anchor, device) -> holdDashboardTile(anchor, device, remaining), this::reorderDashboardTile, dashboardDragMode);
+        showUnavailableDevices(unavailable);
         cameraHeading.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
         cameraGrid.setVisibility(cameraHeading.getVisibility());
         devicePanel.showCameraTiles(cameraGrid, cameras, this::openCamera,
@@ -2499,10 +2511,20 @@ public class HomeActivity extends ComponentActivity {
         if (isTvClient() && focusedEntity instanceof String && focus != null && !focus.isAttachedToWindow()) {
             View replacement = favoriteGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = entityGrid.findViewWithTag(focusedEntity);
+            if (replacement == null) replacement = unavailableGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = sensorGrid.findViewWithTag(focusedEntity);
             if (replacement == null) replacement = cameraGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
         }
+    }
+
+    private void showUnavailableDevices(java.util.List<HomeAssistant.Device> devices) {
+        int visibility = devices.isEmpty() ? View.GONE : View.VISIBLE;
+        unavailableHeading.setVisibility(visibility);
+        unavailableGrid.setVisibility(visibility);
+        devicePanel.showEntityTiles(unavailableGrid, devices, device -> { },
+                isQuickHome() ? null : (anchor, device) -> showDashboardTileMenu(anchor, device, devices),
+                this::reorderDashboardTile, dashboardDragMode);
     }
 
     private void updateWeather(HomeAssistant.Weather observation) {

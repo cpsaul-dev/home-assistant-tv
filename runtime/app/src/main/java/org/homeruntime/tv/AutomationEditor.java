@@ -171,7 +171,7 @@ final class AutomationEditor {
     private void showList() {
         screen(R.string.home_automations, back);
         listAnchor = status;
-        panel.headerAction(R.string.automation_create, R.drawable.ic_home_add,
+        var create = panel.headerAction(R.string.automation_create, R.drawable.ic_home_add,
                 view -> controlForm(UUID.randomUUID().toString(), new JSONObject(), null, this::showList));
         if (!lastSavedId.isEmpty()) {
             boolean available = catalog.stream().anyMatch(entry -> HomeAssistant.isAutomation(entry.id())
@@ -186,6 +186,10 @@ final class AutomationEditor {
         showGroup(manual.isEmpty() && automatic.isEmpty() ? 0 : R.string.automation_other_controls, unclassified);
         panel.action(R.string.automation_refresh, view -> show());
         finish(back);
+        if (activity.isTvClient()) {
+            create.setFocusableInTouchMode(true);
+            create.post(create::requestFocus);
+        }
     }
 
     private void showGroup(int heading, List<HomeAssistant.AutomationEntity> items) {

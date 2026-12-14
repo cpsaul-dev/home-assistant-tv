@@ -379,3 +379,15 @@ La compilación de lanzamiento, Lint, las 18 pruebas unitarias y la verificació
 - [ ] Revisar el orden del foco con mando en Inicio y Automatizaciones. Comprobar que el menú de cada automatización se distingue de Ejecutar y que el listado de móvil se organiza en una columna con letra ampliada.
 - [ ] Abrir el escáner Matter en un móvil con cámara. Verificar contraste del visor y que Atrás y Linterna conservan su sitio.
 - [ ] En Ajustes e Integraciones, comprobar que Diagnóstico, Licencias, Red, el detalle de una integración y el registro Matter usan los paneles de Hogar. Verificar el cierre, el foco de mando y el desplazamiento del texto largo.
+
+## Revisión de Hogar 0.3.47
+
+- [ ] En Inicio, comprobar que el foco de mando deja el fondo de las pastillas de sensores oscuro y solo añade un contorno. Comprobar el color sobre dos fondos distintos.
+- [x] Las tarjetas completas conservaron ancho y altura entre filas en el Streamer. La cortinilla desplazó seis tarjetas sin escalarlas.
+- [x] En el Streamer se recorrieron categorías, sensores y el menú de Inicio. Atrás devolvió el foco a la tarjeta en Tomasa y el hervidor. Automatizaciones abrió con el foco en Nueva automatización.
+- [ ] Escanear un QR de Matter con cámara real. Omitido en esta revisión por indicación del usuario.
+- [x] El Streamer mostró 16 px de separación bajo Sensores y Dispositivos.
+- [x] En el Streamer se comprobó que las luces de dormitorio no muestran el sufijo «Light». La simulación y las pruebas unitarias verificaron que el LED auxiliar queda fuera y que se conservan las acciones independientes y los nombres personalizados.
+- [x] En la APK firmada del Streamer se comprobaron tres tarjetas en «No disponibles», debajo de los dispositivos activos.
+- [ ] Simular la reconexión de un dispositivo favorito y comprobar que vuelve a Favoritos.
+- [x] En móvil emulado, los sensores y las categorías muestran pastillas nuevas enteras al deslizar. El foco de mando conserva la pastilla completa en el Streamer.

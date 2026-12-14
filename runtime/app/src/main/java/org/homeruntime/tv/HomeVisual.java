@@ -21,6 +21,8 @@ final class HomeVisual {
     static final int INK = 0xff262832;
     static final int NAVY = 0xff23395b;
     static final int MUTED = 0xff625a56;
+    static final int SENSOR_SURFACE = 0xff28303d;
+    static final int SENSOR_INK = Color.WHITE;
     static final int SUCCESS_TEXT = 0xff267346;
     static final int SUCCESS_SURFACE = 0xffe1f1e0;
     static final int TILE_RADIUS = 18;

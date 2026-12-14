@@ -43,6 +43,7 @@
     <string name="device_readonly">%1$s · %2$s (read only)</string>
     <string name="server_app_missing">Install Home Runtime Server to manage a server on this device.</string>
     <string name="devices_section">Devices</string>
+    <string name="home_unavailable_devices">Unavailable devices</string>
     <string name="retry_connection">Retry connection</string>
     <string name="configure">Set up connection</string>
     <string name="diagnostics_export">Export diagnostics</string>
@@ -188,6 +189,7 @@
 
     <string name="nfc_enable_button">Open NFC settings</string>
     <string name="home_tile_unavailable">Unavailable</string>
+    <string name="home_device_available">Available</string>
     <string name="home_edit_automations">Edit configuration</string>
     <string name="home_automations_empty">No automations yet.</string>
     <string name="automation_create">New automation</string>

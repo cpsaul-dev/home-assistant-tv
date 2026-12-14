@@ -11,7 +11,11 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 final class HomeAssistant {
-    record Device(String id, String label, String state, Kettle kettle, boolean outlet) {}
+    record Device(String id, String label, String state, Kettle kettle, boolean outlet) {
+        boolean unavailable() {
+            return "unavailable".equals(state) || "unknown".equals(state);
+        }
+    }
     record LockDetails(String state, boolean canOpen) {}
     record Weather(double temperature, String unit, String condition) {}
     record Sensor(String id, String label, double value, String unit, boolean environmental, String deviceClass) {}
@@ -609,11 +613,13 @@ final class HomeAssistant {
         });
         var kettleSensors = new java.util.HashSet<String>();
         var entities = registryEntities;
+        var entries = new java.util.HashMap<String, JSONObject>();
         for (int i = 0; i < entities.length(); i++) {
             var entry = entities.optJSONObject(i);
-            if (entry != null && kettleDeviceIds.contains(entry.optString("device_id"))) {
-                kettleSensors.add(entry.optString("entity_id"));
-            }
+            if (entry == null) continue;
+            String id = RoomRegistry.value(entry, "entity_id");
+            entries.put(id, entry);
+            if (kettleDeviceIds.contains(entry.optString("device_id"))) kettleSensors.add(id);
         }
         Weather homeWeather = null;
         Weather forecastHome = null;
@@ -624,15 +630,20 @@ final class HomeAssistant {
             String id = item.getString("entity_id");
             if (kettleEntities.contains(id) || robotOwners.containsKey(id) || roomRegistry.hidden().contains(id)) continue;
             String state = item.optString("state");
-            JSONObject attributes = item.optJSONObject("attributes");
+            var attributes = item.optJSONObject("attributes");
+            var entry = entries.get(id);
+            String label = attributes == null ? id : attributes.optString("friendly_name", id);
+            String deviceClass = attributes == null ? "" : RoomRegistry.value(attributes, "device_class");
+            String category = entry == null ? "" : RoomRegistry.value(entry, "entity_category");
+            if (category.isBlank() && attributes != null) category = RoomRegistry.value(attributes, "entity_category");
+            String originalName = entry == null ? "" : RoomRegistry.value(entry, "original_name");
+            String translationKey = entry == null ? "" : RoomRegistry.value(entry, "translation_key");
+            if (DashboardEntities.auxiliary(id, category, deviceClass, label, originalName, translationKey)) continue;
             if (isCamera(id)) {
                 cameras.add(new Camera(id, attributes == null ? id : attributes.optString("friendly_name", id),
                         !"unavailable".equals(state) && !"unknown".equals(state)));
             }
-            String deviceClass = attributes == null ? "" : attributes.optString("device_class");
-            if (id.startsWith("sensor.") && attributes != null
-                    && ENVIRONMENT_CLASSES.contains(deviceClass)
-                    && !"diagnostic".equals(attributes.optString("entity_category"))) {
+            if (id.startsWith("sensor.") && attributes != null && ENVIRONMENT_CLASSES.contains(deviceClass)) {
                 sensors.add(new Sensor(id, attributes.optString("friendly_name", id), item.optDouble("state"),
                         attributes.optString("unit_of_measurement"),
                         !"aqi".equals(deviceClass) && !kettleSensors.contains(id), deviceClass));
@@ -652,8 +663,12 @@ final class HomeAssistant {
                     && "gps".equals(attributes.optString("source_type"));
             int dot = id.indexOf('.');
             if (dot <= 0 || (!mobile && !DASHBOARD_DOMAINS.contains(id.substring(0, dot)))) continue;
-            if (attributes != null && "diagnostic".equals(attributes.optString("entity_category"))) continue;
-            String label = attributes == null ? id : attributes.optString("friendly_name", id);
+            if (id.startsWith("light.") || id.startsWith("switch.")) {
+                String deviceName = entry == null ? "" : roomRegistry.deviceNames()
+                        .getOrDefault(RoomRegistry.value(entry, "device_id"), "");
+                String customName = entry == null ? "" : RoomRegistry.value(entry, "name");
+                label = DashboardEntities.label(id, label, deviceName, customName);
+            }
             if (RobotVacuum.supports(id)) {
                 robots.put(id, RobotVacuum.details(id, values, robotOwners, entities));
                 var assignment = roomRegistry.assignments().get(id);

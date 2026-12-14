@@ -42,3 +42,19 @@ En el emulador, con Home Assistant simulado, pasaron Tomasa y Mi Kettle en móvi
 - En un móvil con cámara real, comprobar la legibilidad del escáner sobre fondos muy claros y muy oscuros, acceso a linterna y retorno al formulario Matter.
 - Programar conserva el selector de hora nativo de Android. Revisar el flujo con mando y decidir si se prefiere un selector propio de Hogar.
 - La extensión del tema dinámico a toda la pantalla de Inicio queda para revisión de diseño. Inicio conserva sus colores sobre el paisaje y el acceso rápido conserva su integración con el launcher. Esta tanda unifica los controles compartidos y aplica tema claro y oscuro en fichas, herramientas y tiles de automatización.
+
+## Revisión de Hogar 0.3.47
+
+La revisión del Streamer añadió al inventario `DashboardEntities.java`, `HomeAssistant.java`, `HomeActivity.java`, `NordicPanel.java`, sus pruebas y las cadenas de «No disponibles». También ajustó el visor de `MatterQrActivity.java` para que su marco conserve contraste y quede separado de los controles.
+
+La cuadrícula de Inicio reserva el mismo alto para dos líneas de nombre y una de estado. Los títulos de Sensores y Dispositivos usan la misma distancia hasta el contenido. Las pastillas de sensores conservan el fondo oscuro con foco de mando. Inicio muestra el nombre del dispositivo cuando Home Assistant añade un sufijo genérico al control principal, conserva los nombres personalizados y excluye indicadores LED y entidades auxiliares.
+
+Las tarjetas sin conexión se agrupan en «No disponibles». La sección se oculta cuando está vacía. El estado de favorito se conserva y la tarjeta vuelve al grupo de activos al recuperarse.
+
+La prueba óptica del lector Matter se omitió por indicación del usuario.
+
+El Streamer confirmó 16 px entre cada título y su primera fila. El fondo de la pastilla enfocada y sin foco midió el mismo color, con contorno blanco al enfocar. La cortinilla desplazó seis tarjetas completas sin cambiar sus dimensiones y se cerró con Derecha. Pasaron Lint y 20 pruebas unitarias.
+
+En móvil emulado, con datos ficticios, se comprobaron cuatro pastillas de sensores enteras en el primer ancho y nuevas pastillas completas después de deslizar. Las categorías conservaron una fila y mostraron controles nuevos completos al desplazarse. La prueba también confirmó que «Dormitorio uno» aparece en «No disponibles» y que el LED auxiliar queda fuera de Inicio. El hervidor y Tomasa se abrieron con el mando del Streamer y Atrás devolvió el foco a su tarjeta.
+
+La revisión también añadió `AutomationEditor.java` al inventario. Al cargar la lista en TV, el botón de crear recibe el foco inicial del mando.

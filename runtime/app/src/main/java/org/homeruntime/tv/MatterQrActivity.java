@@ -57,19 +57,35 @@ public final class MatterQrActivity extends ComponentActivity {
         setResult(RESULT_CANCELED);
         var root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
+        var layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        root.addView(layout, new FrameLayout.LayoutParams(-1, -1));
+        var viewport = new FrameLayout(this);
+        layout.addView(viewport, new LinearLayout.LayoutParams(-1, 0, 1));
         display = new PreviewView(this);
         display.setImplementationMode(PreviewView.ImplementationMode.COMPATIBLE);
         display.setScaleType(PreviewView.ScaleType.FIT_CENTER);
         display.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        root.addView(display, new FrameLayout.LayoutParams(-1, -1));
+        viewport.addView(display, new FrameLayout.LayoutParams(-1, -1));
+
         var viewfinder = new View(this);
         viewfinder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        var outline = HomeVisual.shape(Color.TRANSPARENT, dp(HomeVisual.SHEET_RADIUS));
-        outline.setStroke(dp(2), HomeVisual.PAPER);
-        viewfinder.setBackground(outline);
-        int target = Math.min(256, Math.min(getResources().getConfiguration().screenWidthDp - 48,
-                getResources().getConfiguration().screenHeightDp / 2));
-        root.addView(viewfinder, new FrameLayout.LayoutParams(dp(target), dp(target), Gravity.CENTER));
+        var outer = HomeVisual.shape(Color.TRANSPARENT, dp(HomeVisual.SHEET_RADIUS));
+        outer.setStroke(dp(4), HomeVisual.INK);
+        var inner = HomeVisual.shape(Color.TRANSPARENT, dp(HomeVisual.SHEET_RADIUS - 1));
+        inner.setStroke(dp(2), HomeVisual.PAPER);
+        var frame = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{outer, inner});
+        frame.setLayerInset(1, dp(1), dp(1), dp(1), dp(1));
+        viewfinder.setBackground(frame);
+        viewport.addView(viewfinder, new FrameLayout.LayoutParams(0, 0, Gravity.CENTER));
+        viewport.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            int side = Math.max(0, Math.min(dp(256), Math.min(right - left, bottom - top) - dp(32)));
+            var square = viewfinder.getLayoutParams();
+            if (square.width == side && square.height == side) return;
+            square.width = side;
+            square.height = side;
+            viewfinder.setLayoutParams(square);
+        });
 
         var panel = new NordicPanel(this, R.string.home_pair_scan_qr, true);
         panel.heading.setTextSize(24);
@@ -85,9 +101,9 @@ public final class MatterQrActivity extends ComponentActivity {
         panel.compactAction(actions, R.string.setup_guide_back, view -> finish());
         torch = panel.compactAction(actions, R.string.home_pair_scan_torch_on, view -> toggleTorch());
         torch.setVisibility(View.GONE);
-        var controls = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
+        var controls = new LinearLayout.LayoutParams(-1, -2);
         controls.setMargins(dp(16), 0, dp(16), dp(12));
-        root.addView(panel.content, controls);
+        layout.addView(panel.content, controls);
         ViewCompat.setOnApplyWindowInsetsListener(root, (view, insets) -> {
             var bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
             root.setPadding(bars.left, bars.top, bars.right, bars.bottom);

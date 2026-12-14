@@ -43,6 +43,7 @@
     <string name="device_readonly">%1$s · %2$s (solo lectura)</string>
     <string name="server_app_missing">Instala Home Runtime Servidor para gestionar un servidor en este dispositivo.</string>
     <string name="devices_section">Dispositivos</string>
+    <string name="home_unavailable_devices">No disponibles</string>
     <string name="retry_connection">Reintentar conexión</string>
     <string name="configure">Configurar conexión</string>
     <string name="diagnostics_export">Exportar diagnóstico</string>
@@ -183,6 +184,7 @@
 
     <string name="nfc_enable_button">Abrir ajustes de NFC</string>
     <string name="home_tile_unavailable">No disponible</string>
+    <string name="home_device_available">Disponible</string>
     <string name="home_edit_automations">Editar configuración</string>
     <string name="home_automations_empty">Todavía no hay automatizaciones.</string>
     <string name="automation_create">Nueva automatización</string>

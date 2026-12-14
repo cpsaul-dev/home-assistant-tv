@@ -128,8 +128,99 @@ final class NordicPanel {
         return configureStrip(strip, row);
     }
 
-    private static final class CategoryScroller extends HorizontalScrollView {
-        private final LinearLayout row;
+    private static class WholePillStrip extends HorizontalScrollView {
+        final LinearLayout row;
+        private final boolean television;
+        private final android.graphics.Rect visiblePills = new android.graphics.Rect();
+        private boolean scrolling;
+        private boolean gestureInGap;
+        private final Runnable settlePills = () -> {
+            scrolling = false;
+            invalidate();
+        };
+
+        WholePillStrip(Activity activity, LinearLayout row, boolean television) {
+            super(activity);
+            this.row = row;
+            this.television = television;
+            setClipToPadding(true);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            setHorizontalFadingEdgeEnabled(!television);
+            setFadingEdgeLength(HomeVisual.dp(activity, HomeVisual.SECTION_GAP));
+        }
+
+        final int contentViewportWidth() {
+            return getWidth() - getPaddingLeft() - getPaddingRight();
+        }
+
+        private void findWholePills() {
+            int start = getScrollX() + getPaddingLeft();
+            int end = start + contentViewportWidth();
+            int first = end;
+            int last = start;
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View pill = row.getChildAt(i);
+                if (pill.getVisibility() != View.VISIBLE) continue;
+                int left = row.getLeft() + pill.getLeft();
+                int right = row.getLeft() + pill.getRight();
+                if (left >= start && right <= end) {
+                    first = Math.min(first, left);
+                    last = Math.max(last, right);
+                }
+            }
+            visiblePills.set(first, 0, last, getHeight());
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+            if (scrolling) {
+                super.dispatchDraw(canvas);
+                return;
+            }
+            findWholePills();
+            int saved = canvas.save();
+            canvas.clipRect(visiblePills);
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(saved);
+        }
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN) {
+                findWholePills();
+                int x = Math.round(event.getX()) + getScrollX();
+                gestureInGap = !scrolling && (x < visiblePills.left || x >= visiblePills.right);
+            }
+            boolean handled = gestureInGap ? onTouchEvent(event) : super.dispatchTouchEvent(event);
+            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
+                gestureInGap = false;
+            }
+            return handled;
+        }
+
+        @Override protected float getLeftFadingEdgeStrength() {
+            return scrolling ? super.getLeftFadingEdgeStrength() : 0f;
+        }
+
+        @Override protected float getRightFadingEdgeStrength() {
+            return scrolling ? super.getRightFadingEdgeStrength() : 0f;
+        }
+
+        @Override protected void onScrollChanged(int x, int y, int previousX, int previousY) {
+            super.onScrollChanged(x, y, previousX, previousY);
+            if (television || x == previousX) return;
+            scrolling = true;
+            removeCallbacks(settlePills);
+            postDelayed(settlePills, 160);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(settlePills);
+            scrolling = false;
+            super.onDetachedFromWindow();
+        }
+    }
+
+    private static final class CategoryScroller extends WholePillStrip {
         private final int desiredWidth;
         private final int gap;
         private final boolean television;
@@ -140,7 +231,7 @@ final class NordicPanel {
 
         private void alignToCategory() {
             if (dragging || slot == 0) return;
-            int viewport = getWidth() - getPaddingLeft() - getPaddingRight();
+            int viewport = contentViewportWidth();
             int edge = Math.max(0, row.getWidth() - viewport);
             int current = getScrollX();
             int aligned = Math.min(edge, Math.round((float) current / slot) * slot);
@@ -157,13 +248,10 @@ final class NordicPanel {
         }
 
         CategoryScroller(Activity activity, LinearLayout row, int width, int gap, boolean television) {
-            super(activity);
-            this.row = row;
+            super(activity, row, television);
             desiredWidth = width;
             this.gap = gap;
             this.television = television;
-            setClipToPadding(television);
-            setOverScrollMode(OVER_SCROLL_NEVER);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -520,7 +608,7 @@ final class NordicPanel {
         return shade;
     }
 
-    void headerAction(int label, int image, View.OnClickListener listener) {
+    View headerAction(int label, int image, View.OnClickListener listener) {
         var header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         content.removeView(heading);
@@ -535,6 +623,7 @@ final class NordicPanel {
         action.setElevation(0f);
         header.addView(action, new LinearLayout.LayoutParams(dp(48), dp(48)));
         content.addView(header, 0);
+        return action;
     }
 
     View roomGuideAnchor() { return roomRail; }
@@ -646,7 +735,7 @@ final class NordicPanel {
         LinearLayout row = null;
         for (int i = 0; i < devices.size(); i++) {
             if (i % columns == 0) {
-                row = new DeviceTileRow(activity);
+                row = new LinearLayout(activity);
                 row.setBaselineAligned(false);
                 add(grid, row);
             }
@@ -655,7 +744,6 @@ final class NordicPanel {
             tile.setGravity(Gravity.CENTER_VERTICAL);
             tile.setPadding(dp(10), dp(7), dp(10), dp(7));
             tile.setClipToOutline(true);
-            tile.setMinimumHeight(dp(48));
             tile.setFocusable(true);
             tile.setFocusableInTouchMode(isTelevision());
             tile.setTag(device.id());
@@ -670,10 +758,14 @@ final class NordicPanel {
             var descriptionPlacement = new LinearLayout.LayoutParams(0, -2, 1);
             descriptionPlacement.setMarginStart(dp(8));
             tile.addView(description, descriptionPlacement);
-            var title = deviceTileText("", 14, columns > 1 ? 3 : 2);
+            var title = deviceTileText("", 14, 2);
             title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             description.addView(title);
-            description.addView(deviceTileText("", 13, 2));
+            var subtitle = deviceTileText("", 13, 1);
+            description.addView(subtitle);
+            int textHeight = title.getLineHeight() * title.getMaxLines() + subtitle.getLineHeight();
+            tile.setMinimumHeight(Math.max(dp(HomeVisual.TOUCH_TARGET),
+                    textHeight + tile.getPaddingTop() + tile.getPaddingBottom()));
             bindDeviceTile(tile, device, selected, menu, moved, dragEnabled);
             if (menu != null && isTelevision()) bindRemoteLongPress(tile);
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
@@ -745,16 +837,23 @@ final class NordicPanel {
         boolean kettle = device.kettle() != null;
         boolean robot = RobotVacuum.supports(device.id());
         boolean light = device.id().startsWith("light.");
-        boolean unavailable = "unavailable".equals(device.state()) || "unknown".equals(device.state());
+        boolean unavailable = device.unavailable();
         tile.setBackground(deviceTileBackground(unavailable));
         tile.setActivated((light || device.outlet()) && "on".equals(device.state()));
         if (kettle) type = R.string.kettle_title;
         if (robot) type = R.string.robot_title;
         if (light) type = R.string.power_light;
         if (device.outlet()) type = R.string.power_outlet;
-        String detail = kettle
-                ? KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE))
-                : activity.getString(robot ? RobotVacuum.stateLabel(device.state()) : HomeActivity.deviceState(device.state()));
+        int stateLabel = robot ? RobotVacuum.stateLabel(device.state()) : HomeActivity.deviceState(device.state());
+        String detail;
+        if (unavailable) {
+            detail = activity.getString(R.string.home_tile_unavailable);
+        } else if (kettle) {
+            detail = KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE));
+        } else {
+            detail = activity.getString(stateLabel == R.string.home_status_unavailable
+                    ? R.string.home_device_available : stateLabel);
+        }
         tile.setContentDescription(activity.getString(R.string.home_tile_description,
                 activity.getString(type), device.label(), detail));
 
@@ -769,10 +868,7 @@ final class NordicPanel {
         }
         var description = (LinearLayout) tile.getChildAt(1);
         updateText((TextView) description.getChildAt(0), device.label());
-        int stateLabel = HomeActivity.deviceState(device.state());
-        String compactDetail = !kettle && !robot && stateLabel == R.string.home_status_unavailable
-                ? activity.getString(R.string.home_tile_unavailable) : detail;
-        updateText((TextView) description.getChildAt(1), compactDetail);
+        updateText((TextView) description.getChildAt(1), detail);
         if (menu != null) bindTileDrag(tile, device, HomeAssistant.Device.class, menu, moved, dragEnabled);
     }
 
@@ -874,7 +970,7 @@ final class NordicPanel {
     }
 
     HorizontalScrollView sensorStrip(LinearLayout row) {
-        var strip = new HorizontalScrollView(activity) {
+        var strip = new WholePillStrip(activity, row, isTelevision()) {
             private boolean touching;
             private boolean reordering;
             private final Runnable align = this::alignToReading;
@@ -882,7 +978,7 @@ final class NordicPanel {
             private void alignToReading() {
                 if (touching || reordering || !isInTouchMode()) return;
                 int current = getScrollX();
-                int limit = Math.max(0, row.getWidth() - getWidth());
+                int limit = Math.max(0, row.getWidth() - contentViewportWidth());
                 int best = current <= limit - current ? 0 : limit;
                 for (int i = 0; i < row.getChildCount(); i++) {
                     int start = Math.min(row.getChildAt(i).getLeft() - row.getPaddingLeft(), limit);
@@ -934,12 +1030,12 @@ final class NordicPanel {
         };
         row.setBaselineAligned(false);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setLayoutParams(sectionContentPlacement());
         return configureStrip(strip, row);
     }
 
     private HorizontalScrollView configureStrip(HorizontalScrollView strip, LinearLayout row) {
         strip.setHorizontalScrollBarEnabled(false);
-        strip.setHorizontalFadingEdgeEnabled(false);
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         return strip;
     }
@@ -964,7 +1060,7 @@ final class NordicPanel {
             else {
                 reading = new TextView(activity);
                 reading.setTag(sensor.id());
-                reading.setTextColor(Color.WHITE);
+                reading.setTextColor(HomeVisual.SENSOR_INK);
                 reading.setTextSize(13);
                 reading.setGravity(Gravity.CENTER_VERTICAL);
                 reading.setSingleLine(true);
@@ -972,8 +1068,11 @@ final class NordicPanel {
                 reading.setPaddingRelative(dp(8), 0, dp(8), 0);
                 reading.setFocusable(true);
                 var background = new StateListDrawable();
-                background.addState(new int[]{android.R.attr.state_focused}, shape(INK_BLUE));
-                background.addState(new int[0], shape(0xe628303d));
+                float radius = dp(HomeVisual.PILL_RADIUS);
+                var focused = shape(HomeVisual.SENSOR_SURFACE, radius);
+                focused.setStroke(dp(2), HomeVisual.SENSOR_INK);
+                background.addState(new int[]{android.R.attr.state_focused}, focused);
+                background.addState(new int[0], shape(HomeVisual.SENSOR_SURFACE, radius));
                 reading.setBackground(background);
                 var placement = new LinearLayout.LayoutParams(-2, -2);
                 if (i != 0) placement.setMarginStart(dp(6));
@@ -987,7 +1086,7 @@ final class NordicPanel {
             int iconId = sensorIcon(sensor);
             if (!Integer.valueOf(iconId).equals(reading.getTag(R.id.home_sensor_icon))) {
                 var icon = actionIcon(iconId, 17);
-                icon.setTint(Color.WHITE);
+                icon.setTint(HomeVisual.SENSOR_INK);
                 reading.setCompoundDrawablesRelative(icon, null, null, null);
                 reading.setCompoundDrawablePadding(dp(6));
                 reading.setTag(R.id.home_sensor_icon, iconId);
@@ -1051,12 +1150,12 @@ final class NordicPanel {
             } else {
                 tile = new TextView(activity);
                 tile.setTag(sensor.id());
-                tile.setTextColor(Color.WHITE);
+                tile.setTextColor(HomeVisual.SENSOR_INK);
                 tile.setTextSize(15);
                 tile.setGravity(Gravity.CENTER_VERTICAL);
                 tile.setMinHeight(dp(58));
                 tile.setPadding(dp(12), dp(8), dp(12), dp(8));
-                tile.setBackground(shape(0x18ffffff));
+                tile.setBackground(shape(HomeVisual.SENSOR_SURFACE));
                 var placement = new LinearLayout.LayoutParams(0, -2, 1);
                 if (column > 0) placement.setMarginStart(dp(8));
                 row.addView(tile, placement);
@@ -1353,6 +1452,7 @@ final class NordicPanel {
                 var title = deviceTileText(item.label(), 16, 2);
                 title.setTextColor(visual.ink);
                 title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                title.setMinLines(2);
                 card.addView(title);
                 var state = deviceTileText(activity.getString(switch (item.state()) {
                     case "on" -> R.string.automation_enabled;
@@ -1511,7 +1611,7 @@ final class NordicPanel {
             var childPlacement = (LinearLayout.LayoutParams) child.getLayoutParams();
             content.removeViewAt(0);
             if (child instanceof HorizontalScrollView strip) {
-                View inset = isTelevision() && strip instanceof CategoryScroller ? strip : strip.getChildAt(0);
+                View inset = strip instanceof WholePillStrip ? strip : strip.getChildAt(0);
                 inset.setPaddingRelative(start, 0, end, 0);
                 stripContents.add(inset);
                 childPlacement.width = LinearLayout.LayoutParams.MATCH_PARENT;
@@ -1580,9 +1680,13 @@ final class NordicPanel {
     }
 
     private void add(LinearLayout parent, View view) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(8);
-        parent.addView(view, params);
+        parent.addView(view, sectionContentPlacement());
+    }
+
+    private LinearLayout.LayoutParams sectionContentPlacement() {
+        var placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.topMargin = dp(HomeVisual.CONTROL_GAP);
+        return placement;
     }
 
     private GradientDrawable shape(int color) {
