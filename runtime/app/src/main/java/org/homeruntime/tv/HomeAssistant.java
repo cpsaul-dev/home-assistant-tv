@@ -398,7 +398,7 @@ final class HomeAssistant {
         return roomRegistry;
     }
 
-    private synchronized java.util.Map<String, Kettle> kettles(JSONArray states) {
+    private synchronized void refreshRegistryIfNeeded() {
         if (android.os.SystemClock.elapsedRealtime() >= registryNextCheck) {
             registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
             try {
@@ -407,7 +407,37 @@ final class HomeAssistant {
                 // Keep the most recent metadata if the server is temporarily unreachable.
             }
         }
+    }
+
+    private synchronized java.util.Map<String, Kettle> kettles(JSONArray states) {
+        refreshRegistryIfNeeded();
         return Kettle.discover(kettleRegistry, states);
+    }
+
+    RobotVacuum.Details robotDetails(String id) throws IOException, org.json.JSONException {
+        if (!RobotVacuum.supports(id)) throw new IllegalArgumentException("Invalid vacuum entity");
+        refreshRegistryIfNeeded();
+        var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        return RobotVacuum.details(id, states, RobotVacuum.owners(registryEntities, states, roomRegistry.hidden()));
+    }
+
+    JSONObject robotState(String id) throws IOException, org.json.JSONException {
+        if (!RobotVacuum.supports(id)) throw new IllegalArgumentException("Invalid vacuum entity");
+        return new JSONObject(request("/api/states/" + id, null));
+    }
+
+    void controlRobot(String id, RobotVacuum.Command command, String speed)
+            throws IOException, org.json.JSONException {
+        var state = robotState(id);
+        if (!command.supported(state) || !command.available(state)) {
+            throw new IOException("Vacuum action unavailable");
+        }
+        var data = new JSONObject().put("entity_id", id);
+        if (command == RobotVacuum.Command.FAN) {
+            if (!RobotVacuum.fanSpeeds(state).contains(speed)) throw new IOException("Invalid vacuum fan speed");
+            data.put("fan_speed", speed);
+        }
+        request("/api/services/vacuum/" + command.service, data.toString());
     }
 
     String saveRoom(String id, String name, String icon) throws IOException, org.json.JSONException {
@@ -477,6 +507,7 @@ final class HomeAssistant {
         var sensors = new java.util.ArrayList<Sensor>();
         var cameras = new java.util.ArrayList<Camera>();
         var kettleDevices = kettles(values);
+        var robotOwners = RobotVacuum.owners(registryEntities, values, roomRegistry.hidden());
         var kettleEntities = new java.util.HashSet<String>();
         var kettleDeviceIds = new java.util.HashSet<String>();
         kettleDevices.forEach((id, kettle) -> {
@@ -501,7 +532,7 @@ final class HomeAssistant {
         for (int i = 0; i < values.length(); i++) {
             JSONObject item = values.getJSONObject(i);
             String id = item.getString("entity_id");
-            if (kettleEntities.contains(id) || roomRegistry.hidden().contains(id)) continue;
+            if (kettleEntities.contains(id) || robotOwners.containsKey(id) || roomRegistry.hidden().contains(id)) continue;
             String state = item.optString("state");
             JSONObject attributes = item.optJSONObject("attributes");
             if (isCamera(id)) {

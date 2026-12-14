@@ -2771,6 +2771,14 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void selectDevice(HomeAssistant.Device device) {
+        if (RobotVacuum.supports(device.id())) {
+            var connection = assistant;
+            if (connection != null) {
+                new RobotPanel(this, connection, device, worker, () -> assistant == connection,
+                        isQuickHome(), this::refreshDevices, this::openCamera).show();
+            }
+            return;
+        }
         if (device.kettle() != null) {
             var connection = assistant;
             if (connection != null) {

@@ -1,0 +1,19 @@
+<resources>
+    <string name="robot_title">Robot aspirador</string>
+    <string name="robot_start">Iniciar limpieza</string>
+    <string name="robot_pause">Pausar</string>
+    <string name="robot_dock">Volver a la base</string>
+    <string name="robot_stop">Detener</string>
+    <string name="robot_locate">Localizar robot</string>
+    <string name="robot_fan">Potencia de aspiración</string>
+    <string name="robot_details">Detalles del robot</string>
+    <string name="robot_loading">Actualizando el robot…</string>
+    <string name="robot_command_error">No se pudo enviar la orden.</string>
+    <string name="robot_read_error">No se pudo consultar el estado del robot.</string>
+    <string name="robot_docked">En la base</string>
+    <string name="robot_cleaning">Limpiando</string>
+    <string name="robot_paused">En pausa</string>
+    <string name="robot_returning">Volviendo a la base</string>
+    <string name="robot_error">Requiere atención</string>
+    <string name="robot_battery">Batería · %1$s</string>
+</resources>

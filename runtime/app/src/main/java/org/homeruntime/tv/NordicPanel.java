@@ -631,23 +631,25 @@ final class NordicPanel {
         boolean mobile = device.id().startsWith("device_tracker.") || device.id().startsWith("person.");
         int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
         boolean kettle = device.kettle() != null;
+        boolean robot = RobotVacuum.supports(device.id());
         boolean light = device.id().startsWith("light.");
         boolean unavailable = "unavailable".equals(device.state()) || "unknown".equals(device.state());
         tile.setBackground(deviceTileBackground(unavailable));
         tile.setActivated((light || device.outlet()) && "on".equals(device.state()));
         if (kettle) type = R.string.kettle_title;
+        if (robot) type = R.string.robot_title;
         if (light) type = R.string.power_light;
         if (device.outlet()) type = R.string.power_outlet;
         String detail = kettle
                 ? KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE))
-                : activity.getString(HomeActivity.deviceState(device.state()));
+                : activity.getString(robot ? RobotVacuum.stateLabel(device.state()) : HomeActivity.deviceState(device.state()));
         tile.setContentDescription(activity.getString(R.string.home_tile_description,
                 activity.getString(type), device.label(), detail));
 
         var icon = (ImageView) tile.getChildAt(0);
         int iconId = lock ? lockIcon(device.state())
                 : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
-                : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
+                : robot ? R.drawable.ic_home_robot : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
                 : R.drawable.ic_home_device;
         if (!Integer.valueOf(iconId).equals(icon.getTag())) {
             icon.setTag(iconId);
@@ -656,7 +658,7 @@ final class NordicPanel {
         var description = (LinearLayout) tile.getChildAt(1);
         updateText((TextView) description.getChildAt(0), device.label());
         int stateLabel = HomeActivity.deviceState(device.state());
-        String compactDetail = !kettle && stateLabel == R.string.home_status_unavailable
+        String compactDetail = !kettle && !robot && stateLabel == R.string.home_status_unavailable
                 ? activity.getString(R.string.home_tile_unavailable) : detail;
         updateText((TextView) description.getChildAt(1), compactDetail);
         if (menu != null) bindTileDrag(tile, device, HomeAssistant.Device.class, menu, moved, dragEnabled);

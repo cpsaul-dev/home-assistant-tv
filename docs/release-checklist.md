@@ -254,3 +254,12 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 - [x] Actualizar conservando la instalación. Home Assistant y Matter devolvieron HTTP 200 después de instalar la APK firmada en el Streamer.
 - [x] Resolver y verificar por SHA-256 los 28 wheels añadidos para las integraciones comunitarias en Linux ARM64 con Python 3.14.
 - [ ] Completar el alta con cuentas o equipos reales de cada integración. El arranque del servidor y la prueba de MiniRacer no validan por sí solos el inicio de sesión de Dreame.
+
+## Hogar 0.3.37 · Robots aspiradores
+
+- [ ] La tarjeta funciona con una entidad `vacuum` de Home Assistant sin depender de un fabricante concreto.
+- [ ] Las entidades visibles del robot aparecen en sus detalles. Las entidades ocultas en Home Assistant se respetan y los dispositivos independientes mantienen sus tarjetas.
+- [ ] La batería y el estado aparecen en la tarjeta. Los botones se ajustan a las capacidades y al estado del robot.
+- [ ] Las órdenes de limpieza, pausa, regreso y aspiración se dirigen a la entidad principal. El mando y el desplazamiento del detalle se deben verificar en dispositivos físicos.
+
+**Resultado 0.3.37.** Compilación, lint, pruebas unitarias y firma verificados. En el emulador Android, el robot simulado apareció una sola vez. Batería, consumibles y ajustes quedaron en sus detalles. Las entidades ocultas siguieron ocultas y un interruptor independiente conservó su tarjeta. El simulador recibió las órdenes de iniciar, pausar, cambiar la potencia y volver a la base. Queda pendiente comprobar el mando y el robot en equipos físicos.

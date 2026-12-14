@@ -1,0 +1,20 @@
+<resources>
+    <string name="robot_title">Robot vacuum</string>
+    <string name="robot_start">Start cleaning</string>
+    <string name="robot_pause">Pause</string>
+    <string name="robot_dock">Return to dock</string>
+    <string name="robot_stop">Stop</string>
+    <string name="robot_locate">Locate robot</string>
+    <string name="robot_fan">Suction power</string>
+    <string name="robot_details">Robot details</string>
+    <string name="robot_loading">Updating robot…</string>
+    <string name="robot_command_error">Couldn’t send the command.</string>
+    <string name="robot_read_error">Couldn’t read the robot’s status.</string>
+    <string name="robot_docked">Docked</string>
+    <string name="robot_cleaning">Cleaning</string>
+    <string name="robot_paused">Paused</string>
+    <string name="robot_returning">Returning to dock</string>
+    <string name="robot_error">Needs attention</string>
+    <string name="robot_battery">Battery · %1$s</string>
+    <string name="robot_detail_value" translatable="false">%1$s\n%2$s</string>
+</resources>
