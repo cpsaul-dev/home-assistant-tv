@@ -114,11 +114,7 @@ final class NordicPanel {
         }
         var strip = isTelevision() ? new HorizontalScrollView(activity)
                 : new CategoryScroller(activity, row, width, dp(6));
-        strip.setHorizontalScrollBarEnabled(false);
-        strip.setHorizontalFadingEdgeEnabled(true);
-        strip.setFadingEdgeLength(dp(14));
-        strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
-        return strip;
+        return configureStrip(strip, row);
     }
 
     private static final class CategoryScroller extends HorizontalScrollView {
@@ -133,8 +129,10 @@ final class NordicPanel {
         private void alignToCategory() {
             if (dragging || slot == 0) return;
             int edge = Math.max(0, row.getWidth() - getWidth());
-            int aligned = Math.min(edge, Math.round((float) getScrollX() / slot) * slot);
-            if (aligned != getScrollX()) smoothScrollTo(aligned, 0);
+            int current = getScrollX();
+            int aligned = Math.min(edge, Math.round((float) current / slot) * slot);
+            if (edge - current < Math.abs(aligned - current)) aligned = edge;
+            if (aligned != current) smoothScrollTo(aligned, 0);
         }
 
         CategoryScroller(Activity activity, LinearLayout row, int width, int gap) {
@@ -146,7 +144,7 @@ final class NordicPanel {
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int width = View.MeasureSpec.getSize(widthSpec);
+            int width = View.MeasureSpec.getSize(widthSpec) - row.getPaddingLeft() - row.getPaddingRight();
             if (width > gap) {
                 int count = Math.max(1, (width + gap) / (desiredWidth + gap));
                 slot = Math.max(1, (width + gap) / count);
@@ -770,9 +768,9 @@ final class NordicPanel {
                 if (touching || reordering || !isInTouchMode()) return;
                 int current = getScrollX();
                 int limit = Math.max(0, row.getWidth() - getWidth());
-                int best = 0;
+                int best = current <= limit - current ? 0 : limit;
                 for (int i = 0; i < row.getChildCount(); i++) {
-                    int start = Math.min(row.getChildAt(i).getLeft(), limit);
+                    int start = Math.min(row.getChildAt(i).getLeft() - row.getPaddingLeft(), limit);
                     if (Math.abs(start - current) < Math.abs(best - current)) best = start;
                 }
                 if (best != current) smoothScrollTo(best, 0);
@@ -821,9 +819,12 @@ final class NordicPanel {
         };
         row.setBaselineAligned(false);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        return configureStrip(strip, row);
+    }
+
+    private HorizontalScrollView configureStrip(HorizontalScrollView strip, LinearLayout row) {
         strip.setHorizontalScrollBarEnabled(false);
-        strip.setHorizontalFadingEdgeEnabled(true);
-        strip.setFadingEdgeLength(dp(14));
+        strip.setHorizontalFadingEdgeEnabled(false);
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         return strip;
     }
@@ -1249,7 +1250,8 @@ final class NordicPanel {
         if (content.getParent() instanceof android.view.ViewGroup previousFrame) {
             previousFrame.removeView(content);
         }
-        frame.addView(content, placement);
+        if (homeActions == null) frame.addView(content, placement);
+        else addDashboardContent(frame, placement);
         if (homeActions != null) {
             if (homeActions.getParent() instanceof android.view.ViewGroup previousFrame) {
                 previousFrame.removeView(homeActions);
@@ -1291,6 +1293,44 @@ final class NordicPanel {
         }
         scroll.setBackgroundColor(Color.TRANSPARENT);
         showBackdrop(scroll, 0);
+    }
+
+    private void addDashboardContent(FrameLayout frame, FrameLayout.LayoutParams placement) {
+        var dashboard = new LinearLayout(activity);
+        dashboard.setOrientation(LinearLayout.VERTICAL);
+        dashboard.setPadding(0, content.getPaddingTop(), 0, content.getPaddingBottom());
+        var dashboardPlacement = new FrameLayout.LayoutParams(-1, -2);
+        dashboardPlacement.topMargin = placement.topMargin;
+        frame.addView(dashboard, dashboardPlacement);
+
+        int start = content.getPaddingStart();
+        int end = content.getPaddingEnd();
+        // Keep the dashboard column between strips, and let each strip span the viewport.
+        LinearLayout section = null;
+        while (content.getChildCount() > 0) {
+            View child = content.getChildAt(0);
+            var childPlacement = (LinearLayout.LayoutParams) child.getLayoutParams();
+            content.removeViewAt(0);
+            if (child instanceof HorizontalScrollView strip) {
+                strip.getChildAt(0).setPaddingRelative(
+                        roomRail == null ? start : start + placement.getMarginStart(), 0, end, 0);
+                childPlacement.width = LinearLayout.LayoutParams.MATCH_PARENT;
+                dashboard.addView(strip, childPlacement);
+                section = null;
+            } else {
+                if (section == null) {
+                    var sectionFrame = new FrameLayout(activity);
+                    dashboard.addView(sectionFrame, new LinearLayout.LayoutParams(-1, -2));
+                    section = new LinearLayout(activity);
+                    section.setOrientation(LinearLayout.VERTICAL);
+                    section.setPaddingRelative(start, 0, end, 0);
+                    var sectionPlacement = new FrameLayout.LayoutParams(placement);
+                    sectionPlacement.topMargin = 0;
+                    sectionFrame.addView(section, sectionPlacement);
+                }
+                section.addView(child, childPlacement);
+            }
+        }
     }
 
     private static void applySafeArea(View view, androidx.core.view.WindowInsetsCompat insets) {

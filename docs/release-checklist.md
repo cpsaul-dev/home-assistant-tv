@@ -263,3 +263,8 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 - [ ] Las órdenes de limpieza, pausa, regreso y aspiración se dirigen a la entidad principal. El mando y el desplazamiento del detalle se deben verificar en dispositivos físicos.
 
 **Resultado 0.3.37.** Compilación, lint, pruebas unitarias y firma verificados. En el emulador Android, el robot simulado apareció una sola vez. Batería, consumibles y ajustes quedaron en sus detalles. Las entidades ocultas siguieron ocultas y un interruptor independiente conservó su tarjeta. El simulador recibió las órdenes de iniciar, pausar, cambiar la potencia y volver a la base. Queda pendiente comprobar el mando y el robot en equipos físicos.
+
+
+## Hogar 0.3.38 · Filas de categorías y sensores
+
+- [ ] En un móvil con suficientes categorías y lecturas para desbordar la pantalla, deslizar ambas filas hasta cada extremo. El área de desplazamiento llega a los bordes, las pastillas se dibujan sin degradado lateral y la primera y la última se ven completas en su extremo del recorrido.
