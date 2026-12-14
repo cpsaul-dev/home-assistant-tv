@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
 final class HomeAssistant {
     record Device(String id, String label, String state, Kettle kettle, boolean outlet) {}
@@ -414,9 +415,15 @@ final class HomeAssistant {
         return Kettle.discover(kettleRegistry, states);
     }
 
+    private volatile Map<String, RobotVacuum.Details> dashboardRobots = Map.of();
+
+    RobotVacuum.Details cachedRobotDetails(String id) {
+        return dashboardRobots.get(id);
+    }
+
     RobotVacuum.Details robotDetails(String id) throws IOException, org.json.JSONException {
         if (!RobotVacuum.supports(id)) throw new IllegalArgumentException("Invalid vacuum entity");
-        refreshRegistryIfNeeded();
+        if (registryEntities.length() == 0) refreshRegistryIfNeeded();
         var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
         var registry = registryEntities;
         return RobotVacuum.details(id, states, RobotVacuum.owners(registry, states, roomRegistry.hidden()), registry);
@@ -441,15 +448,21 @@ final class HomeAssistant {
         request("/api/services/vacuum/" + command.service, data.toString());
     }
 
-    void setRobotMode(String id, String mode) throws IOException, org.json.JSONException {
-        var robot = robotDetails(id);
-        var setting = robot.settings().get("cleaning_mode");
-        if (setting == null || !RobotVacuum.Command.LOCATE.available(robot.state())
-                || "unavailable".equals(setting.optString("state")) || !Kettle.validOption(setting, mode)
-                || !setting.optString("entity_id").matches("select\\.[a-z0-9_]+")) {
+    void setRobotMode(RobotVacuum.Details robot, RobotVacuum.CleaningMode mode)
+            throws IOException, org.json.JSONException {
+        var setting = robot.modeSetting();
+        String option = robot.modeOption(mode);
+        if (option.isEmpty() || !RobotVacuum.Command.LOCATE.available(robot.state())) {
             throw new IOException("Vacuum mode unavailable");
         }
-        var data = new JSONObject().put("entity_id", setting.getString("entity_id")).put("option", mode);
+        String id = setting.getString("entity_id");
+        if (!id.matches("select\\.[a-z0-9_]+")) throw new IOException("Invalid vacuum mode entity");
+        var current = new JSONObject(request("/api/states/" + id, null));
+        if (java.util.Set.of("unknown", "unavailable", "").contains(current.optString("state"))
+                || !Kettle.validOption(current, option)) {
+            throw new IOException("Vacuum mode unavailable");
+        }
+        var data = new JSONObject().put("entity_id", id).put("option", option);
         request("/api/services/select/select_option", data.toString());
     }
 
@@ -555,6 +568,7 @@ final class HomeAssistant {
         var cameras = new java.util.ArrayList<Camera>();
         var kettleDevices = kettles(values);
         var robotOwners = RobotVacuum.owners(registryEntities, values, roomRegistry.hidden());
+        var robots = new java.util.HashMap<String, RobotVacuum.Details>();
         var kettleEntities = new java.util.HashSet<String>();
         var kettleDeviceIds = new java.util.HashSet<String>();
         kettleDevices.forEach((id, kettle) -> {
@@ -611,9 +625,18 @@ final class HomeAssistant {
             if (dot <= 0 || (!mobile && !DASHBOARD_DOMAINS.contains(id.substring(0, dot)))) continue;
             if (attributes != null && "diagnostic".equals(attributes.optString("entity_category"))) continue;
             String label = attributes == null ? id : attributes.optString("friendly_name", id);
-            result.add(new Device(id, label, item.getString("state"), null, id.startsWith("switch.")
+            if (RobotVacuum.supports(id)) {
+                robots.put(id, RobotVacuum.details(id, values, robotOwners, entities));
+                var assignment = roomRegistry.assignments().get(id);
+                if (assignment != null && !assignment.label().isBlank()
+                        && label.trim().replaceAll("\\s+", " ").equals(assignment.label() + " " + assignment.label())) {
+                    label = assignment.label();
+                }
+            }
+            result.add(new Device(id, label, state, null, id.startsWith("switch.")
                     && attributes != null && "outlet".equals(attributes.optString("device_class"))));
         }
+        dashboardRobots = Map.copyOf(robots);
         result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
         sensors.sort(java.util.Comparator.comparing(Sensor::label, String.CASE_INSENSITIVE_ORDER));
         cameras.sort(java.util.Comparator.comparing(Camera::label, String.CASE_INSENSITIVE_ORDER));

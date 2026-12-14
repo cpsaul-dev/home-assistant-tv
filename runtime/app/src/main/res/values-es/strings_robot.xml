@@ -37,4 +37,13 @@
     <string name="robot_fan_turbo">Turbo</string>
     <string name="robot_fan_max">Máximo</string>
     <string name="robot_to_base">A la base</string>
+    <string name="robot_mop_only">Solo fregar</string>
+    <string name="robot_mop_after_vacuum">Aspirar y luego fregar</string>
+    <string name="robot_tank_low">Nivel bajo</string>
+    <string name="robot_tank_missing">Sin colocar</string>
+    <string name="robot_tank_missing_or_full">Sin colocar o lleno</string>
+    <string name="robot_tank_missing_or_empty">Sin colocar o vacío</string>
+    <string name="robot_tank_disabled">Desactivado</string>
+    <string name="robot_tank_check">Revisar</string>
+    <string name="robot_fan_auto">Automático</string>
 </resources>

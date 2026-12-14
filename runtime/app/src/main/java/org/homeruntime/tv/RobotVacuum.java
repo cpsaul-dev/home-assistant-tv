@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
@@ -43,6 +44,35 @@ final class RobotVacuum {
         }
     }
 
+    enum CleaningMode {
+        SWEEP(R.string.robot_vacuum_only, R.drawable.ic_robot_broom),
+        SWEEP_AND_MOP(R.string.robot_vacuum_and_mop, R.drawable.ic_robot_water),
+        MOP(R.string.robot_mop_only, R.drawable.ic_robot_water),
+        MOP_AFTER_SWEEP(R.string.robot_mop_after_vacuum, R.drawable.ic_robot_water);
+
+        final int label;
+        final int icon;
+
+        CleaningMode(int label, int icon) {
+            this.label = label;
+            this.icon = icon;
+        }
+
+        static CleaningMode from(String value) {
+            return switch (statusKey(value)) {
+                case "sweeping", "vacuum", "vacuum_only" -> SWEEP;
+                case "sweeping_and_mopping", "vacuum_and_mop" -> SWEEP_AND_MOP;
+                case "mopping", "mop", "mop_only" -> MOP;
+                case "mopping_after_sweeping", "mop_after_vacuum" -> MOP_AFTER_SWEEP;
+                default -> null;
+            };
+        }
+    }
+
+    private static String statusKey(String value) {
+        return value.trim().toLowerCase(Locale.ROOT).replace(' ', '_').replace('-', '_');
+    }
+
     enum Scope { ALL, ROOMS, ZONES }
 
     record Cleaning(Scope scope, String map, List<Integer> targets, int passes) {}
@@ -64,6 +94,29 @@ final class RobotVacuum {
     }
 
     record Details(JSONObject state, List<JSONObject> linked, boolean dreame, Map<String, JSONObject> settings) {
+        JSONObject modeSetting() {
+            return settings.get("cleaning_mode");
+        }
+
+        CleaningMode activeMode() {
+            var setting = modeSetting();
+            var active = setting == null ? null : CleaningMode.from(setting.optString("state"));
+            return active == null ? CleaningMode.from(attributes().optString("cleaning_mode")) : active;
+        }
+
+        String modeOption(CleaningMode mode) {
+            var setting = modeSetting();
+            if (setting == null || !setting.optString("entity_id").startsWith("select.")) return "";
+            var availability = statusKey(setting.optString("state"));
+            if ("unavailable".equals(availability) || "unknown".equals(availability) || availability.isEmpty()) return "";
+            var options = Kettle.attributes(setting).optJSONArray("options");
+            if (options != null) for (int i = 0; i < options.length(); i++) {
+                String option = options.optString(i);
+                if (CleaningMode.from(option) == mode) return option;
+            }
+            return "";
+        }
+
         String battery() {
             for (var item : linked) {
                 var attributes = item.optJSONObject("attributes");
@@ -126,15 +179,20 @@ final class RobotVacuum {
                     && (order == null || order.length() == 0);
         }
 
-        String tank(Context context, Tank tank) {
+        String tank(Context context, Tank tank, boolean compact) {
             var entity = settings.get(tank.key);
             if (entity == null && !attributes().has(tank.key)) return "—";
             String value = entity == null ? attributes().optString(tank.key) : entity.optString("state");
-            return switch (value) {
-                case "", "unknown", "unavailable" -> "—";
+            return switch (statusKey(value)) {
+                case "", "unknown", "unavailable", "not_available" -> "—";
                 case "empty" -> context.getString(R.string.robot_tank_empty);
                 case "full" -> context.getString(R.string.robot_tank_full);
-                case "ok", "normal", "installed" -> "OK";
+                case "ok", "normal", "installed", "sufficient" -> "OK";
+                case "low", "low_detergent", "low_water", "water_shortage" -> context.getString(R.string.robot_tank_low);
+                case "not_installed_or_full" -> context.getString(compact ? R.string.robot_tank_check : R.string.robot_tank_missing_or_full);
+                case "not_installed_or_empty" -> context.getString(compact ? R.string.robot_tank_check : R.string.robot_tank_missing_or_empty);
+                case "not_installed" -> context.getString(R.string.robot_tank_missing);
+                case "disabled", "off" -> context.getString(R.string.robot_tank_disabled);
                 default -> (entity == null ? value : reading(context, entity)).replace(" %", "\u00a0%");
             };
         }
@@ -214,7 +272,8 @@ final class RobotVacuum {
             if (id.equals(entity)) dreame = "dreame_vacuum".equals(entry.optString("platform"));
             if (!id.equals(owners.get(entity))) continue;
             String key = entry.optString("translation_key");
-            if ("cleaning_mode".equals(key) && entry.optString("unique_id").contains("_room_")) continue;
+            if ("cleaning_mode".equals(key) && (!entity.startsWith("select.")
+                    || entity.contains("_room_") || entry.optString("unique_id").contains("_room_"))) continue;
             keys.put(entity, key);
         }
         var settings = new HashMap<String, JSONObject>();

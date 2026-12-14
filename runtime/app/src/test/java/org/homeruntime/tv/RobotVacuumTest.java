@@ -46,4 +46,21 @@ public class RobotVacuumTest {
         var details = RobotVacuum.details("vacuum.tomasa", states, RobotVacuum.owners(registry, states, Set.of()), registry);
         assertEquals("select.cleaning_mode", details.settings().get("cleaning_mode").getString("entity_id"));
     }
+
+    @Test public void initialModeUsesTheSelectOrFallsBackToTheRobotAttribute() throws Exception {
+        var state = new JSONObject("""
+                {"state":"docked","attributes":{"cleaning_mode":"Sweeping and mopping"}}
+                """);
+        var selector = new JSONObject("""
+                {"entity_id":"select.tomasa_cleaning_mode","state":"mopping_after_sweeping",
+                 "attributes":{"options":["sweeping","mopping_after_sweeping","Mopping"]}}
+                """);
+        var details = new RobotVacuum.Details(state, List.of(), true, Map.of("cleaning_mode", selector));
+        assertEquals(RobotVacuum.CleaningMode.MOP_AFTER_SWEEP, details.activeMode());
+        assertEquals("Mopping", details.modeOption(RobotVacuum.CleaningMode.MOP));
+        assertEquals("", details.modeOption(RobotVacuum.CleaningMode.SWEEP_AND_MOP));
+        selector.put("state", "unavailable");
+        assertEquals(RobotVacuum.CleaningMode.SWEEP_AND_MOP, details.activeMode());
+        assertEquals("", details.modeOption(RobotVacuum.CleaningMode.MOP));
+    }
 }

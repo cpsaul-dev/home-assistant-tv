@@ -1110,8 +1110,12 @@ final class NordicPanel {
     }
 
     void showCompactDialog(android.app.Dialog dialog) {
+        showCompactDialog(dialog, 23);
+    }
+
+    void showCompactDialog(android.app.Dialog dialog, int headingSize) {
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
-        heading.setTextSize(23);
+        heading.setTextSize(headingSize);
         var scroll = new ScrollView(activity);
         compactDialogScroll = scroll;
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));

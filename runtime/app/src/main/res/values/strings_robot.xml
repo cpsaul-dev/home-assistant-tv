@@ -37,4 +37,13 @@
     <string name="robot_fan_turbo">Turbo</string>
     <string name="robot_fan_max">Maximum</string>
     <string name="robot_to_base">To the dock</string>
+    <string name="robot_mop_only">Mop only</string>
+    <string name="robot_mop_after_vacuum">Vacuum, then mop</string>
+    <string name="robot_tank_low">Low</string>
+    <string name="robot_tank_missing">Not installed</string>
+    <string name="robot_tank_missing_or_full">Missing or full</string>
+    <string name="robot_tank_missing_or_empty">Missing or empty</string>
+    <string name="robot_tank_disabled">Disabled</string>
+    <string name="robot_tank_check">Check</string>
+    <string name="robot_fan_auto">Auto</string>
 </resources>

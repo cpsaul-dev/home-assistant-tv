@@ -23,7 +23,6 @@ import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.ViewCompat;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -45,8 +44,6 @@ final class RobotPanel {
     private static final int SEGMENT_HEIGHT = 46;
     private static final int CLEANING_MODE_HEIGHT = 50;
     private static final int SEGMENT_INSET = 2;
-    private static final String SWEEP = "sweeping";
-    private static final String SWEEP_AND_MOP = "sweeping_and_mopping";
 
     private record Caption(String text, int color, int icon) {}
 
@@ -72,7 +69,10 @@ final class RobotPanel {
     private final EnumMap<RobotVacuum.Tank, TextView> tanks = new EnumMap<>(RobotVacuum.Tank.class);
     private final EnumMap<RobotVacuum.Scope, Button> scopes = new EnumMap<>(RobotVacuum.Scope.class);
     private final Map<Integer, Button> passes = new LinkedHashMap<>();
-    private final Map<String, Button> modes = new LinkedHashMap<>();
+    private final EnumMap<RobotVacuum.CleaningMode, Button> modes = new EnumMap<>(RobotVacuum.CleaningMode.class);
+    private final TextView modeHeading;
+    private final LinearLayout modeRow;
+    private final LinearLayout extraModeRow;
     private final Map<Integer, Button> targetButtons = new LinkedHashMap<>();
     private final Set<Integer> selectedTargets = new LinkedHashSet<>();
     private final Button start;
@@ -87,6 +87,11 @@ final class RobotPanel {
     private Map<Integer, String> targets = Map.of();
     private List<String> speeds = List.of();
     private int repeat = 1;
+    private String renderedState;
+    private int highlightedPower = Integer.MIN_VALUE;
+    private boolean reachable;
+    private RobotVacuum.CleaningMode requestedMode;
+    private long confirmModeBy;
     private int feedbackMessage;
     private boolean reading;
     private boolean busy;
@@ -110,14 +115,15 @@ final class RobotPanel {
         this.worker = worker;
         this.connected = connected;
         this.changed = changed;
+        observation = connection.cachedRobotDetails(device.id());
+        reachable = observation != null;
         dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         panel = new NordicPanel(activity, R.string.robot_title, true);
         if (!device.label().isBlank()) panel.heading.setText(device.label());
         panel.heading.setTextColor(NAVY);
         state = text(14, true);
-        state.setPaddingRelative(dp(12), dp(5), dp(12), dp(5));
-        state.setMinHeight(dp(36));
+        state.setPaddingRelative(dp(2), dp(2), dp(2), dp(2));
         state.setGravity(Gravity.CENTER);
         state.setCompoundDrawablePadding(dp(6));
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -125,28 +131,22 @@ final class RobotPanel {
         badge.gravity = Gravity.CENTER_HORIZONTAL;
         badge.topMargin = dp(8);
         panel.content.addView(state, badge);
-        battery = text(16, false);
+        battery = text(13, false);
         battery.setGravity(Gravity.CENTER);
-        add(battery, 6);
+        add(battery, 4);
 
         var tankRow = row();
         for (var tank : RobotVacuum.Tank.values()) {
-            var pill = text(9, false);
-            pill.setGravity(Gravity.CENTER);
-            pill.setPadding(dp(4), dp(5), dp(4), dp(5));
-            pill.setMinHeight(dp(36));
-            pill.setBackground(shape(CREAM, 9, BORDER));
-            var slot = slot();
-            slot.weight = switch (tank) {
-                case WATER -> 30;
-                case SOAP -> 32;
-                case WASTE -> 38;
-            };
-            if (tankRow.getChildCount() != 0) slot.setMarginStart(dp(5));
-            tankRow.addView(pill, slot);
-            tanks.put(tank, pill);
+            var indicator = text(12, false);
+            indicator.setTextColor(MUTED);
+            indicator.setGravity(Gravity.CENTER);
+            indicator.setSingleLine(true);
+            indicator.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            indicator.setPaddingRelative(dp(2), dp(3), dp(2), dp(3));
+            tankRow.addView(indicator, slot());
+            tanks.put(tank, indicator);
         }
-        add(tankRow, 8);
+        add(tankRow, 4);
 
         header(R.string.robot_cleaning_area, R.drawable.ic_robot_pin);
         var scopeRow = segmented();
@@ -176,10 +176,13 @@ final class RobotPanel {
             passRow.addView(button, slot());
         }
 
-        header(R.string.robot_cleaning_mode, R.drawable.ic_robot_broom);
-        var modeRow = segmented();
-        addMode(modeRow, SWEEP, R.string.robot_vacuum_only);
-        addMode(modeRow, SWEEP_AND_MOP, R.string.robot_vacuum_and_mop);
+        modeHeading = header(R.string.robot_cleaning_mode, R.drawable.ic_robot_broom);
+        modeRow = segmented();
+        extraModeRow = segmented();
+        addMode(modeRow, RobotVacuum.CleaningMode.SWEEP);
+        addMode(modeRow, RobotVacuum.CleaningMode.SWEEP_AND_MOP);
+        addMode(extraModeRow, RobotVacuum.CleaningMode.MOP);
+        addMode(extraModeRow, RobotVacuum.CleaningMode.MOP_AFTER_SWEEP);
 
         header(R.string.robot_fan, R.drawable.ic_home_wind);
         powerLabels = row();
@@ -252,6 +255,13 @@ final class RobotPanel {
         var back = button(activity.getText(R.string.setup_guide_back), false);
         back.setOnClickListener(view -> dialog.dismiss());
         add(back, 10);
+        panel.content.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (bottom - top != oldBottom - oldTop && dialog.isShowing()) {
+                view.post(() -> {
+                    if (dialog.isShowing()) panel.resizeCompactDialog(dialog);
+                });
+            }
+        });
         dialog.setOnDismissListener(ignored -> {
             handler.removeCallbacks(poll);
             clearPowerEdit();
@@ -260,14 +270,12 @@ final class RobotPanel {
 
     void show() {
         render();
-        panel.showCompactDialog(dialog);
-        panel.heading.setTextSize(26);
-        panel.resizeCompactDialog(dialog);
+        panel.showCompactDialog(dialog, 26);
         load(null);
     }
 
     private void startCleaning() {
-        if (observation == null) return;
+        if (observation == null || busy || !reachable) return;
         if (canPause(observation.state())) {
             load(() -> connection.controlRobot(device.id(), RobotVacuum.Command.PAUSE, null));
             return;
@@ -285,7 +293,8 @@ final class RobotPanel {
     }
 
     private void load(Action action) {
-        if (busy || (reading && action == null) || !dialog.isShowing() || activity.isDestroyed()
+        if (busy || (reading && action == null) || (action != null && !reachable)
+                || !dialog.isShowing() || activity.isDestroyed()
                 || !connected.getAsBoolean()) return;
         if (action == null && (powerTracking || powerDirty)) {
             handler.postDelayed(poll, 800);
@@ -293,10 +302,11 @@ final class RobotPanel {
         }
         handler.removeCallbacks(poll);
         int request = ++generation;
+        boolean sendsMode = action != null && requestedMode != null && confirmModeBy == 0;
         reading = true;
         busy = action != null;
-        if (busy || observation == null) setFeedback(R.string.robot_loading);
-        render();
+        if (observation == null) setFeedback(R.string.robot_loading);
+        if (busy) render();
         worker.execute(() -> {
             boolean accepted = false;
             if (action != null) try {
@@ -321,18 +331,28 @@ final class RobotPanel {
                 busy = false;
                 reading = false;
                 readAttempted = true;
-                observation = sameConnection ? updated : null;
-                if (observation == null) clearPowerEdit();
+                reachable = sameConnection && updated != null;
+                if (reachable) observation = updated;
+                else clearPowerEdit();
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (sendsMode && sent) confirmModeBy = now + 5_000;
+                if (requestedMode != null && (!sameConnection || (sendsMode && !sent)
+                        || (reachable && requestedMode == observation.activeMode())
+                        || (confirmModeBy != 0 && now >= confirmModeBy))) {
+                    requestedMode = null;
+                    confirmModeBy = 0;
+                }
                 if (action != null && !sent) setFeedback(R.string.robot_command_error);
-                else if (observation == null) setFeedback(R.string.robot_read_error);
+                else if (!reachable) setFeedback(R.string.robot_read_error);
                 else if (!hasSelectionHint()) setFeedback(0);
                 render();
-                if (sameConnection) handler.postDelayed(poll, sent ? 1_500 : 8_000);
+                if (sameConnection) handler.postDelayed(poll, sent || requestedMode != null ? 1_500 : 8_000);
             });
         });
     }
 
     private void setFeedback(int message) {
+        if (feedbackMessage == message) return;
         feedbackMessage = message;
         if (message != 0) NordicPanel.updateText(feedback, activity.getText(message));
         feedback.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
@@ -348,8 +368,9 @@ final class RobotPanel {
 
     private void render() {
         var current = observation == null ? null : observation.state();
-        boolean ready = current != null && !busy && RobotVacuum.Command.LOCATE.available(current);
-        String robotState = current == null ? readAttempted ? "unavailable" : device.state() : current.optString("state");
+        boolean ready = current != null && reachable && !busy && RobotVacuum.Command.LOCATE.available(current);
+        String robotState = readAttempted && !reachable ? "unavailable"
+                : current == null ? device.state() : current.optString("state");
         renderBadge(robotState);
         String charge = observation == null ? "" : observation.battery();
         iconLabel(battery, activity.getString(R.string.robot_battery, charge.isEmpty() ? "—" : charge),
@@ -360,8 +381,13 @@ final class RobotPanel {
                 case SOAP -> R.drawable.ic_robot_detergent;
                 case WASTE -> R.drawable.ic_robot_waste;
             };
-            iconLabel(pill, activity.getString(R.string.robot_tank_value, activity.getString(tank.label),
-                    observation == null ? "—" : observation.tank(activity, tank)), icon, 11);
+            String value = observation == null ? "—" : observation.tank(activity, tank, false);
+            String compact = observation == null ? "—" : observation.tank(activity, tank, true);
+            iconLabel(pill, compact, icon, 13);
+            String description = activity.getString(R.string.robot_tank_value, activity.getString(tank.label), value);
+            if (!android.text.TextUtils.equals(pill.getContentDescription(), description)) {
+                pill.setContentDescription(description);
+            }
         });
         renderTargets();
         boolean canRepeat = observation != null && observation.repeatSupported(scope);
@@ -374,15 +400,7 @@ final class RobotPanel {
             button.setEnabled(ready && (count == 1 || canRepeat));
             button.setSelected(repeat == count);
         });
-        var setting = observation == null ? null : observation.settings().get("cleaning_mode");
-        modes.forEach((mode, button) -> {
-            button.setEnabled(ready && setting != null && !"unavailable".equals(setting.optString("state"))
-                    && Kettle.validOption(setting, mode));
-            button.setSelected(setting != null && mode.equals(setting.optString("state")));
-            boolean sweepOnly = SWEEP.equals(mode);
-            iconLabel(button, activity.getString(sweepOnly ? R.string.robot_vacuum_only : R.string.robot_vacuum_and_mop),
-                    sweepOnly ? R.drawable.ic_robot_broom : R.drawable.ic_robot_water, 15);
-        });
+        renderModes(ready);
         renderPower(current, ready);
         boolean pause = current != null && canPause(current);
         start.setEnabled(ready && (pause || RobotVacuum.Command.START.available(current)
@@ -393,7 +411,29 @@ final class RobotPanel {
         locate.setEnabled(ready && RobotVacuum.Command.LOCATE.supported(current));
         iconLabel(dock, activity.getString(R.string.robot_to_base), R.drawable.ic_room_home, 15);
         iconLabel(locate, activity.getString(R.string.robot_locate), R.drawable.ic_robot_speaker, 15);
-        panel.resizeCompactDialog(dialog);
+    }
+
+    private void renderModes(boolean ready) {
+        var active = observation == null ? null : observation.activeMode();
+        modes.forEach((mode, button) -> {
+            String option = observation == null ? "" : observation.modeOption(mode);
+            button.setVisibility(mode == active || !option.isEmpty() ? View.VISIBLE : View.GONE);
+            button.setEnabled(ready && !option.isEmpty());
+            button.setSelected(mode == (requestedMode == null ? active : requestedMode));
+            iconLabel(button, activity.getString(mode.label), mode.icon, 15);
+        });
+        boolean first = rowHasModes(modeRow);
+        boolean extra = rowHasModes(extraModeRow);
+        modeHeading.setVisibility(first || extra ? View.VISIBLE : View.GONE);
+        modeRow.setVisibility(first ? View.VISIBLE : View.GONE);
+        extraModeRow.setVisibility(extra ? View.VISIBLE : View.GONE);
+    }
+
+    private static boolean rowHasModes(LinearLayout row) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            if (row.getChildAt(i).getVisibility() == View.VISIBLE) return true;
+        }
+        return false;
     }
 
     private boolean canPause(JSONObject current) {
@@ -401,11 +441,12 @@ final class RobotPanel {
     }
 
     private void renderBadge(String robotState) {
+        if (robotState.equals(renderedState)) return;
+        renderedState = robotState;
         boolean docked = "docked".equals(robotState);
         int color = docked ? GREEN : MUTED;
         NordicPanel.updateText(state, activity.getText(RobotVacuum.stateLabel(robotState)));
         state.setTextColor(color);
-        state.setBackground(shape(docked ? 0xffe1f1e0 : CREAM, 20, Color.TRANSPARENT));
         var dot = shape(color, 4, Color.TRANSPARENT);
         dot.setBounds(0, 0, dp(7), dp(7));
         state.setCompoundDrawablesRelative(dot, null, null, null);
@@ -446,7 +487,8 @@ final class RobotPanel {
         });
         targetScroll.setVisibility(available.isEmpty() ? View.GONE : View.VISIBLE);
         noTargets.setVisibility(available.isEmpty() && scope != RobotVacuum.Scope.ALL ? View.VISIBLE : View.GONE);
-        noTargets.setText(scope == RobotVacuum.Scope.ZONES ? R.string.robot_no_zones : R.string.robot_no_rooms);
+        NordicPanel.updateText(noTargets, activity.getText(
+                scope == RobotVacuum.Scope.ZONES ? R.string.robot_no_zones : R.string.robot_no_rooms));
     }
 
     private void renderPower(JSONObject current, boolean ready) {
@@ -454,6 +496,7 @@ final class RobotPanel {
         var available = current == null ? List.<String>of() : RobotVacuum.fanSpeeds(current);
         if (!available.equals(speeds)) {
             speeds = available;
+            highlightedPower = Integer.MIN_VALUE;
             power.setMax(Math.max(0, speeds.size() - 1));
             power.setKeyProgressIncrement(1);
             // The first and last stops sit over the centers of the outer captions.
@@ -477,6 +520,8 @@ final class RobotPanel {
     }
 
     private void highlightPower(int selected, boolean known) {
+        if (highlightedPower == selected) return;
+        highlightedPower = selected;
         power.getThumb().setAlpha(known ? 255 : 0);
         power.setProgressTintList(ColorStateList.valueOf(known ? NAVY : Color.TRANSPARENT));
         for (int index = 0; index < powerLabels.getChildCount(); index++) {
@@ -491,9 +536,10 @@ final class RobotPanel {
         int label = switch (speed.toLowerCase(java.util.Locale.ROOT)) {
             case "silent", "quiet" -> R.string.robot_fan_silent;
             case "standard", "normal", "balanced", "medium" -> R.string.robot_fan_standard;
-            case "strong", "high" -> R.string.robot_fan_turbo;
+            case "strong", "high", "powerful" -> R.string.robot_fan_turbo;
             case "turbo" -> speeds.contains("strong") ? R.string.robot_fan_max : R.string.robot_fan_turbo;
-            case "max", "maximum" -> R.string.robot_fan_max;
+            case "max", "maximum", "max_plus", "max+", "full_power" -> R.string.robot_fan_max;
+            case "auto", "automatic" -> R.string.robot_fan_auto;
             default -> 0;
         };
         return label == 0 ? speed : activity.getText(label);
@@ -537,10 +583,14 @@ final class RobotPanel {
         row.addView(button, slot());
     }
 
-    private void addMode(LinearLayout row, String mode, int label) {
-        var button = segmentButton(activity.getText(label), CLEANING_MODE_HEIGHT);
+    private void addMode(LinearLayout row, RobotVacuum.CleaningMode mode) {
+        var button = segmentButton(activity.getText(mode.label), CLEANING_MODE_HEIGHT);
         button.setOnClickListener(view -> {
-            if (!button.isSelected()) load(() -> connection.setRobotMode(device.id(), mode));
+            var current = observation;
+            if (current == null || busy || !reachable || button.isSelected()) return;
+            requestedMode = mode;
+            confirmModeBy = 0;
+            load(() -> connection.setRobotMode(current, mode));
         });
         modes.put(mode, button);
         row.addView(button, slot());
@@ -575,12 +625,13 @@ final class RobotPanel {
         return button;
     }
 
-    private void header(int label, int icon) {
+    private TextView header(int label, int icon) {
         TextView header = text(15, false);
         header.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         iconLabel(header, activity.getString(label), icon, 16);
         ViewCompat.setAccessibilityHeading(header, true);
         add(header, 11);
+        return header;
     }
 
     private Button button(CharSequence label, boolean primary) {

@@ -283,3 +283,12 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 - [x] En una pantalla corta, desplazar toda la ficha hasta que se vea completa la tarjeta de mantenimiento y aparezca «Volver». Comprobar que ambos aparecen completos también en tablet.
 
 En el emulador, con móvil compacto, letra al 160 % y formato tablet, se comprobó la ficha en español. En móvil se confirmó que los botones conservan su posición durante una lectura lenta, que la pista aparece entera con un ajuste de 55 °C y que la tarjeta inferior y «Volver» quedan visibles al desplazar. Compilación debug y release, lint, 11 pruebas unitarias y firma verificados.
+
+## Hogar 0.3.41 · Estado y modos del robot
+
+- [x] Abrir la ficha con el selector de Home Assistant lento. El modo conocido aparece seleccionado desde la apertura. Si el selector está fuera de servicio, mostrar el modo que informa el robot de forma consultiva.
+- [x] Cambiar de modo desde la app y comprobar que la orden usa la opción exacta de Home Assistant. Verificar los modos de solo fregar y aspirar antes de fregar cuando se ofrecen.
+- [x] Comparar el diseño antes y después de refrescar. La ficha mantiene la posición y los depósitos aparecen en una sola fila de indicadores, sin marcos y con nombre y estado accesibles.
+- [x] Verificar en español los estados de depósitos y los nombres de potencia. Comprobar una lectura lenta y una lectura fallida sin perder la última selección conocida.
+
+Emulador en español con Home Assistant simulado. Las capturas confirmaron el modo seleccionado durante la lectura lenta y la fila de depósitos sin marcos. Se verificaron los límites de los botones durante una actualización periódica, el texto accesible de los depósitos y la orden de solo fregar. Durante un fallo de lectura se conservó el modo visible. Al quedar inhabilitado el selector, se mostró el modo que informa el robot sin habilitar la escritura. Compilación, lint, 12 pruebas unitarias y firma verificados.
