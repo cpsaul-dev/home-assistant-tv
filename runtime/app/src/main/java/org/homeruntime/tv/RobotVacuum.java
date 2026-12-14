@@ -3,6 +3,8 @@ package org.homeruntime.tv;
 import android.content.Context;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.json.JSONArray;
@@ -10,21 +12,18 @@ import org.json.JSONObject;
 
 final class RobotVacuum {
     enum Command {
-        START("start", 8192, R.string.robot_start),
-        PAUSE("pause", 4, R.string.robot_pause),
-        DOCK("return_to_base", 16, R.string.robot_dock),
-        STOP("stop", 8, R.string.robot_stop),
-        LOCATE("locate", 512, R.string.robot_locate),
-        FAN("set_fan_speed", 32, R.string.robot_fan);
+        START("start", 8192),
+        PAUSE("pause", 4),
+        DOCK("return_to_base", 16),
+        LOCATE("locate", 512),
+        FAN("set_fan_speed", 32);
 
         final String service;
         final int flag;
-        final int label;
 
-        Command(String service, int flag, int label) {
+        Command(String service, int flag) {
             this.service = service;
             this.flag = flag;
-            this.label = label;
         }
 
         boolean supported(JSONObject state) {
@@ -39,13 +38,32 @@ final class RobotVacuum {
                 case START -> !"cleaning".equals(activity);
                 case PAUSE -> "cleaning".equals(activity) || "returning".equals(activity);
                 case DOCK -> !"docked".equals(activity) && !"returning".equals(activity);
-                case STOP -> "cleaning".equals(activity) || "paused".equals(activity) || "returning".equals(activity);
                 case LOCATE, FAN -> true;
             };
         }
     }
 
-    record Details(JSONObject state, java.util.List<JSONObject> linked) {
+    enum Scope { ALL, ROOMS, ZONES }
+
+    record Cleaning(Scope scope, String map, List<Integer> targets, int passes) {}
+
+    record Zone(String name, List<List<Integer>> rectangles) {}
+
+    enum Tank {
+        WATER("clean_water_tank_status", R.string.robot_tank_water),
+        SOAP("detergent_status", R.string.robot_tank_soap),
+        WASTE("dirty_water_tank_status", R.string.robot_tank_waste);
+
+        final String key;
+        final int label;
+
+        Tank(String key, int label) {
+            this.key = key;
+            this.label = label;
+        }
+    }
+
+    record Details(JSONObject state, List<JSONObject> linked, boolean dreame, Map<String, JSONObject> settings) {
         String battery() {
             for (var item : linked) {
                 var attributes = item.optJSONObject("attributes");
@@ -58,6 +76,92 @@ final class RobotVacuum {
             var attributes = state.optJSONObject("attributes");
             return attributes == null ? "" : percent(attributes.optDouble("battery_level"));
         }
+
+        JSONObject attributes() {
+            return state.optJSONObject("attributes") == null ? new JSONObject() : state.optJSONObject("attributes");
+        }
+
+        String mapKey() {
+            var attributes = attributes();
+            return attributes.optInt("selected_map_id", -1) + ":" + attributes.optString("selected_map");
+        }
+
+        Map<Integer, String> rooms() {
+            var result = new LinkedHashMap<Integer, String>();
+            var attributes = attributes();
+            var maps = attributes.optJSONObject("rooms");
+            var rooms = maps == null ? null : maps.optJSONArray(attributes.optString("selected_map"));
+            if (dreame && rooms != null) for (int i = 0; i < rooms.length(); i++) {
+                var room = rooms.optJSONObject(i);
+                if (room != null && room.optInt("id") > 0 && !room.optString("name").isBlank()) {
+                    result.put(room.optInt("id"), room.optString("name"));
+                }
+            }
+            return result;
+        }
+
+        Map<Integer, Zone> zones() {
+            var result = new LinkedHashMap<Integer, Zone>();
+            var attrs = attributes();
+            int mapId = attrs.optInt("selected_map_id", -1);
+            var shortcuts = attrs.optJSONObject("shortcuts");
+            if (!dreame || mapId < 0 || shortcuts == null) return result;
+            var keys = shortcuts.keys();
+            while (keys.hasNext()) {
+                var shortcut = shortcuts.optJSONObject(keys.next());
+                if (shortcut == null || shortcut.optInt("map_id", -1) != mapId
+                        || shortcut.optInt("id", -1) < 0 || shortcut.optString("name").isBlank()) continue;
+                var rectangles = zoneRectangles(shortcut.optJSONArray("tasks"));
+                if (!rectangles.isEmpty()) result.put(shortcut.optInt("id"),
+                        new Zone(shortcut.optString("name"), rectangles));
+            }
+            return result;
+        }
+
+        boolean repeatSupported(Scope scope) {
+            if (scope == Scope.ZONES) return !zones().isEmpty();
+            var attributes = attributes();
+            var order = attributes.optJSONArray("cleaning_sequence");
+            return !rooms().isEmpty() && !attributes.optBoolean("customized_cleaning")
+                    && (order == null || order.length() == 0);
+        }
+
+        String tank(Context context, Tank tank) {
+            var entity = settings.get(tank.key);
+            if (entity == null && !attributes().has(tank.key)) return "—";
+            String value = entity == null ? attributes().optString(tank.key) : entity.optString("state");
+            return switch (value) {
+                case "", "unknown", "unavailable" -> "—";
+                case "empty" -> context.getString(R.string.robot_tank_empty);
+                case "full" -> context.getString(R.string.robot_tank_full);
+                case "ok", "normal", "installed" -> "OK";
+                default -> (entity == null ? value : reading(context, entity)).replace(" %", "\u00a0%");
+            };
+        }
+    }
+
+    private static List<List<Integer>> zoneRectangles(JSONArray tasks) {
+        var result = new ArrayList<List<Integer>>();
+        if (tasks == null) return result;
+        for (int i = 0; i < tasks.length(); i++) {
+            var step = tasks.optJSONArray(i);
+            if (step == null) return List.of();
+            for (int j = 0; j < step.length(); j++) {
+                var task = step.optJSONObject(j);
+                if (task == null || task.optInt("task_type", -1) != 2) return List.of();
+                var coords = task.optJSONArray("coords");
+                if (coords == null || coords.length() != 4) return List.of();
+                var rectangle = new ArrayList<Integer>();
+                for (int k = 0; k < coords.length(); k++) {
+                    if (!(coords.opt(k) instanceof Number coordinate)
+                            || coordinate.doubleValue() != coordinate.intValue()) return List.of();
+                    rectangle.add(coordinate.intValue());
+                }
+                if (rectangle.get(0) >= rectangle.get(2) || rectangle.get(1) >= rectangle.get(3)) return List.of();
+                result.add(List.copyOf(rectangle));
+            }
+        }
+        return List.copyOf(result);
     }
 
     static boolean supports(String id) {
@@ -89,7 +193,8 @@ final class RobotVacuum {
         return owners;
     }
 
-    static Details details(String id, JSONArray states, Map<String, String> owners) throws java.io.IOException {
+    static Details details(String id, JSONArray states, Map<String, String> owners, JSONArray registry)
+            throws java.io.IOException {
         JSONObject robot = null;
         var linked = new ArrayList<JSONObject>();
         for (int i = 0; i < states.length(); i++) {
@@ -100,14 +205,26 @@ final class RobotVacuum {
             else if (id.equals(owners.get(entity))) linked.add(state);
         }
         if (robot == null) throw new java.io.IOException("Robot unavailable");
-        linked.sort(java.util.Comparator.comparing(RobotVacuum::label, String.CASE_INSENSITIVE_ORDER));
-        return new Details(robot, java.util.List.copyOf(linked));
-    }
-
-    static String label(JSONObject entity) {
-        String id = entity.optString("entity_id");
-        var attributes = entity.optJSONObject("attributes");
-        return attributes == null ? id : attributes.optString("friendly_name", id);
+        boolean dreame = false;
+        var keys = new HashMap<String, String>();
+        for (int i = 0; i < registry.length(); i++) {
+            var entry = registry.optJSONObject(i);
+            if (entry == null) continue;
+            String entity = entry.optString("entity_id");
+            if (id.equals(entity)) dreame = "dreame_vacuum".equals(entry.optString("platform"));
+            if (!id.equals(owners.get(entity))) continue;
+            String key = entry.optString("translation_key");
+            if ("cleaning_mode".equals(key) && entry.optString("unique_id").contains("_room_")) continue;
+            keys.put(entity, key);
+        }
+        var settings = new HashMap<String, JSONObject>();
+        var ambiguous = new java.util.HashSet<String>();
+        for (var item : linked) {
+            String key = keys.getOrDefault(item.optString("entity_id"), "");
+            if (!key.isBlank() && settings.putIfAbsent(key, item) != null) ambiguous.add(key);
+        }
+        ambiguous.forEach(settings::remove);
+        return new Details(robot, List.copyOf(linked), dreame, Map.copyOf(settings));
     }
 
     static String reading(Context context, JSONObject entity) {

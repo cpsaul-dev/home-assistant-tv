@@ -40,11 +40,28 @@
     <string name="kettle_short_auto_off">Auto-off</string>
     <string name="kettle_short_cool">Cool down</string>
     <string name="kettle_short_warm">Warm up</string>
-    <string name="kettle_custom_temperature">Custom</string>
     <string name="kettle_use_coffee">Coffee</string>
     <string name="kettle_use_tea">White tea</string>
     <string name="kettle_use_rice">Rice flour</string>
     <string name="kettle_use_milk">Milk</string>
     <string name="kettle_use_probiotics">Probiotics</string>
     <string name="kettle_preset_with_use">%1$s\n%2$s</string>
+
+    <string name="kettle_sheet_title">Mi Kettle</string>
+    <string name="kettle_sheet_current_temperature">Current temperature</string>
+    <string name="kettle_sheet_connected">Connected</string>
+    <string name="kettle_sheet_disconnected">Disconnected</string>
+    <string name="kettle_sheet_checking">Checking connection…</string>
+    <string name="kettle_sheet_heating_mode">Heating mode</string>
+    <string name="kettle_sheet_heating_temperature">Heating temperature</string>
+    <string name="kettle_use_powdered_milk">Powdered milk</string>
+    <string name="kettle_use_infusion">Herbal tea</string>
+    <string name="kettle_use_green_tea">Green tea</string>
+    <string name="kettle_use_boil">Boil</string>
+    <string name="kettle_sheet_boil_and_cool">Boil and cool</string>
+    <string name="kettle_sheet_heat_to_temperature">Heat to temperature</string>
+    <string name="kettle_sheet_maintenance_temperature">Keep-warm temperature</string>
+    <string name="kettle_sheet_duration">Keep-warm duration</string>
+    <string name="kettle_sheet_continuous">Keep warm continuously</string>
+    <string name="kettle_sheet_continuous_unavailable">Continuous warming is unavailable on this device</string>
 </resources>

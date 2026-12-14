@@ -1,0 +1,49 @@
+package org.homeruntime.tv;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+
+public class RobotVacuumTest {
+    @Test public void roomsAndSavedRectanglesBelongToTheSelectedMap() throws Exception {
+        var attributes = new JSONObject("""
+                {"selected_map":"Casa","selected_map_id":2,
+                 "rooms":{"Casa":[{"id":4,"name":"Cocina"}],"Otro":[{"id":4,"name":"Garaje"}]},
+                 "shortcuts":{
+                     "9":{"id":9,"name":"Mesa","map_id":2,"tasks":[[{"task_type":2,"coords":[-1,2,3,4]}]]},
+                     "10":{"id":10,"name":"Otro mapa","map_id":3,"tasks":[[{"task_type":2,"coords":[0,0,3,4]}]]},
+                     "11":{"id":11,"name":"Mixta","map_id":2,"tasks":[[{"task_type":2,"coords":[0,0,3,4]}, {"task_type":1}]]}
+                 }}
+                """);
+        var details = new RobotVacuum.Details(new JSONObject().put("attributes", attributes), List.of(), true, Map.of());
+        assertEquals(Map.of(4, "Cocina"), details.rooms());
+        assertEquals(Map.of(9, new RobotVacuum.Zone("Mesa", List.of(List.of(-1, 2, 3, 4)))), details.zones());
+        assertTrue(details.repeatSupported(RobotVacuum.Scope.ROOMS));
+        attributes.put("customized_cleaning", true);
+        assertFalse(details.repeatSupported(RobotVacuum.Scope.ROOMS));
+    }
+
+    @Test public void globalCleaningModeDoesNotResolveToARoomOrAnotherRobot() throws Exception {
+        var registry = new JSONArray("""
+                [{"entity_id":"vacuum.tomasa","device_id":"tomasa","platform":"dreame_vacuum"},
+                 {"entity_id":"select.cleaning_mode","device_id":"tomasa","translation_key":"cleaning_mode","unique_id":"device_cleaning_mode"},
+                 {"entity_id":"select.room_mode","device_id":"tomasa","translation_key":"cleaning_mode","unique_id":"device_room_5_cleaning_mode"},
+                 {"entity_id":"select.other_mode","device_id":"otro","translation_key":"cleaning_mode","unique_id":"other_cleaning_mode"}]
+                """);
+        var states = new JSONArray("""
+                [{"entity_id":"vacuum.tomasa","state":"docked"},
+                 {"entity_id":"select.cleaning_mode","state":"sweeping"},
+                 {"entity_id":"select.room_mode","state":"mopping"},
+                 {"entity_id":"select.other_mode","state":"mopping"}]
+                """);
+        var details = RobotVacuum.details("vacuum.tomasa", states, RobotVacuum.owners(registry, states, Set.of()), registry);
+        assertEquals("select.cleaning_mode", details.settings().get("cleaning_mode").getString("entity_id"));
+    }
+}

@@ -2,11 +2,8 @@
     <string name="robot_title">Robot vacuum</string>
     <string name="robot_start">Start cleaning</string>
     <string name="robot_pause">Pause</string>
-    <string name="robot_dock">Return to dock</string>
-    <string name="robot_stop">Stop</string>
     <string name="robot_locate">Locate robot</string>
     <string name="robot_fan">Suction power</string>
-    <string name="robot_details">Robot details</string>
     <string name="robot_loading">Updating robot…</string>
     <string name="robot_command_error">Couldn’t send the command.</string>
     <string name="robot_read_error">Couldn’t read the robot’s status.</string>
@@ -16,5 +13,28 @@
     <string name="robot_returning">Returning to dock</string>
     <string name="robot_error">Needs attention</string>
     <string name="robot_battery">Battery · %1$s</string>
-    <string name="robot_detail_value" translatable="false">%1$s\n%2$s</string>
+    <string name="robot_tank_water">Clean water</string>
+    <string name="robot_tank_soap">Detergent tank</string>
+    <string name="robot_tank_waste">Waste tank</string>
+    <string name="robot_tank_empty">Empty</string>
+    <string name="robot_tank_full">Full</string>
+    <string name="robot_tank_value">%1$s: %2$s</string>
+    <string name="robot_cleaning_area">Cleaning area</string>
+    <string name="robot_scope_all">All</string>
+    <string name="robot_scope_rooms">Rooms</string>
+    <string name="robot_scope_zones">Zones</string>
+    <string name="robot_no_rooms">No rooms on the current map</string>
+    <string name="robot_no_zones">No saved zones on the current map</string>
+    <string name="robot_select_rooms">Select at least one room to start cleaning.</string>
+    <string name="robot_select_zones">Select at least one zone to start cleaning.</string>
+    <string name="robot_passes">Passes</string>
+    <string name="robot_passes_value">%1$dx</string>
+    <string name="robot_cleaning_mode">Cleaning mode</string>
+    <string name="robot_vacuum_only">Vacuum only</string>
+    <string name="robot_vacuum_and_mop">Vacuum and mop</string>
+    <string name="robot_fan_silent">Quiet</string>
+    <string name="robot_fan_standard">Standard</string>
+    <string name="robot_fan_turbo">Turbo</string>
+    <string name="robot_fan_max">Maximum</string>
+    <string name="robot_to_base">To the dock</string>
 </resources>

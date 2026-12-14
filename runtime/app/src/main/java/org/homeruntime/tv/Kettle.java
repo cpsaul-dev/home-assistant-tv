@@ -1,5 +1,6 @@
 package org.homeruntime.tv;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -35,6 +36,54 @@ record Kettle(String deviceId, Map<Control, JSONObject> entities) {
 
         boolean matches(String id) {
             return id.matches(domain + "\\.[a-z0-9_]+");
+        }
+    }
+
+    enum Preset {
+        PROBIOTICS(40, R.string.kettle_use_probiotics, R.drawable.ic_kettle_probiotics),
+        MILK(50, R.string.kettle_use_milk, R.drawable.ic_kettle_milk),
+        RICE(70, R.string.kettle_use_rice, R.drawable.ic_kettle_rice),
+        TEA(80, R.string.kettle_use_tea, R.drawable.ic_kettle_tea),
+        COFFEE(90, R.string.kettle_use_coffee, R.drawable.ic_kettle_coffee);
+
+        final int degrees;
+        final int label;
+        final int icon;
+        final String option;
+
+        Preset(int degrees, int label, int icon) {
+            this.degrees = degrees;
+            this.label = label;
+            this.icon = icon;
+            option = "p" + degrees;
+        }
+
+        static Preset forOption(String option) {
+            for (Preset preset : values()) if (preset.option.equals(option)) return preset;
+            return null;
+        }
+    }
+
+    enum HeatingPreset {
+        POWDERED_MILK(40, R.string.kettle_use_powdered_milk, R.drawable.ic_kettle_milk),
+        INFUSION(60, R.string.kettle_use_infusion, R.drawable.ic_kettle_tea),
+        GREEN_TEA(75, R.string.kettle_use_green_tea, R.drawable.ic_kettle_green_tea),
+        COFFEE(85, R.string.kettle_use_coffee, R.drawable.ic_kettle_coffee),
+        BOIL(100, R.string.kettle_use_boil, R.drawable.ic_home_kettle);
+
+        final int degrees;
+        final int label;
+        final int icon;
+
+        HeatingPreset(int degrees, int label, int icon) {
+            this.degrees = degrees;
+            this.label = label;
+            this.icon = icon;
+        }
+
+        boolean supported(JSONObject entity) {
+            return entity != null && "°C".equals(attributes(entity).optString("unit_of_measurement"))
+                    && validNumber(entity, degrees);
         }
     }
 
@@ -119,6 +168,22 @@ record Kettle(String deviceId, Map<Control, JSONObject> entities) {
             if (value.equals(options.optString(i))) return true;
         }
         return false;
+    }
+
+    static double[] numberSettings(Control control, JSONObject entity) {
+        if (entity == null) return new double[0];
+        var attributes = attributes(entity);
+        if (control == Control.KEEP_WARM_TEMPERATURE && "°C".equals(attributes.optString("unit_of_measurement"))) {
+            return Arrays.stream(HeatingPreset.values()).filter(preset -> preset.supported(entity))
+                    .mapToDouble(preset -> preset.degrees).toArray();
+        }
+        double min = attributes.optDouble("min");
+        double step = attributes.optDouble("step");
+        double count = (attributes.optDouble("max") - min) / step;
+        if (step <= 0 || !Double.isFinite(count) || count < 0 || count > 10_000) return new double[0];
+        var values = new double[(int) Math.floor(count + 1e-8) + 1];
+        Arrays.setAll(values, position -> min + position * step);
+        return values;
     }
 
     static boolean validNumber(JSONObject entity, double value) {

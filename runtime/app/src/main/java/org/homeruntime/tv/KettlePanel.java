@@ -6,9 +6,9 @@ import android.os.Looper;
 import android.widget.Button;
 import android.view.View;
 import android.widget.LinearLayout;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import java.text.NumberFormat;
+import java.util.ArrayDeque;
 import java.util.EnumMap;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
@@ -30,11 +30,13 @@ final class KettlePanel {
     private final EnumMap<Kettle.Control, Button> buttons = new EnumMap<>(Kettle.Control.class);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = () -> load(null, null);
-    private final EnumMap<Kettle.Control, SettingSlider> sliders = new EnumMap<>(Kettle.Control.class);
+    private record SettingChange(Kettle.Control control, Object value) {}
+
+    private final KettleSheet sheet;
+    private final ArrayDeque<SettingChange> pending = new ArrayDeque<>();
+    private boolean responding;
     private Kettle kettle;
     private boolean busy;
-    private java.util.List<String> presetOptions = java.util.List.of();
-    private boolean customTemperature;
 
     KettlePanel(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device, Executor worker,
                 BooleanSupplier connected, boolean quickHome) {
@@ -46,44 +48,54 @@ final class KettlePanel {
         this.quickHome = quickHome;
         kettle = device.kettle();
         dialog = new Dialog(activity);
-        panel = new NordicPanel(activity, R.string.kettle_title, true, quickHome);
-        if (!device.label().isBlank()) panel.heading.setText(device.label());
-        temperature = panel.status();
-        temperature.setTextSize(48);
-        temperature.setTypeface(android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL));
-        telemetry = panel.status();
-        telemetry.setTextSize(14);
-        status = panel.status();
-        status.setVisibility(View.GONE);
         var configuration = activity.getResources().getConfiguration();
         boolean touchLayout = !quickHome
                 && (configuration.uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                     != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
         if (touchLayout) {
-            addSlider(Kettle.Control.KEEP_WARM_TIME_LIMIT);
-            if (kettle.entities().containsKey(Kettle.Control.PRESET)) {
-                addControl(controlRow(), Kettle.Control.PRESET, R.string.kettle_short_preset);
-            }
-            addSlider(Kettle.Control.KEEP_WARM_TEMPERATURE);
-            var mode = controlRow();
-            addControl(mode, Kettle.Control.KEEP_WARM_TYPE, R.string.kettle_mode);
+            sheet = new KettleSheet(activity, dialog, this::changeSetting);
+            panel = null;
+            temperature = null;
+            telemetry = null;
+            status = null;
         } else {
+            sheet = null;
+            panel = new NordicPanel(activity, R.string.kettle_title, true, quickHome);
+            if (!device.label().isBlank()) panel.heading.setText(device.label());
+            temperature = panel.status();
+            temperature.setTextSize(48);
+            temperature.setTypeface(android.graphics.Typeface.create("serif", android.graphics.Typeface.NORMAL));
+            telemetry = panel.status();
+            telemetry.setTextSize(14);
+            status = panel.status();
+            status.setVisibility(View.GONE);
             addPair(Kettle.Control.KEEP_WARM_TEMPERATURE, Kettle.Control.KEEP_WARM_TIME_LIMIT);
             addPair(Kettle.Control.PRESET, Kettle.Control.KEEP_WARM_TYPE);
+            addControl(controlRow(), Kettle.Control.TURN_OFF_AFTER_BOIL, R.string.kettle_short_auto_off);
+            panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
         }
-        var bottom = controlRow();
-        addControl(bottom, Kettle.Control.TURN_OFF_AFTER_BOIL, R.string.kettle_short_auto_off);
-        panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
         dialog.setOnDismissListener(ignored -> {
             handler.removeCallbacks(poll);
-            sliders.values().forEach(slider -> handler.removeCallbacks(slider.commit));
+            pending.clear();
+            if (sheet != null) sheet.cancelEdits();
         });
     }
 
     void show() {
-        render();
-        panel.showCompactDialog(dialog);
+        if (sheet != null) {
+            sheet.render(kettle, false, false);
+            sheet.show();
+        } else {
+            render();
+            panel.showCompactDialog(dialog);
+        }
         load(null, null);
+    }
+
+    private void changeSetting(Kettle.Control control, Object value) {
+        if (!responding || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
+        if (busy) pending.addLast(new SettingChange(control, value));
+        else load(control, value);
     }
 
     private LinearLayout controlRow() {
@@ -110,188 +122,11 @@ final class KettlePanel {
         buttons.put(control, button);
     }
 
-    private void addSlider(Kettle.Control control) {
-        if (kettle.entities().containsKey(control)) sliders.put(control, new SettingSlider(control));
-    }
-
-    private final class SettingSlider implements SeekBar.OnSeekBarChangeListener {
-        private final Kettle.Control control;
-        private final LinearLayout container;
-        private final TextView value;
-        private final SeekBar bar;
-        private final Runnable commit = this::commitDraft;
-        private boolean tracking;
-        private boolean dirty;
-        private double min;
-        private double max;
-        private double step;
-        private String unit = "";
-
-        @android.annotation.SuppressLint("AppCompatCustomView")
-        SettingSlider(Kettle.Control control) {
-            this.control = control;
-            container = new LinearLayout(activity);
-            container.setOrientation(LinearLayout.VERTICAL);
-            panel.content.addView(container);
-            var header = new LinearLayout(activity);
-            header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            var label = new TextView(activity);
-            label.setText(control == Kettle.Control.KEEP_WARM_TEMPERATURE
-                    ? R.string.kettle_short_temperature : R.string.kettle_short_duration);
-            label.setTextSize(14);
-            panel.foregroundText(label);
-            header.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-            value = new TextView(activity);
-            value.setTextSize(17);
-            value.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-            panel.foregroundText(value);
-            header.addView(value);
-            container.addView(header);
-
-            bar = new SeekBar(activity) {
-                @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                    if (event.getActionMasked() == android.view.MotionEvent.ACTION_CANCEL) {
-                        tracking = false;
-                        dirty = false;
-                        handler.removeCallbacks(commit);
-                        render(kettle.entities().get(control));
-                    }
-                    return super.dispatchTouchEvent(event);
-                }
-            };
-            bar.setContentDescription(activity.getString(control.label));
-            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff47668e));
-            bar.setThumbTintList(android.content.res.ColorStateList.valueOf(0xff23395b));
-            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0xffd9d4cd));
-            int height = Math.round(48 * activity.getResources().getDisplayMetrics().density);
-            container.addView(bar, new LinearLayout.LayoutParams(-1, height));
-            bar.setOnSeekBarChangeListener(this);
-
-            var limits = new LinearLayout(activity);
-            var low = new TextView(activity);
-            var high = new TextView(activity);
-            low.setTextSize(12);
-            high.setTextSize(12);
-            panel.foregroundText(low);
-            panel.foregroundText(high);
-            limits.addView(low, new LinearLayout.LayoutParams(0, -2, 1));
-            limits.addView(high);
-            var spacing = new LinearLayout.LayoutParams(-1, -2);
-            spacing.bottomMargin = Math.round(12 * activity.getResources().getDisplayMetrics().density);
-            container.addView(limits, spacing);
-            lowLimit = low;
-            highLimit = high;
-        }
-
-        private final TextView lowLimit;
-        private final TextView highLimit;
-
-        void render(JSONObject entity) {
-            if (tracking || dirty) return;
-            var attributes = entity == null ? new JSONObject() : Kettle.attributes(entity);
-            min = attributes.optDouble("min");
-            max = attributes.optDouble("max");
-            step = attributes.optDouble("step");
-            unit = attributes.optString("unit_of_measurement");
-            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && "°C".equals(unit)
-                    && presetOptions.contains("p40") && presetOptions.contains("p90") && step > 0) {
-                double base = min;
-                min = base + Math.max(0, Math.ceil((40 - base) / step - 1e-8)) * step;
-                max = base + Math.floor((Math.min(max, 90) - base) / step + 1e-8) * step;
-            }
-            double positions = (max - min) / step;
-            boolean usable = entity != null && Kettle.available(entity) && step > 0
-                    && Double.isFinite(positions) && positions >= 1 && positions <= 10_000
-                    && Kettle.validNumber(entity, entity.optDouble("state"));
-            bar.setEnabled(usable);
-            showValue(display(activity, entity));
-            lowLimit.setText(usable ? number(min, unit) : "");
-            highLimit.setText(usable ? number(max, unit) : "");
-            if (usable) {
-                bar.setMax((int) Math.floor(positions + 1e-8));
-                bar.setProgress((int) Math.round((entity.optDouble("state") - min) / step));
-            }
-        }
-
-        @Override public void onStartTrackingTouch(SeekBar bar) {
-            tracking = true;
-            handler.removeCallbacks(commit);
-        }
-
-        @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-            if (!fromUser) return;
-            dirty = true;
-            showValue(number(draft(), unit));
-            handler.removeCallbacks(commit);
-            // TalkBack and keyboard steps may change progress without a touch gesture.
-            if (!tracking) handler.postDelayed(commit, 300);
-        }
-
-        @Override public void onStopTrackingTouch(SeekBar bar) {
-            tracking = false;
-            commitDraft();
-        }
-
-        private void showValue(String text) {
-            NordicPanel.updateText(value, text);
-            androidx.core.view.ViewCompat.setStateDescription(bar, text);
-        }
-
-        private double draft() {
-            return Math.min(max, min + bar.getProgress() * step);
-        }
-
-        private void commitDraft() {
-            if (!dirty || tracking || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
-            if (busy) {
-                handler.postDelayed(commit, 200);
-                return;
-            }
-            double desired = draft();
-            dirty = false;
-            var current = kettle.entities().get(control);
-            if (current != null && Kettle.available(current) && Kettle.validNumber(current, desired)
-                    && Math.abs(desired - current.optDouble("state")) > 1e-8) {
-                load(control, desired);
-            } else {
-                render(current);
-            }
-        }
-    }
-
-    private void renderPresets() {
-        var preset = kettle.entities().get(Kettle.Control.PRESET);
-        var choices = preset == null ? null : Kettle.attributes(preset).optJSONArray("options");
-        var available = new java.util.ArrayList<String>();
-        if (choices != null) for (int i = 0; i < choices.length(); i++) {
-            String choice = choices.optString(i);
-            if (!choice.isBlank()) available.add(choice);
-        }
-        presetOptions = java.util.List.copyOf(available);
-        var slider = sliders.get(Kettle.Control.KEEP_WARM_TEMPERATURE);
-        if (slider != null) {
-            slider.container.setVisibility(presetOptions.isEmpty() || customTemperature ? View.VISIBLE : View.GONE);
-        }
-    }
-
     private Button presetOption(NordicPanel options, String choice, View.OnClickListener selected) {
         var button = options.compactAction(options.content, 0, selected);
-        int icon = switch (choice) {
-            case "p90" -> R.drawable.ic_kettle_coffee;
-            case "p80" -> R.drawable.ic_kettle_tea;
-            case "p70" -> R.drawable.ic_kettle_rice;
-            case "p50" -> R.drawable.ic_kettle_milk;
-            case "p40" -> R.drawable.ic_kettle_probiotics;
-            default -> 0;
-        };
-        int use = switch (choice) {
-            case "p90" -> R.string.kettle_use_coffee;
-            case "p80" -> R.string.kettle_use_tea;
-            case "p70" -> R.string.kettle_use_rice;
-            case "p50" -> R.string.kettle_use_milk;
-            case "p40" -> R.string.kettle_use_probiotics;
-            default -> 0;
-        };
+        var preset = Kettle.Preset.forOption(choice);
+        int icon = preset == null ? 0 : preset.icon;
+        int use = preset == null ? 0 : preset.label;
         if (icon != 0) options.presetIcon(button, icon);
         String label = stateLabel(activity, choice);
         button.setText(use == 0 ? label
@@ -301,10 +136,17 @@ final class KettlePanel {
     }
 
     private void load(Kettle.Control control, Object value) {
-        if (busy || !dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
+        if (busy || !dialog.isShowing() || activity.isDestroyed()) return;
+        if (!connected.getAsBoolean()) {
+            if (sheet != null) finishSheetRequest(control, false, null);
+            return;
+        }
         handler.removeCallbacks(poll);
         busy = true;
-        if (control != null) message(R.string.kettle_sending);
+        if (control != null) {
+            if (sheet == null) message(R.string.kettle_sending);
+            else sheet.message(R.string.kettle_sending);
+        }
         worker.execute(() -> {
             boolean sent = false;
             Kettle latest = null;
@@ -315,13 +157,23 @@ final class KettlePanel {
                 }
                 latest = connection.readKettle(device.id());
             } catch (Exception ignored) {
-                // Keep the last reading visible and prevent writes until the next successful read.
+                if (sheet != null && control != null && !sent) {
+                    try {
+                        latest = connection.readKettle(device.id());
+                    } catch (Exception unavailable) {
+                        // Keep the last reading and mark the sheet disconnected.
+                    }
+                }
             }
             boolean accepted = sent;
             Kettle observation = latest;
             activity.runOnUiThread(() -> {
                 busy = false;
                 if (!dialog.isShowing() || activity.isDestroyed()) return;
+                if (sheet != null) {
+                    finishSheetRequest(control, accepted, connected.getAsBoolean() ? observation : null);
+                    return;
+                }
                 if (!connected.getAsBoolean()) {
                     dialog.dismiss();
                     return;
@@ -330,7 +182,6 @@ final class KettlePanel {
                 render();
                 if (observation == null) {
                     buttons.values().forEach(button -> button.setEnabled(false));
-                    sliders.values().forEach(slider -> slider.bar.setEnabled(false));
                     message(accepted ? R.string.kettle_sent
                             : control == null ? R.string.kettle_read_error : R.string.kettle_write_error);
                 } else if (control != null) {
@@ -346,6 +197,25 @@ final class KettlePanel {
         });
     }
 
+    private void finishSheetRequest(Kettle.Control control, boolean accepted, Kettle observation) {
+        if (observation != null) kettle = observation;
+        var reading = observation == null ? null : observation.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
+        responding = reading != null && Kettle.available(reading);
+        if (!responding) {
+            pending.clear();
+            sheet.cancelEdits();
+        }
+        sheet.render(kettle, responding, true);
+        if (control != null && !accepted) sheet.message(R.string.kettle_write_error);
+        else if (observation == null) sheet.message(R.string.kettle_read_error);
+        else if (control != null) sheet.message(0);
+        else sheet.clearReadError();
+
+        SettingChange next = pending.pollFirst();
+        if (next != null) load(next.control(), next.value());
+        else if (connected.getAsBoolean()) handler.postDelayed(poll, 12_000);
+    }
+
     private void message(int message) {
         NordicPanel.updateText(status, activity.getText(message));
         status.setVisibility(android.view.View.VISIBLE);
@@ -356,16 +226,11 @@ final class KettlePanel {
         NordicPanel.updateText(temperature, display(activity, kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE)));
         var action = kettle.entities().get(Kettle.Control.ACTION);
         NordicPanel.updateText(telemetry, display(activity, action));
-        renderPresets();
-        sliders.forEach((control, slider) -> slider.render(kettle.entities().get(control)));
         buttons.forEach((control, button) -> {
             var entity = kettle.entities().get(control);
             String label = activity.getString(labels.get(control));
             boolean push = control.domain.equals("button");
             String value = display(activity, entity);
-            if (control == Kettle.Control.PRESET && customTemperature) {
-                value = activity.getString(R.string.kettle_custom_temperature);
-            }
             if (control == Kettle.Control.KEEP_WARM_TYPE && entity != null) {
                 value = switch (entity.optString("state")) {
                     case "cool_down" -> activity.getString(R.string.kettle_short_cool);
@@ -411,29 +276,16 @@ final class KettlePanel {
                 if (option.isEmpty()) continue;
                 if (control == Kettle.Control.PRESET) {
                     var button = presetOption(options, option, view -> {
-                        customTemperature = false;
                         editor.dismiss();
                         load(control, option);
                     });
-                    button.setSelected(!customTemperature && option.equals(entity.optString("state")));
+                    button.setSelected(option.equals(entity.optString("state")));
                 } else {
                     options.categoryRow(options.content, stateLabel(activity, option), view -> {
                         editor.dismiss();
                         load(control, option);
                     });
                 }
-            }
-            var temperatureEntity = kettle.entities().get(Kettle.Control.KEEP_WARM_TEMPERATURE);
-            if (control == Kettle.Control.PRESET && sliders.containsKey(Kettle.Control.KEEP_WARM_TEMPERATURE)
-                    && temperatureEntity != null && Kettle.available(temperatureEntity)
-                    && Kettle.validNumber(temperatureEntity, temperatureEntity.optDouble("state"))) {
-                var manual = options.compactAction(options.content, R.string.kettle_custom_temperature, view -> {
-                    customTemperature = true;
-                    editor.dismiss();
-                    render();
-                    panel.resizeCompactDialog(dialog);
-                });
-                options.presetIcon(manual, R.drawable.ic_kettle_custom);
             }
         } else {
             var attributes = Kettle.attributes(entity);
@@ -479,7 +331,7 @@ final class KettlePanel {
         return stateLabel(activity, entity.optString("state"));
     }
 
-    private static String number(double value, String unit) {
+    static String number(double value, String unit) {
         var format = NumberFormat.getNumberInstance();
         format.setMaximumFractionDigits(2);
         return format.format(value) + (unit.isBlank() ? "" : " " + unit);

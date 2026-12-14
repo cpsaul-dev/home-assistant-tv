@@ -268,3 +268,10 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 ## Hogar 0.3.38 · Filas de categorías y sensores
 
 - [ ] En un móvil con suficientes categorías y lecturas para desbordar la pantalla, deslizar ambas filas hasta cada extremo. El área de desplazamiento llega a los bordes, las pastillas se dibujan sin degradado lateral y la primera y la última se ven completas en su extremo del recorrido.
+
+
+## Hogar 0.3.39 · Habitaciones, Tomasa y Mi Kettle
+
+- [ ] Abrir Habitaciones con el gesto en móvil y tablet. Comprobar que el degradado conserva su posición durante la transición y que la estancia activa se distingue del foco.
+- [ ] En Tomasa, verificar las alturas de los controles y que al pulsar **Iniciar limpieza** sin una habitación o zona seleccionada se muestra el aviso. Seleccionar una habitación y comprobar que el robot recibe el número de pasadas indicado.
+- [ ] En Mi Kettle, comprobar en español que ambos modos caben en una línea, que los perfiles conservan la alineación con letra grande y que el perfil de 100 °C solo está habilitado cuando la entidad admite ese valor.

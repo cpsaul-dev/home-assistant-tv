@@ -418,7 +418,8 @@ final class HomeAssistant {
         if (!RobotVacuum.supports(id)) throw new IllegalArgumentException("Invalid vacuum entity");
         refreshRegistryIfNeeded();
         var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
-        return RobotVacuum.details(id, states, RobotVacuum.owners(registryEntities, states, roomRegistry.hidden()));
+        var registry = registryEntities;
+        return RobotVacuum.details(id, states, RobotVacuum.owners(registry, states, roomRegistry.hidden()), registry);
     }
 
     JSONObject robotState(String id) throws IOException, org.json.JSONException {
@@ -438,6 +439,52 @@ final class HomeAssistant {
             data.put("fan_speed", speed);
         }
         request("/api/services/vacuum/" + command.service, data.toString());
+    }
+
+    void setRobotMode(String id, String mode) throws IOException, org.json.JSONException {
+        var robot = robotDetails(id);
+        var setting = robot.settings().get("cleaning_mode");
+        if (setting == null || !RobotVacuum.Command.LOCATE.available(robot.state())
+                || "unavailable".equals(setting.optString("state")) || !Kettle.validOption(setting, mode)
+                || !setting.optString("entity_id").matches("select\\.[a-z0-9_]+")) {
+            throw new IOException("Vacuum mode unavailable");
+        }
+        var data = new JSONObject().put("entity_id", setting.getString("entity_id")).put("option", mode);
+        request("/api/services/select/select_option", data.toString());
+    }
+
+    void cleanRobot(String id, RobotVacuum.Cleaning cleaning) throws IOException, org.json.JSONException {
+        if (cleaning.scope() == RobotVacuum.Scope.ALL && cleaning.passes() == 1) {
+            controlRobot(id, RobotVacuum.Command.START, null);
+            return;
+        }
+        var robot = robotDetails(id);
+        if (!robot.dreame() || !RobotVacuum.Command.START.available(robot.state())
+                || !robot.mapKey().equals(cleaning.map()) || cleaning.passes() < 1 || cleaning.passes() > 3
+                || (cleaning.passes() > 1 && !robot.repeatSupported(cleaning.scope()))) {
+            throw new IOException("Requested vacuum cleaning unavailable");
+        }
+        var data = new JSONObject().put("entity_id", id).put("repeats", cleaning.passes());
+        if (cleaning.scope() == RobotVacuum.Scope.ZONES) {
+            var zones = robot.zones();
+            var rectangles = new JSONArray();
+            for (int target : cleaning.targets()) {
+                var zone = zones.get(target);
+                if (zone == null) throw new IOException("Vacuum zone unavailable");
+                for (var rectangle : zone.rectangles()) rectangles.put(new JSONArray(rectangle));
+            }
+            if (rectangles.length() == 0) throw new IOException("No vacuum zones selected");
+            data.put("zone", rectangles);
+            request("/api/services/dreame_vacuum/vacuum_clean_zone", data.toString());
+        } else {
+            var rooms = robot.rooms();
+            var targets = cleaning.scope() == RobotVacuum.Scope.ALL ? rooms.keySet() : cleaning.targets();
+            if (targets.isEmpty() || !rooms.keySet().containsAll(targets)) {
+                throw new IOException("Vacuum rooms unavailable");
+            }
+            data.put("segments", new JSONArray(targets));
+            request("/api/services/dreame_vacuum/vacuum_clean_segment", data.toString());
+        }
     }
 
     String saveRoom(String id, String name, String icon) throws IOException, org.json.JSONException {
