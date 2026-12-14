@@ -13,7 +13,6 @@
     <string name="kettle_refresh">Actualizar estado</string>
     <string name="kettle_ble_pause">Pausar conexión Bluetooth</string>
     <string name="kettle_diagnostics">Registrar diagnóstico Bluetooth</string>
-    <string name="kettle_physical_start">Para empezar a hervir, pulsa el botón del hervidor.</string>
 
     <string name="kettle_sending">Enviando solicitud…</string>
     <string name="kettle_sent">Solicitud enviada a Home Assistant</string>
@@ -41,8 +40,6 @@
     <string name="kettle_short_auto_off">Autoapagado</string>
     <string name="kettle_short_cool">Enfriar</string>
     <string name="kettle_short_warm">Calentar</string>
-    <string name="kettle_more">Opciones</string>
-    <string name="kettle_less">Ocultar opciones</string>
     <string name="kettle_custom_temperature">Personalizado</string>
     <string name="kettle_use_coffee">Café</string>
     <string name="kettle_use_tea">Té blanco</string>

@@ -115,6 +115,8 @@ final class NordicPanel {
         var strip = isTelevision() ? new HorizontalScrollView(activity)
                 : new CategoryScroller(activity, row, width, dp(6));
         strip.setHorizontalScrollBarEnabled(false);
+        strip.setHorizontalFadingEdgeEnabled(true);
+        strip.setFadingEdgeLength(dp(14));
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         return strip;
     }
@@ -540,7 +542,6 @@ final class NordicPanel {
             var tile = new LinearLayout(activity);
             tile.setGravity(Gravity.CENTER_VERTICAL);
             tile.setPadding(dp(10), dp(7), dp(10), dp(7));
-            tile.setBackground(deviceTileBackground());
             tile.setClipToOutline(true);
             tile.setMinimumHeight(dp(48));
             tile.setFocusable(true);
@@ -631,6 +632,8 @@ final class NordicPanel {
         int type = lock ? R.string.home_device_lock : mobile ? R.string.home_device_mobile : R.string.home_device_generic;
         boolean kettle = device.kettle() != null;
         boolean light = device.id().startsWith("light.");
+        boolean unavailable = "unavailable".equals(device.state()) || "unknown".equals(device.state());
+        tile.setBackground(deviceTileBackground(unavailable));
         tile.setActivated((light || device.outlet()) && "on".equals(device.state()));
         if (kettle) type = R.string.kettle_title;
         if (light) type = R.string.power_light;
@@ -757,18 +760,68 @@ final class NordicPanel {
 
     HorizontalScrollView sensorStrip(LinearLayout row) {
         var strip = new HorizontalScrollView(activity) {
+            private boolean touching;
+            private boolean reordering;
+            private final Runnable align = this::alignToReading;
+
+            private void alignToReading() {
+                if (touching || reordering || !isInTouchMode()) return;
+                int current = getScrollX();
+                int limit = Math.max(0, row.getWidth() - getWidth());
+                int best = 0;
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    int start = Math.min(row.getChildAt(i).getLeft(), limit);
+                    if (Math.abs(start - current) < Math.abs(best - current)) best = start;
+                }
+                if (best != current) smoothScrollTo(best, 0);
+            }
+
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN -> {
+                        touching = true;
+                        removeCallbacks(align);
+                    }
+                    case android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                        touching = false;
+                        postDelayed(align, 110);
+                    }
+                    default -> { }
+                }
+                return super.dispatchTouchEvent(event);
+            }
+
+            @Override protected void onScrollChanged(int x, int y, int previousX, int previousY) {
+                super.onScrollChanged(x, y, previousX, previousY);
+                removeCallbacks(align);
+                if (!touching && !reordering) postDelayed(align, 110);
+            }
+
             @Override public boolean dispatchDragEvent(android.view.DragEvent event) {
-                if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION
-                        && event.getLocalState() instanceof HomeAssistant.Sensor) {
-                    if (event.getX() < dp(24)) scrollBy(-dp(12), 0);
-                    else if (event.getX() > getWidth() - dp(24)) scrollBy(dp(12), 0);
+                if (event.getLocalState() instanceof HomeAssistant.Sensor) {
+                    switch (event.getAction()) {
+                        case android.view.DragEvent.ACTION_DRAG_STARTED -> reordering = true;
+                        case android.view.DragEvent.ACTION_DRAG_LOCATION -> {
+                            if (event.getX() < dp(24)) scrollBy(-dp(12), 0);
+                            else if (event.getX() > getWidth() - dp(24)) scrollBy(dp(12), 0);
+                        }
+                        case android.view.DragEvent.ACTION_DRAG_ENDED -> reordering = false;
+                        default -> { }
+                    }
                 }
                 return super.dispatchDragEvent(event);
+            }
+
+            @Override protected void onDetachedFromWindow() {
+                removeCallbacks(align);
+                super.onDetachedFromWindow();
             }
         };
         row.setBaselineAligned(false);
         row.setGravity(Gravity.CENTER_VERTICAL);
         strip.setHorizontalScrollBarEnabled(false);
+        strip.setHorizontalFadingEdgeEnabled(true);
+        strip.setFadingEdgeLength(dp(14));
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         return strip;
     }
@@ -807,11 +860,42 @@ final class NordicPanel {
                 var placement = new LinearLayout.LayoutParams(-2, -2);
                 if (i != 0) placement.setMarginStart(dp(6));
                 row.addView(reading, placement);
+                if (isTelevision()) bindRemoteLongPress(reading);
             }
-            updateText(reading, activity.getString(R.string.home_sensor_reading, sensor.label(),
-                    sensorReading(sensor, number)));
+            String value = sensorReading(sensor, number);
+            String description = activity.getString(R.string.home_sensor_reading, sensor.label(), value);
+            updateText(reading, value);
+            reading.setContentDescription(description);
+            int iconId = sensorIcon(sensor);
+            if (!Integer.valueOf(iconId).equals(reading.getTag(R.id.home_sensor_icon))) {
+                var icon = actionIcon(iconId, 17);
+                icon.setTint(Color.WHITE);
+                reading.setCompoundDrawablesRelative(icon, null, null, null);
+                reading.setCompoundDrawablePadding(dp(6));
+                reading.setTag(R.id.home_sensor_icon, iconId);
+            }
+            reading.setOnClickListener(view -> {
+                if (!dragEnabled) android.widget.Toast.makeText(activity, description,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            });
             bindTileDrag(reading, sensor, HomeAssistant.Sensor.class, menu, moved, dragEnabled);
         }
+    }
+
+    private static int sensorIcon(HomeAssistant.Sensor sensor) {
+        return switch (sensor.deviceClass()) {
+            case "temperature" -> R.drawable.ic_sensor_temperature;
+            case "humidity" -> R.drawable.ic_sensor_humidity;
+            case "pm1", "pm25", "pm10" -> R.drawable.ic_sensor_particles;
+            case "carbon_monoxide", "carbon_dioxide", "nitrogen_dioxide", "radon" -> R.drawable.ic_weather_cloud;
+            default -> switch (sensor.unit()) {
+                case "°C", "°F", "K" -> R.drawable.ic_sensor_temperature;
+                case "%" -> R.drawable.ic_sensor_humidity;
+                case "µg/m³", "μg/m³" -> R.drawable.ic_sensor_particles;
+                case "ppm", "ppb" -> R.drawable.ic_weather_cloud;
+                default -> R.drawable.ic_home_wind;
+            };
+        };
     }
 
     private String sensorReading(HomeAssistant.Sensor sensor, java.text.NumberFormat number) {
@@ -933,7 +1017,7 @@ final class NordicPanel {
         return button;
     }
 
-    private RippleDrawable deviceTileBackground() {
+    private RippleDrawable deviceTileBackground(boolean unavailable) {
         var background = new StateListDrawable();
         background.addState(new int[]{android.R.attr.state_activated, android.R.attr.state_focused},
                 shape(quickHome ? 0xffffe0ac : 0xff70491e));
@@ -941,7 +1025,9 @@ final class NordicPanel {
                 shape(quickHome ? 0xfff5f5f5 : INK_BLUE));
         background.addState(new int[]{android.R.attr.state_activated},
                 shape(quickHome ? 0xff5d452b : 0xffffe0ac));
-        background.addState(new int[0], shape(quickHome ? 0x18ffffff : 0xfffffbf4));
+        int resting = unavailable ? (quickHome ? 0xff414c60 : 0xffd5deeb)
+                : (quickHome ? 0x18ffffff : 0xfffffbf4);
+        background.addState(new int[0], shape(resting));
         return new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null);
     }
 
@@ -1185,6 +1271,8 @@ final class NordicPanel {
         scroll.addView(frame);
         if (homeActions != null) {
             dashboardScroll = scroll;
+            scroll.setVerticalFadingEdgeEnabled(true);
+            scroll.setFadingEdgeLength(dp(18));
         }
         if (landscape != 0) {
             scroll.setBackgroundColor(fullPage ? 0x4010151c : Color.TRANSPARENT);

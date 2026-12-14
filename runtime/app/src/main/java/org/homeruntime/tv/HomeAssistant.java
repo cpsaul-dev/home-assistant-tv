@@ -13,7 +13,7 @@ final class HomeAssistant {
     record Device(String id, String label, String state, Kettle kettle, boolean outlet) {}
     record LockDetails(String state, boolean canOpen) {}
     record Weather(double temperature, String unit, String condition) {}
-    record Sensor(String id, String label, double value, String unit, boolean environmental) {}
+    record Sensor(String id, String label, double value, String unit, boolean environmental, String deviceClass) {}
     record Camera(String id, String label, boolean available) {}
     record Integration(String domain, String title, String state, String entryId, String reason) {}
     record RegisteredDevice(String id, String name, String manufacturer, String model, String configEntry) {}
@@ -514,7 +514,7 @@ final class HomeAssistant {
                     && !"diagnostic".equals(attributes.optString("entity_category"))) {
                 sensors.add(new Sensor(id, attributes.optString("friendly_name", id), item.optDouble("state"),
                         attributes.optString("unit_of_measurement"),
-                        !"aqi".equals(deviceClass) && !kettleSensors.contains(id)));
+                        !"aqi".equals(deviceClass) && !kettleSensors.contains(id), deviceClass));
             }
             if (id.startsWith("weather.") && attributes != null
                     && !"unknown".equals(state) && !"unavailable".equals(state)) {

@@ -27,7 +27,9 @@ final class DashboardCache {
             var sensors = new JSONArray();
             for (var sensor : snapshot.sensors()) {
                 sensors.put(new JSONObject().put("id", sensor.id()).put("label", sensor.label())
-                        .put("value", Double.isFinite(sensor.value()) ? sensor.value() : JSONObject.NULL).put("unit", sensor.unit()).put("environmental", sensor.environmental()));
+                        .put("value", Double.isFinite(sensor.value()) ? sensor.value() : JSONObject.NULL)
+                        .put("unit", sensor.unit()).put("environmental", sensor.environmental())
+                        .put("device_class", sensor.deviceClass()));
             }
             var cameras = new JSONArray();
             for (var camera : snapshot.cameras()) {
@@ -74,7 +76,8 @@ final class DashboardCache {
             for (int i = 0; i < items.length(); i++) {
                 var item = items.getJSONObject(i);
                 sensors.add(new HomeAssistant.Sensor(item.getString("id"), item.getString("label"),
-                        item.optDouble("value"), item.getString("unit"), item.optBoolean("environmental")));
+                        item.optDouble("value"), item.getString("unit"), item.optBoolean("environmental"),
+                        item.optString("device_class")));
             }
             items = data.getJSONArray("cameras");
             for (int i = 0; i < items.length(); i++) {

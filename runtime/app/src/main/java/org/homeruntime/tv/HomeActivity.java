@@ -508,6 +508,10 @@ public class HomeActivity extends ComponentActivity {
         cameraGrid.setOrientation(LinearLayout.VERTICAL);
         cameraGrid.setVisibility(android.view.View.GONE);
         panel.content.addView(cameraGrid);
+        if (!isQuickHome()) {
+            panel.content.removeView(status);
+            panel.content.addView(status);
+        }
         refresh = panel.action(R.string.retry_connection, view -> refreshDevices());
         refresh.setVisibility(View.GONE);
         findServer = isQuickHome() || usesLocalRuntime() ? null
@@ -2779,10 +2783,7 @@ public class HomeActivity extends ComponentActivity {
             else showPowerDetails(device, null);
             return;
         }
-        if (!HomeAssistant.isLock(device.id())) {
-            status.setText(getString(R.string.device_readonly, device.label(), getString(deviceState(device.state()))));
-            return;
-        }
+        if (!HomeAssistant.isLock(device.id())) return;
         HomeAssistant connection = assistant;
         View grid = entityGrid;
         if (connection == null || loadingLockDetails || lockCommandRunning

@@ -240,3 +240,17 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 **Dreame Vacuum**. El instalador de Core intentó compilar `mini-racer 0.14.1` y devolvió HTTP 500. En el Streamer, el paquete precompilado oficial necesitó `gcompat` para cargar V8. Tras añadirlo solo en el laboratorio, V8 evaluó correctamente `2+2`. Queda pendiente instalar esa dependencia mediante el flujo habitual y comprobar que el asistente de Dreame se abre.
 
 **Hogar 0.3.35**. En un emulador de teléfono con Home Assistant simulado se verificó la fila única de pastillas oscuras, el arrastre de un sensor y un dispositivo, la conservación de ambos órdenes tras cerrar y volver a abrir la app y el ocultamiento de una lectura. Las dimensiones de las tarjetas de dispositivos siguen definidas por el mismo layout.
+
+## Hogar 0.3.36
+
+- [ ] Las pastillas de sensores muestran un icono y su valor. El lector de pantalla conserva el nombre completo. Los dispositivos no disponibles se distinguen por el color.
+- [ ] Los estados de dispositivos no aparecen debajo de la cabecera. Los bordes de las tiras horizontales se desvanecen mientras hay contenido fuera de la vista.
+- [ ] La tarjeta del hervidor muestra los perfiles en un único selector. El ajuste manual aparece cuando la entidad expone una temperatura editable. La tarjeta queda sin «Opciones» ni controles de diagnóstico.
+
+**Resultado 0.3.36.** Compilación debug y release, pruebas unitarias, lint y firma verificados. El emulador Android mostró los valores de sensores con su descripción accesible y un dispositivo no disponible. La prueba del hervidor abrió el selector único, eligió 80 °C en el servidor simulado y comprobó que el ajuste manual respetaba los límites de 40–90 °C. El emulador se apagó al acabar. Queda pendiente la comprobación visual en equipos físicos.
+
+## Casa Server 0.2.16
+
+- [x] Actualizar conservando la instalación. Home Assistant y Matter devolvieron HTTP 200 después de instalar la APK firmada en el Streamer.
+- [x] Resolver y verificar por SHA-256 los 28 wheels añadidos para las integraciones comunitarias en Linux ARM64 con Python 3.14.
+- [ ] Completar el alta con cuentas o equipos reales de cada integración. El arranque del servidor y la prueba de MiniRacer no validan por sí solos el inicio de sesión de Dreame.
