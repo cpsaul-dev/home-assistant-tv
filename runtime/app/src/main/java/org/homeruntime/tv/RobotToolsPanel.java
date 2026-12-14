@@ -8,8 +8,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -36,15 +34,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class RobotToolsPanel {
-    private static final int PAPER = 0xfff7f1e8;
-    private static final int CREAM = 0xfffff9ed;
-    private static final int NAVY = 0xff142236;
-    private static final int MUTED = 0xff6a6259;
-    private static final int BORDER = 0xffddd5c5;
-    private static final int SUCCESS = 0xff266340;
-    private static final int ALERT = 0xff854331;
-
     private final HomeActivity activity;
+    private final HomeVisual visual;
     private final HomeAssistant connection;
     private final HomeAssistant.Device device;
     private final Executor worker;
@@ -53,6 +44,7 @@ final class RobotToolsPanel {
     RobotToolsPanel(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device,
                     Executor worker, BooleanSupplier connected) {
         this.activity = activity;
+        visual = new HomeVisual(activity);
         this.connection = connection;
         this.device = device;
         this.worker = worker;
@@ -129,7 +121,7 @@ final class RobotToolsPanel {
             selectedDays.addAll(schedule == null ? RobotSchedule.WEEK : schedule.days());
             time = schedule == null ? LocalTime.of(9, 0) : schedule.time();
 
-            empty = label(R.string.robot_schedule_empty, 14, false, MUTED);
+            empty = label(R.string.robot_schedule_empty, 14, false, visual.muted);
             empty.setVisibility(schedule == null ? View.VISIBLE : View.GONE);
             add(page.body, empty, 0);
             var card = card();
@@ -147,14 +139,14 @@ final class RobotToolsPanel {
             enabled.setSwitchPadding(dp(10));
             enabled.setText(R.string.robot_schedule_enabled);
             enabled.setTextSize(15);
-            enabled.setTextColor(NAVY);
+            enabled.setTextColor(visual.ink);
             enabled.setGravity(Gravity.CENTER_VERTICAL);
             enabled.setTrackTintList(new ColorStateList(new int[][]{{android.R.attr.state_checked}, {}},
-                    new int[]{NAVY, 0xff9b9186}));
-            enabled.setMinHeight(dp(48));
+                    new int[]{visual.primary, visual.border}));
+            enabled.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
             enabled.setChecked(schedule == null || schedule.enabled());
             add(card, enabled, 0);
-            add(card, label(R.string.robot_schedule_hint, 13, false, MUTED), 1);
+            add(card, label(R.string.robot_schedule_hint, 13, false, visual.muted), 1);
             add(page.body, card, 4);
 
             clock = button(timeLabel(time), false, () -> new TimePickerDialog(activity,
@@ -166,11 +158,11 @@ final class RobotToolsPanel {
                     }, time.getHour(), time.getMinute(),
                     android.text.format.DateFormat.is24HourFormat(activity)).show());
             add(page.body, clock, 12);
-            add(page.body, label(R.string.robot_schedule_days, 15, true, NAVY), 14);
+            add(page.body, label(R.string.robot_schedule_days, 15, true, visual.ink), 14);
             addDayRow(0, 4);
             addDayRow(4, 7);
 
-            feedback = label(0, 14, false, MUTED);
+            feedback = label(0, 14, false, visual.muted);
             feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             feedback.setVisibility(View.GONE);
             add(page.body, feedback, 10);
@@ -215,13 +207,13 @@ final class RobotToolsPanel {
 
         private void save() {
             if (selectedDays.isEmpty()) {
-                writeFeedback(R.string.robot_schedule_choose_days, ALERT);
+                writeFeedback(R.string.robot_schedule_choose_days, visual.errorText);
                 return;
             }
             var draft = new RobotSchedule(time, List.copyOf(selectedDays), enabled.isChecked());
             var revision = original == null ? null : original.toString();
             setEditing(false);
-            writeFeedback(R.string.robot_loading, MUTED);
+            writeFeedback(R.string.robot_loading, visual.muted);
             worker.execute(() -> {
                 JSONObject confirmed = null;
                 int message;
@@ -261,7 +253,7 @@ final class RobotToolsPanel {
                     conflict = result == R.string.robot_schedule_changed || result == R.string.robot_schedule_verify_error;
                     reload.setVisibility(conflict ? View.VISIBLE : View.GONE);
                     setEditing(true);
-                    writeFeedback(result, result == R.string.robot_schedule_saved ? SUCCESS : ALERT);
+                    writeFeedback(result, result == R.string.robot_schedule_saved ? visual.successText : visual.errorText);
                 });
             });
         }
@@ -320,7 +312,7 @@ final class RobotToolsPanel {
             historyPane = column();
             add(historyPane, button(activity.getText(R.string.robot_tools_reload), false, this::load), 0);
             if (runs.isEmpty()) {
-                add(historyPane, label(R.string.robot_history_empty, 15, false, MUTED), 10);
+                add(historyPane, label(R.string.robot_history_empty, 15, false, visual.muted), 10);
             }
             for (var run : runs) {
                 var item = card();
@@ -358,7 +350,7 @@ final class RobotToolsPanel {
         addRunSummary(summary, run);
         add(page.body, summary, 0);
         if (camera == null || run.mapIndex() == 0) {
-            add(page.body, label(R.string.robot_run_map_unavailable, 14, false, MUTED), 12);
+            add(page.body, label(R.string.robot_run_map_unavailable, 14, false, visual.muted), 12);
         } else {
             var map = new MapSection(page, camera, run);
             add(page.body, map.content, 12);
@@ -367,12 +359,12 @@ final class RobotToolsPanel {
     }
 
     private void addRunSummary(LinearLayout parent, RobotCleaningHistory.Run run) {
-        var heading = label(0, 16, true, NAVY);
+        var heading = label(0, 16, true, visual.ink);
         heading.setText(runDateTime(run));
         ViewCompat.setAccessibilityHeading(heading, true);
         add(parent, heading, 0);
         if (run.completed() != null) add(parent, label(run.completed() ? R.string.robot_cleaning_completed
-                : R.string.robot_cleaning_interrupted, 13, true, run.completed() ? SUCCESS : ALERT), 4);
+                : R.string.robot_cleaning_interrupted, 13, true, run.completed() ? visual.successText : visual.errorText), 4);
         var metrics = new LinearLayout(activity);
         if (!run.area().isBlank()) addWeighted(metrics, metric(R.string.robot_run_area, run.area()));
         if (!run.duration().isBlank()) addWeighted(metrics, metric(R.string.robot_run_duration, run.duration()));
@@ -395,8 +387,8 @@ final class RobotToolsPanel {
 
     private View metric(int name, String reading) {
         var metric = column();
-        add(metric, label(name, 12, false, MUTED), 0);
-        var value = label(0, 16, true, NAVY);
+        add(metric, label(name, 12, false, visual.muted), 0);
+        var value = label(0, 16, true, visual.ink);
         value.setText(reading);
         add(metric, value, 2);
         return metric;
@@ -421,21 +413,21 @@ final class RobotToolsPanel {
             this.camera = camera;
             this.run = run;
             var surface = new android.widget.FrameLayout(activity);
-            surface.setBackground(shape(PAPER, 14, BORDER));
+            surface.setBackground(shape(visual.tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
             surface.setClipToOutline(true);
             image = new RobotMapView(activity);
             image.setOnZoomChanged(this::updateZoomButtons);
             image.setContentDescription(activity.getText(run == null ? R.string.robot_current_map : R.string.robot_run_map));
             image.setVisibility(View.INVISIBLE);
             surface.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
-            message = label(R.string.robot_loading, 14, false, MUTED);
+            message = label(R.string.robot_loading, 14, false, visual.muted);
             message.setGravity(Gravity.CENTER);
             message.setPadding(dp(12), 0, dp(12), 0);
             message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             surface.addView(message, new android.widget.FrameLayout.LayoutParams(-1, -1));
             int height = Math.min(330, activity.getResources().getConfiguration().screenHeightDp / 2);
             content.addView(surface, new LinearLayout.LayoutParams(-1, dp(height)));
-            notice = label(R.string.robot_map_error, 14, false, ALERT);
+            notice = label(R.string.robot_map_error, 14, false, visual.errorText);
             notice.setVisibility(View.GONE);
             notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             add(content, notice, 6);
@@ -499,7 +491,7 @@ final class RobotToolsPanel {
     }
 
     private final class Page {
-        final Dialog dialog = new Dialog(activity);
+        final Dialog dialog = new Dialog(visual.context);
         final LinearLayout tabs = new LinearLayout(activity);
         final LinearLayout body = column();
         final ScrollView scroll = new ScrollView(activity);
@@ -507,11 +499,11 @@ final class RobotToolsPanel {
         Page(int title, int height, Runnable closed) {
             dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
             var shell = column();
-            shell.setBackground(shape(PAPER, 24, Color.TRANSPARENT));
+            shell.setBackground(shape(visual.surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
             shell.setClipToOutline(true);
             shell.setPadding(dp(16), dp(14), dp(16), dp(8));
-            var heading = label(title, 24, false, NAVY);
-            heading.setTypeface(Typeface.SERIF);
+            var heading = label(title, HomeVisual.TITLE_SP, false, visual.ink);
+            heading.setTypeface(HomeVisual.DISPLAY);
             heading.setGravity(Gravity.CENTER);
             ViewCompat.setAccessibilityHeading(heading, true);
             add(shell, heading, 0);
@@ -521,7 +513,7 @@ final class RobotToolsPanel {
             scroll.setVerticalScrollBarEnabled(false);
             scroll.addView(body);
             shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-            add(shell, NordicPanel.backButton(activity, false, view -> dialog.dismiss()), 0);
+            add(shell, NordicPanel.backButton(activity, visual, view -> dialog.dismiss()), 0);
             dialog.setContentView(shell);
             var window = dialog.getWindow();
             if (window != null) {
@@ -542,7 +534,7 @@ final class RobotToolsPanel {
         void message(int message, Runnable retry) {
             reset();
             tabs.setVisibility(View.GONE);
-            var status = label(message, 15, false, MUTED);
+            var status = label(message, 15, false, visual.muted);
             status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
             add(body, status, 0);
             if (retry != null) add(body, button(activity.getText(R.string.robot_tools_retry), false, retry), 10);
@@ -583,7 +575,7 @@ final class RobotToolsPanel {
 
     private LinearLayout card() {
         var card = column();
-        card.setBackground(shape(CREAM, 14, BORDER));
+        card.setBackground(shape(visual.tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
         card.setPadding(dp(12), dp(8), dp(12), dp(10));
         return card;
     }
@@ -600,36 +592,23 @@ final class RobotToolsPanel {
     private Button button(CharSequence text, boolean primary, Runnable pressed) {
         var button = new Button(activity);
         button.setText(text);
-        button.setTextSize(14);
+        button.setTextSize(HomeVisual.LABEL_SP);
         button.setAllCaps(false);
         button.setGravity(Gravity.CENTER);
         button.setMinimumWidth(0);
         button.setMinWidth(0);
         button.setMinimumHeight(0);
-        button.setMinHeight(dp(48));
+        button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         button.setPadding(dp(5), dp(4), dp(5), dp(4));
         button.setStateListAnimator(null);
-        int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_selected}, {}};
-        button.setTextColor(new ColorStateList(states, new int[]{MUTED, Color.WHITE, primary ? Color.WHITE : NAVY}));
-        var background = new StateListDrawable();
-        background.addState(states[0], shape(PAPER, 24, BORDER));
-        background.addState(new int[]{android.R.attr.state_selected, android.R.attr.state_focused},
-                shape(NAVY, 24, 0xff88a2c3));
-        background.addState(states[1], shape(NAVY, 24, Color.TRANSPARENT));
-        background.addState(new int[]{android.R.attr.state_focused},
-                shape(primary ? NAVY : CREAM, 24, primary ? 0xff88a2c3 : NAVY));
-        background.addState(states[2], shape(primary ? NAVY : CREAM, 24, primary ? Color.TRANSPARENT : BORDER));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33557098), background, null));
+        button.setTextColor(visual.controlText(primary));
+        button.setBackground(visual.controlBackground(primary, true, HomeVisual.SHEET_RADIUS));
         button.setOnClickListener(view -> pressed.run());
         return button;
     }
 
     private GradientDrawable shape(int color, int radius, int stroke) {
-        var shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
-        if (stroke != Color.TRANSPARENT) shape.setStroke(dp(1), stroke);
-        return shape;
+        return visual.shape(color, radius, stroke);
     }
 
     private void add(LinearLayout parent, View child, int topMargin) {

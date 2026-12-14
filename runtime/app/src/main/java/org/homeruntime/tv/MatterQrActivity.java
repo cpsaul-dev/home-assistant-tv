@@ -4,7 +4,6 @@ import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -65,10 +64,8 @@ public final class MatterQrActivity extends ComponentActivity {
         root.addView(display, new FrameLayout.LayoutParams(-1, -1));
         var viewfinder = new View(this);
         viewfinder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        var outline = new GradientDrawable();
-        outline.setColor(Color.TRANSPARENT);
-        outline.setCornerRadius(dp(24));
-        outline.setStroke(dp(2), 0xfffaf7f1);
+        var outline = HomeVisual.shape(Color.TRANSPARENT, dp(HomeVisual.SHEET_RADIUS));
+        outline.setStroke(dp(2), HomeVisual.PAPER);
         viewfinder.setBackground(outline);
         int target = Math.min(256, Math.min(getResources().getConfiguration().screenWidthDp - 48,
                 getResources().getConfiguration().screenHeightDp / 2));
@@ -77,10 +74,7 @@ public final class MatterQrActivity extends ComponentActivity {
         var panel = new NordicPanel(this, R.string.home_pair_scan_qr, true);
         panel.heading.setTextSize(24);
         panel.content.setPadding(dp(16), dp(14), dp(16), dp(14));
-        var surface = new GradientDrawable();
-        surface.setColor(0xfffaf7f1);
-        surface.setCornerRadius(dp(24));
-        panel.content.setBackground(surface);
+        panel.content.setBackground(HomeVisual.shape(HomeVisual.PAPER, dp(HomeVisual.SHEET_RADIUS)));
         hint = panel.status();
         hint.setTextSize(15);
         hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);

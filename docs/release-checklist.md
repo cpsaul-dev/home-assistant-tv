@@ -371,3 +371,11 @@ Referencia: ficha de Tomasa con cabecera fija e indicadores en una fila. En Inic
 | Cabecera fija, cuatro modos en fila, Pasadas en línea y Programar junto a Mapa. | Abrir la ficha en móvil y tablet y recorrer Programar, Mapa y Consumibles en móvil con datos simulados. | Pasa | Capturas de la compilación combinada en ambos tamaños. |
 
 La compilación de lanzamiento, Lint, las 18 pruebas unitarias y la verificación de firma y huella pasaron. Queda pendiente repetir el recorrido de TV en hardware.
+
+## Base visual compartida de Hogar
+
+- [ ] En Tomasa y Mi Kettle, cambiar entre tema claro y oscuro y comprobar superficie, textos secundarios, selección, foco y deshabilitado. Con letra ampliada, validar que ambos modos del hervidor siguen en la misma fila.
+- [ ] Abrir Programar, Mapa y Consumibles desde Tomasa. Comprobar que conservan las acciones, el contraste del panel y el regreso a la ficha.
+- [ ] Revisar el orden del foco con mando en Inicio y Automatizaciones. Comprobar que el menú de cada automatización se distingue de Ejecutar y que el listado de móvil se organiza en una columna con letra ampliada.
+- [ ] Abrir el escáner Matter en un móvil con cámara. Verificar contraste del visor y que Atrás y Linterna conservan su sitio.
+- [ ] En Ajustes e Integraciones, comprobar que Diagnóstico, Licencias, Red, el detalle de una integración y el registro Matter usan los paneles de Hogar. Verificar el cierre, el foco de mando y el desplazamiento del texto largo.

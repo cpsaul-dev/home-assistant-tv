@@ -2,18 +2,13 @@ package org.homeruntime.tv;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.content.res.Configuration;
-import android.view.ContextThemeWrapper;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
-import com.google.android.material.color.DynamicColors;
-import com.google.android.material.color.MaterialColors;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -44,9 +39,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class RobotPanel {
+    private final HomeVisual visual;
     private final Context themed;
-    private final int ink, surface, tonal, border, muted, primary, onPrimary, pressed, statusFill, statusInk;
-    private static final int PILL_RADIUS = 9999;
+    private final int ink, surface, tonal, border, muted, primary, statusFill, statusInk;
     private static final int SEGMENT_HEIGHT = 52;
     private static final int SEGMENT_INSET = 2;
 
@@ -140,25 +135,16 @@ final class RobotPanel {
         this.changed = changed;
         observation = connection.cachedRobotDetails(device.id());
         reachable = observation != null;
-        boolean night = (activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        themed = DynamicColors.wrapContextIfAvailable(new ContextThemeWrapper(activity,
-                night ? com.google.android.material.R.style.Theme_Material3_Dark_NoActionBar
-                        : com.google.android.material.R.style.Theme_Material3_Light_NoActionBar));
-        int themedSurface = color(com.google.android.material.R.attr.colorSurface);
-        int themedTonal = color(com.google.android.material.R.attr.colorSurfaceContainerLow);
-        int themedPrimary = color(androidx.appcompat.R.attr.colorPrimary);
-        int themedBorder = color(com.google.android.material.R.attr.colorOutlineVariant);
-        surface = night ? themedSurface : blend(NordicPanel.PAPER, themedSurface, .30f);
-        tonal = night ? themedTonal : blend(themedSurface, NordicPanel.PAPER, .32f);
-        ink = night ? color(com.google.android.material.R.attr.colorOnSurface) : NordicPanel.INK;
-        muted = color(com.google.android.material.R.attr.colorOnSurfaceVariant);
-        border = blend(tonal, themedBorder, .55f);
-        primary = night ? themedPrimary : blend(NordicPanel.INK_BLUE, themedPrimary, .25f);
-        onPrimary = color(com.google.android.material.R.attr.colorOnPrimary);
-        statusFill = night ? color(com.google.android.material.R.attr.colorSecondaryContainer) : NordicPanel.SUCCESS_SURFACE;
-        statusInk = night ? color(com.google.android.material.R.attr.colorOnSecondaryContainer) : NordicPanel.SUCCESS_TEXT;
-        pressed = withAlpha(ink, 28);
+        visual = new HomeVisual(activity);
+        themed = visual.context;
+        surface = visual.surface;
+        tonal = visual.tonal;
+        ink = visual.ink;
+        muted = visual.muted;
+        border = visual.border;
+        primary = visual.primary;
+        statusFill = visual.successSurface;
+        statusInk = visual.successText;
         dialog = new Dialog(themed);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         content = column();
@@ -168,14 +154,14 @@ final class RobotPanel {
         toolbar.setPadding(dp(10), dp(5), dp(10), 0);
         var back = iconButton(R.drawable.ic_robot_back, R.string.setup_guide_back);
         back.setOnClickListener(view -> dialog.dismiss());
-        toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        var heading = text(25, true);
+        toolbar.addView(back, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
+        var heading = text(HomeVisual.TITLE_SP, true);
         heading.setText(device.label().isBlank() ? activity.getString(R.string.robot_title) : device.label());
         heading.setGravity(Gravity.CENTER);
         ViewCompat.setAccessibilityHeading(heading, true);
         toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
         var more = iconButton(R.drawable.ic_home_more, R.string.robot_more);
-        toolbar.addView(more, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        toolbar.addView(more, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
         state = text(14, true);
         state.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
         state.setGravity(Gravity.CENTER);
@@ -188,7 +174,7 @@ final class RobotPanel {
         var telemetry = new HorizontalScrollView(themed);
         telemetry.setHorizontalScrollBarEnabled(false);
         telemetry.setFillViewport(true);
-        telemetry.setBackground(shape(tonal, 18, Color.TRANSPARENT));
+        telemetry.setBackground(shape(tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
         var stats = row();
         stats.setGravity(Gravity.CENTER);
         stats.setPadding(dp(2), dp(2), dp(2), dp(2));
@@ -240,7 +226,7 @@ final class RobotPanel {
             passes.put(count, button);
             passRow.addView(button, slot());
         }
-        add(passesSection, 8);
+        add(passesSection, HomeVisual.SECTION_GAP);
 
         powerSection = section(R.string.robot_fan, R.drawable.ic_home_wind);
         powerLabels = row();
@@ -289,7 +275,7 @@ final class RobotPanel {
         });
         var trackRow = row();
         trackRow.setClipChildren(false);
-        powerTrack = new LinearLayout.LayoutParams(0, dp(48), 1);
+        powerTrack = new LinearLayout.LayoutParams(0, dp(HomeVisual.TOUCH_TARGET), 1);
         powerInsetStart = new LinearLayout.LayoutParams(0, 1, 0);
         powerInsetEnd = new LinearLayout.LayoutParams(0, 1, 0);
         trackRow.addView(new View(activity), powerInsetStart);
@@ -340,7 +326,7 @@ final class RobotPanel {
                 if (!waterCancelled) commitWater();
             }
         });
-        waterSection.addView(water, new LinearLayout.LayoutParams(-1, dp(48)));
+        waterSection.addView(water, new LinearLayout.LayoutParams(-1, dp(HomeVisual.TOUCH_TARGET)));
         waterValue = text(13, true);
         waterValue.setGravity(Gravity.CENTER);
         View waterTitle = waterSection.getChildAt(0);
@@ -391,7 +377,7 @@ final class RobotPanel {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content);
         var shell = column();
-        shell.setBackground(shape(surface, 24, Color.TRANSPARENT));
+        shell.setBackground(shape(surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
         shell.setClipToOutline(true);
         shell.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -603,7 +589,7 @@ final class RobotPanel {
         int color = docked ? statusInk : muted;
         NordicPanel.updateText(state, activity.getText(RobotVacuum.stateLabel(robotState)));
         state.setTextColor(color);
-        state.setBackground(shape(docked ? statusFill : tonal, PILL_RADIUS, Color.TRANSPARENT));
+        state.setBackground(shape(docked ? statusFill : tonal, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
         var dot = shape(color, 4, Color.TRANSPARENT);
         dot.setBounds(0, 0, dp(7), dp(7));
         state.setCompoundDrawablesRelative(dot, null, null, null);
@@ -624,7 +610,7 @@ final class RobotPanel {
             targetRow.removeAllViews();
             available.forEach((id, label) -> {
                 var chip = button(label, false);
-                chip.setMinHeight(dp(48));
+                chip.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
                 chip.setBackground(buttonBackground(false, true));
                 chip.setOnClickListener(view -> {
                     if (!selectedTargets.remove(id)) {
@@ -793,7 +779,7 @@ final class RobotPanel {
 
     private Button action(LinearLayout row, int label, RobotVacuum.Command command) {
         var button = button(activity.getText(label), false);
-        button.setMinHeight(dp(48));
+        button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         button.setBackground(buttonBackground(false, true));
         button.setOnClickListener(view -> load(() -> connection.controlRobot(device.id(), command, null)));
         var placement = slot();
@@ -804,7 +790,7 @@ final class RobotPanel {
 
     private void tool(LinearLayout row, int label, int icon, Consumer<Runnable> open) {
         var control = button(activity.getText(label), false);
-        control.setMinHeight(dp(48));
+        control.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         control.setBackground(buttonBackground(false, true));
         iconLabel(control, activity.getString(label), icon, 20);
         control.setOnClickListener(view -> openTool(open));
@@ -893,13 +879,13 @@ final class RobotPanel {
         var row = row();
         int inset = dp(SEGMENT_INSET);
         row.setPadding(inset, inset, inset, inset);
-        row.setBackground(shape(tonal, PILL_RADIUS, border));
+        row.setBackground(shape(tonal, HomeVisual.PILL_RADIUS, border));
         return row;
     }
 
     private Button segmentButton(CharSequence label, int height) {
         var button = button(label, false);
-        button.setMinHeight(Math.max(dp(48), dp(height) - 2 * dp(SEGMENT_INSET)));
+        button.setMinHeight(Math.max(dp(HomeVisual.TOUCH_TARGET), dp(height) - 2 * dp(SEGMENT_INSET)));
         return button;
     }
 
@@ -917,13 +903,12 @@ final class RobotPanel {
         var titlePlacement = new LinearLayout.LayoutParams(-1, -2);
         titlePlacement.bottomMargin = dp(4);
         section.addView(sectionTitle(title, icon), titlePlacement);
-        add(section, 8);
+        add(section, HomeVisual.SECTION_GAP);
         return section;
     }
 
     private void decorateSection(LinearLayout section) {
         section.setPadding(dp(6), dp(5), dp(6), dp(5));
-        section.setBackground(shape(tonal, 18, Color.TRANSPARENT));
     }
 
     private LinearLayout column() {
@@ -981,18 +966,6 @@ final class RobotPanel {
         return control;
     }
 
-    private int color(int attribute) {
-        return MaterialColors.getColor(themed, attribute, "RobotPanel");
-    }
-
-    private static int blend(int base, int tint, float ratio) {
-        return androidx.core.graphics.ColorUtils.blendARGB(base, tint, ratio);
-    }
-
-    private static int withAlpha(int color, int alpha) {
-        return androidx.core.graphics.ColorUtils.setAlphaComponent(color, alpha);
-    }
-
     private Button button(CharSequence label, boolean primary) {
         var button = new Button(themed);
         button.setText(label);
@@ -1001,32 +974,21 @@ final class RobotPanel {
         button.setGravity(Gravity.CENTER);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(48));
+        button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         button.setMinimumHeight(0);
         button.setPadding(dp(7), dp(5), dp(7), dp(5));
         button.setStateListAnimator(null);
         button.setBackground(buttonBackground(primary, false));
-        button.setTextColor(primary ? ColorStateList.valueOf(onPrimary) : new ColorStateList(new int[][] {
-                {android.R.attr.state_selected}, {-android.R.attr.state_enabled}, {}},
-                new int[]{onPrimary, muted, ink}));
+        button.setTextColor(visual.controlText(primary));
         return button;
     }
 
     private RippleDrawable buttonBackground(boolean primary, boolean outlined) {
-        return buttonBackground(primary, outlined, PILL_RADIUS);
+        return buttonBackground(primary, outlined, HomeVisual.PILL_RADIUS);
     }
 
     private RippleDrawable buttonBackground(boolean primary, boolean outlined, int radius) {
-        var states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_selected, android.R.attr.state_focused},
-                shape(this.primary, radius, border));
-        states.addState(new int[]{android.R.attr.state_selected}, shape(this.primary, radius, Color.TRANSPARENT));
-        states.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
-                shape(primary ? this.primary : tonal, radius, ink));
-        states.addState(new int[0], shape(primary ? this.primary : outlined ? tonal : Color.TRANSPARENT,
-                radius, outlined ? border : Color.TRANSPARENT));
-        return new RippleDrawable(ColorStateList.valueOf(pressed), states,
-                shape(Color.WHITE, radius, Color.TRANSPARENT));
+        return visual.controlBackground(primary, outlined, radius);
     }
 
     private LinearLayout row() {
@@ -1054,11 +1016,7 @@ final class RobotPanel {
     }
 
     private GradientDrawable shape(int fill, int radius, int stroke) {
-        var shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(radius));
-        if (stroke != Color.TRANSPARENT) shape.setStroke(dp(1), stroke);
-        return shape;
+        return visual.shape(fill, radius, stroke);
     }
 
     private int dp(int value) {

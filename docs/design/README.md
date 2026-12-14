@@ -8,6 +8,7 @@
 | Cómo preparar un cambio de interfaz | [Plantilla de diseño](../templates/cambio-de-interfaz.md) |
 | Cómo comparar la propuesta y registrar lo que pasó | [Plantilla de evaluación](../templates/evaluacion-de-interfaz.md) |
 | Casos que deben repetirse en cada publicación aplicable | [Checklist de regresiones](../release-checklist.md) |
+| Cambios compartidos, inventario y casos para revisión | [Handoff de auditoría visual](handoff-auditoria-hogar.md) |
 
 ## Organización del cliente Android
 

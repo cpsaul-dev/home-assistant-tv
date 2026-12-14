@@ -24,11 +24,9 @@ import android.widget.TextView;
 
 final class NordicPanel {
     private static final String SETUP_LAYERS = "home-setup-layers";
-    static final int PAPER = Color.rgb(247, 241, 232);
-    static final int INK = Color.rgb(38, 40, 50);
-    static final int INK_BLUE = Color.rgb(35, 57, 91);
-    static final int SUCCESS_TEXT = 0xff267346;
-    static final int SUCCESS_SURFACE = 0xffe1f1e0;
+    static final int PAPER = HomeVisual.PAPER;
+    static final int INK = HomeVisual.INK;
+    static final int INK_BLUE = HomeVisual.NAVY;
     private final Activity activity;
     final LinearLayout content;
     final TextView heading;
@@ -73,7 +71,7 @@ final class NordicPanel {
         heading = new TextView(activity);
         heading.setText(title);
         heading.setTextSize(centered ? 27 : isTelevision() ? 32 : 29);
-        heading.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        heading.setTypeface(HomeVisual.DISPLAY);
         heading.setTextColor(quickHome ? Color.WHITE : INK);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
         if (centered) heading.setGravity(Gravity.CENTER);
@@ -1153,13 +1151,20 @@ final class NordicPanel {
         button.setMinWidth(0);
         button.setMinimumWidth(0);
         button.setMinimumHeight(0);
-        button.setMinHeight(Math.round(48 * density));
+        button.setMinHeight(HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET));
         int side = Math.round(12 * density);
         int vertical = Math.round(6 * density);
         button.setPaddingRelative(side, vertical, side, vertical);
         button.setStateListAnimator(null);
         button.setOnClickListener(listener);
         applyBackContrast(button, darkSurface);
+        return button;
+    }
+
+    static Button backButton(Activity activity, HomeVisual visual, View.OnClickListener listener) {
+        var button = backButton(activity, false, listener);
+        button.setTextColor(visual.controlText(false));
+        button.setBackground(visual.controlBackground(false, false, HomeVisual.SHEET_RADIUS));
         return button;
     }
 
@@ -1171,18 +1176,18 @@ final class NordicPanel {
 
     private static void applyBackContrast(Button button, boolean darkSurface) {
         float density = button.getResources().getDisplayMetrics().density;
-        int textColor = darkSurface ? Color.WHITE : 0xff0f1b35;
+        int textColor = darkSurface ? Color.WHITE : HomeVisual.NAVY;
         button.setTextColor(new ColorStateList(new int[][]{{-android.R.attr.state_enabled}, {}},
-                new int[]{darkSurface ? 0xffb8c2d4 : 0xff666055, textColor}));
+                new int[]{darkSurface ? 0xffb8c2d4 : HomeVisual.MUTED, textColor}));
         var focused = new GradientDrawable();
         focused.setColor(darkSurface ? 0x26ffffff : 0x0d0f1b35);
-        focused.setCornerRadius(24 * density);
+        focused.setCornerRadius(HomeVisual.SHEET_RADIUS * density);
         focused.setStroke(Math.round(2 * density), darkSurface ? 0xffcadcf3 : INK_BLUE);
         var states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused}, focused);
-        states.addState(new int[0], shape(Color.TRANSPARENT, 24 * density));
+        states.addState(new int[0], shape(Color.TRANSPARENT, HomeVisual.SHEET_RADIUS * density));
         button.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(darkSurface ? 0x33ffffff : 0x220f1b35), states, shape(Color.WHITE, 24 * density)));
+                ColorStateList.valueOf(darkSurface ? 0x33ffffff : 0x220f1b35), states, shape(Color.WHITE, HomeVisual.SHEET_RADIUS * density)));
     }
 
     private RippleDrawable deviceTileBackground(boolean unavailable) {
@@ -1321,8 +1326,10 @@ final class NordicPanel {
     void showAutomationTiles(LinearLayout grid, java.util.List<HomeAssistant.AutomationEntity> items,
                              java.util.function.Consumer<HomeAssistant.AutomationEntity> manage,
                              java.util.function.Consumer<HomeAssistant.AutomationEntity> run) {
-        int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
-        int columns = screenWidth >= 720 ? 3 : screenWidth >= 320 ? 2 : 1;
+        var visual = new HomeVisual(activity);
+        var screen = activity.getResources().getConfiguration();
+        int screenWidth = screen.screenWidthDp;
+        int columns = screenWidth >= 720 ? 3 : screenWidth >= 320 && screen.fontScale <= 1.3f ? 2 : 1;
         for (int first = 0; first < items.size(); first += columns) {
             var row = new LinearLayout(activity);
             row.setBaselineAligned(false);
@@ -1338,11 +1345,13 @@ final class NordicPanel {
                 var item = items.get(index);
                 var card = new LinearLayout(activity);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setPadding(dp(12), dp(12), dp(12), dp(12));
-                card.setBackground(shape(0xffede7e0));
+                card.setPadding(dp(HomeVisual.SECTION_GAP), dp(HomeVisual.SECTION_GAP),
+                        dp(HomeVisual.SECTION_GAP), dp(HomeVisual.SECTION_GAP));
+                card.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
                 row.addView(card, position);
 
                 var title = deviceTileText(item.label(), 16, 2);
+                title.setTextColor(visual.ink);
                 title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
                 card.addView(title);
                 var state = deviceTileText(activity.getString(switch (item.state()) {
@@ -1350,19 +1359,23 @@ final class NordicPanel {
                     case "off" -> R.string.automation_disabled;
                     default -> R.string.automation_unavailable;
                 }), 13, 1);
-                state.setTextColor(0xff58515c);
+                state.setTextColor(visual.muted);
                 add(card, state);
 
                 var controls = new LinearLayout(activity);
                 controls.setGravity(Gravity.CENTER_VERTICAL);
                 add(card, controls);
                 var options = new android.widget.ImageButton(activity);
-                options.setImageDrawable(actionIcon(R.drawable.ic_home_more, 20));
-                options.setBackground(buttonBackground());
+                var menuIcon = actionIcon(R.drawable.ic_home_more, 20);
+                menuIcon.setTint(visual.ink);
+                options.setImageDrawable(menuIcon);
+                options.setBackground(visual.controlBackground(false, false, HomeVisual.SHEET_RADIUS));
                 options.setContentDescription(activity.getString(R.string.home_settings) + " · " + item.label());
                 options.setOnClickListener(view -> manage.accept(item));
-                controls.addView(options, new LinearLayout.LayoutParams(dp(42), dp(48)));
+                controls.addView(options, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
                 var execute = compactAction(controls, R.string.automation_run_short, view -> run.accept(item));
+                execute.setTextColor(visual.controlText(true));
+                execute.setBackground(visual.controlBackground(true, false, HomeVisual.SHEET_RADIUS));
                 execute.setMinWidth(0);
                 execute.setMinimumWidth(0);
                 execute.setMaxLines(1);
@@ -1573,14 +1586,11 @@ final class NordicPanel {
     }
 
     private GradientDrawable shape(int color) {
-        return shape(color, dp(18));
+        return shape(color, dp(HomeVisual.TILE_RADIUS));
     }
 
     private static GradientDrawable shape(int color, float radius) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(radius);
-        return shape;
+        return HomeVisual.shape(color, radius);
     }
 
     private int dp(int value) {

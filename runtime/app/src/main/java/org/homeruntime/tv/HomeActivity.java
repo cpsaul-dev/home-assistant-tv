@@ -2,7 +2,6 @@ package org.homeruntime.tv;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
-import android.app.AlertDialog;
 import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
@@ -803,18 +802,25 @@ public class HomeActivity extends ComponentActivity {
             panel.action(R.string.home_web_panel, view -> openServerPage("open_configured"));
         }
         panel.action(R.string.network_setup, view -> networkSetup());
-        panel.action(R.string.diagnostic, view -> new AlertDialog.Builder(this).setTitle(R.string.diagnostic)
-                .setMessage(R.string.diagnostics_summary)
-                .setNegativeButton(R.string.close, null)
-                .setNeutralButton(R.string.diagnostics_share, (dialog, option) ->
-                        Diagnostics.share(this, worker, result -> status.setText(result)))
-                .setPositiveButton(R.string.diagnostics_export, (dialog, option) -> {
-                    try {
-                        diagnosticDocument.launch("home-runtime-cliente.txt");
-                    } catch (ActivityNotFoundException exception) {
-                        status.setText(R.string.diagnostics_export_error);
-                    }
-                }).show());
+        panel.action(R.string.diagnostic, view -> {
+            var dialog = new android.app.Dialog(this);
+            var options = new NordicPanel(this, R.string.diagnostic, true);
+            options.status().setText(R.string.diagnostics_summary);
+            options.action(R.string.diagnostics_export, button -> {
+                dialog.dismiss();
+                try {
+                    diagnosticDocument.launch("home-runtime-cliente.txt");
+                } catch (ActivityNotFoundException exception) {
+                    status.setText(R.string.diagnostics_export_error);
+                }
+            });
+            options.action(R.string.diagnostics_share, button -> {
+                dialog.dismiss();
+                Diagnostics.share(this, worker, result -> status.setText(result));
+            });
+            options.action(R.string.close, button -> dialog.dismiss());
+            options.showCompactDialog(dialog);
+        });
         panel.action(R.string.about, view -> showAbout(() -> showSettings(back)));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -832,10 +838,8 @@ public class HomeActivity extends ComponentActivity {
             // The installed package normally provides its version through PackageManager.
         }
         panel.status().setText(R.string.casa_credits);
-        panel.action(R.string.third_party_notices, view ->
-                new AlertDialog.Builder(this).setTitle(R.string.third_party_notices)
-                        .setMessage(R.string.third_party_summary)
-                        .setPositiveButton(R.string.close, null).show());
+        panel.action(R.string.third_party_notices, view -> showInformation(
+                getText(R.string.third_party_notices), getText(R.string.third_party_summary)));
         var close = panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         close.requestFocus();
@@ -1537,10 +1541,10 @@ public class HomeActivity extends ComponentActivity {
     private android.widget.CheckBox categoryCheckbox(NordicPanel panel, String label, boolean checked) {
         var checkbox = new android.widget.CheckBox(this);
         checkbox.setText(label);
-        checkbox.setTextColor(0xff262832);
+        checkbox.setTextColor(HomeVisual.INK);
         int[][] states = {{android.R.attr.state_checked}, {android.R.attr.state_focused}, {}};
         checkbox.setButtonTintList(new android.content.res.ColorStateList(states,
-                new int[]{0xff23395b, 0xff23395b, 0xff615b54}));
+                new int[]{HomeVisual.NAVY, HomeVisual.NAVY, HomeVisual.MUTED}));
         checkbox.setChecked(checked);
         checkbox.setFocusable(true);
         checkbox.setMinHeight(Math.round(44 * getResources().getDisplayMetrics().density));
@@ -1659,8 +1663,7 @@ public class HomeActivity extends ComponentActivity {
             String text = result.isBlank() ? getString(R.string.matter_log_empty) : result;
             runOnUiThread(() -> {
                 if (view.isAttachedToWindow() && assistant == connection) {
-                    new AlertDialog.Builder(this).setTitle(R.string.matter_log).setMessage(text)
-                            .setPositiveButton(R.string.close, null).show();
+                    showInformation(getText(R.string.matter_log), text);
                 }
             });
         }));
@@ -1718,11 +1721,9 @@ public class HomeActivity extends ComponentActivity {
                 panel.showMenuTiles(entries, installed,
                         item -> item.title() + "\n" + getString("loaded".equals(item.state())
                                 ? R.string.home_integration_loaded : R.string.home_integration_not_loaded),
-                        item -> new AlertDialog.Builder(this).setTitle(item.title())
-                                .setMessage(getString(R.string.home_integration_row, item.title(), item.domain(),
-                                        getString("loaded".equals(item.state())
-                                                ? R.string.home_integration_loaded : R.string.home_integration_not_loaded)))
-                                .setPositiveButton(R.string.close, null).show());
+                        item -> showInformation(item.title(), getString(R.string.home_integration_row,
+                                item.title(), item.domain(), getString("loaded".equals(item.state())
+                                        ? R.string.home_integration_loaded : R.string.home_integration_not_loaded))));
             });
         });
     }
@@ -1863,16 +1864,25 @@ public class HomeActivity extends ComponentActivity {
         }
     }
 
+    private void showInformation(CharSequence title, CharSequence message) {
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.home_settings, true);
+        panel.heading.setText(title);
+        panel.status().setText(message);
+        panel.action(R.string.close, view -> dialog.dismiss());
+        panel.showDialog(dialog);
+    }
+
     private void networkSetup() {
-        LinearLayout panel = column(24);
-        TextView results = new TextView(this);
-        panel.addView(results);
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(panel);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle(R.string.network_setup)
-                .setView(scroll).setNegativeButton(R.string.close, null)
-                .setPositiveButton(R.string.configure, (ignored, which) -> configure()).create();
-        dialog.show();
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.network_setup, true);
+        TextView results = panel.status();
+        panel.action(R.string.configure, view -> {
+            dialog.dismiss();
+            configure();
+        });
+        panel.action(R.string.close, view -> dialog.dismiss());
+        panel.showDialog(dialog);
 
         boolean localThread = getPackageManager().hasSystemFeature("android.hardware.thread_network");
         String hardware = getString(localThread ? R.string.thread_hardware_present : R.string.thread_hardware_absent);
@@ -2051,7 +2061,7 @@ public class HomeActivity extends ComponentActivity {
         allowHttp.setText(R.string.allow_http);
         allowHttp.setChecked(settings.getBoolean("http", false) || (suggestedAddress.startsWith("http://127.0.0.1:")
                 && settings.getBoolean("local_ready", false)));
-        allowHttp.setButtonTintList(android.content.res.ColorStateList.valueOf(0xff23395b));
+        allowHttp.setButtonTintList(android.content.res.ColorStateList.valueOf(HomeVisual.NAVY));
         form.formInput(allowHttp);
         Button signIn = form.action(R.string.ha_sign_in, view -> {
             String address = url.getText().toString().trim();
@@ -3240,14 +3250,6 @@ public class HomeActivity extends ComponentActivity {
         field.setText(value);
         layout.formInput(field);
         return field;
-    }
-
-    private LinearLayout column(int paddingDp) {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int padding = Math.round(paddingDp * getResources().getDisplayMetrics().density);
-        layout.setPadding(padding, padding, padding, padding);
-        return layout;
     }
 
     @Override protected void onDestroy() {

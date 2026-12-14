@@ -1,13 +1,11 @@
 package org.homeruntime.tv;
 
 import android.app.Dialog;
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Handler;
@@ -15,7 +13,6 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.util.TypedValue;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -36,22 +33,12 @@ import org.homeruntime.tv.Kettle.HeatingPreset;
 import org.json.JSONObject;
 
 final class KettleSheet {
-    private static final int NAVY = 0xff0f1b35;
-    private static final int CREAM = 0xfff7f1e4;
-    private static final int CARD = 0xfffff9ed;
-    private static final int BORDER = 0xffddd5c5;
-    private static final int MUTED = 0xff666055;
-    private static final int GREEN = 0xff267346;
-    private static final int GREEN_SURFACE = 0xffe1f1e0;
-    private static final int PILL_RADIUS = 9999;
-    private static final int SHEET_SIDE_PADDING = 18;
-    private static final ColorStateList MODE_COLORS = new ColorStateList(new int[][]{
-            {android.R.attr.state_selected}, {-android.R.attr.state_enabled}, {}
-    }, new int[]{Color.WHITE, MUTED, NAVY});
+    private static final int SHEET_SIDE_PADDING = HomeVisual.TILE_RADIUS;
 
     private record HeatingMode(String option, int label, int icon) {}
 
     private final HomeActivity activity;
+    private final HomeVisual visual;
     private final Dialog dialog;
     private final BiConsumer<Kettle.Control, Object> change;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -67,12 +54,13 @@ final class KettleSheet {
 
     KettleSheet(HomeActivity activity, Dialog dialog, BiConsumer<Kettle.Control, Object> change) {
         this.activity = activity;
+        visual = new HomeVisual(activity);
         this.dialog = dialog;
         this.change = change;
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout sheet = column();
-        sheet.setBackground(shape(CREAM, 22, Color.TRANSPARENT));
+        sheet.setBackground(shape(visual.surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
         sheet.setClipToOutline(true);
         var scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
@@ -83,8 +71,8 @@ final class KettleSheet {
         body.setPadding(dp(SHEET_SIDE_PADDING), dp(14), dp(SHEET_SIDE_PADDING), dp(4));
         scroll.addView(body);
 
-        TextView title = text(R.string.kettle_sheet_title, 29, false);
-        title.setTypeface(Typeface.SERIF);
+        TextView title = text(R.string.kettle_sheet_title, HomeVisual.TITLE_SP, false);
+        title.setTypeface(HomeVisual.DISPLAY);
         ViewCompat.setAccessibilityHeading(title, true);
         centered(body, title, 0);
         connection = text(0, 13, false);
@@ -96,17 +84,17 @@ final class KettleSheet {
         centered(body, connection, 9);
         centered(body, text(R.string.kettle_sheet_current_temperature, 14, false), 9);
         temperature = text(0, 48, false);
-        temperature.setTypeface(Typeface.SERIF);
+        temperature.setTypeface(HomeVisual.DISPLAY);
         centered(body, temperature, 1);
 
         TextView modeTitle = text(R.string.kettle_sheet_heating_mode, 16, true);
         var heatIcon = AppCompatResources.getDrawable(activity, R.drawable.ic_kettle_heat).mutate();
         heatIcon.setBounds(0, 0, dp(18), dp(18));
-        heatIcon.setTint(NAVY);
+        heatIcon.setTint(visual.ink);
         modeTitle.setCompoundDrawablesRelative(heatIcon, null, null, null);
         modeTitle.setCompoundDrawablePadding(dp(7));
         ViewCompat.setAccessibilityHeading(modeTitle, true);
-        add(body, modeTitle, 12);
+        add(body, modeTitle, HomeVisual.SECTION_GAP);
         addHeatingModes(body);
 
         LinearLayout heating = card(body, R.string.kettle_sheet_heating_temperature);
@@ -125,7 +113,7 @@ final class KettleSheet {
         status.setPadding(0, dp(3), 0, dp(3));
         add(body, status, 6);
 
-        Button back = NordicPanel.backButton(activity, false, view -> dialog.dismiss());
+        Button back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
         var footer = new LinearLayout.LayoutParams(-1, -2);
         footer.setMargins(dp(SHEET_SIDE_PADDING), 0, dp(SHEET_SIDE_PADDING), dp(6));
         sheet.addView(back, footer);
@@ -187,10 +175,10 @@ final class KettleSheet {
         if (connectionLabel == label) return;
         connectionLabel = label;
         boolean online = label == R.string.kettle_sheet_connected;
-        int color = online ? GREEN : MUTED;
+        int color = online ? visual.successText : visual.muted;
         connection.setText(label);
         connection.setTextColor(color);
-        connection.setBackground(shape(online ? GREEN_SURFACE : CARD, 20, online ? 0xffb3d2b5 : BORDER));
+        connection.setBackground(shape(online ? visual.successSurface : visual.tonal, 20, Color.TRANSPARENT));
         var dot = shape(color, 4, Color.TRANSPARENT);
         dot.setBounds(0, 0, dp(7), dp(7));
         connection.setCompoundDrawablesRelative(dot, null, null, null);
@@ -204,25 +192,23 @@ final class KettleSheet {
         var segments = new LinearLayout(activity);
         segments.setBaselineAligned(false);
         segments.setPadding(dp(2), dp(2), dp(2), dp(2));
-        segments.setBackground(shape(CARD, PILL_RADIUS, BORDER));
+        segments.setBackground(shape(visual.tonal, HomeVisual.PILL_RADIUS, visual.border));
         segments.addView(coolButton, new LinearLayout.LayoutParams(0, -1, 1));
         segments.addView(warmButton, new LinearLayout.LayoutParams(0, -1, 1));
-        add(body, segments, 6);
+        add(body, segments, HomeVisual.CONTROL_GAP);
     }
 
     private Button modeButton(HeatingMode choice) {
         Button button = heatingModeControl();
         var screen = activity.getResources().getConfiguration();
-        boolean largeText = screen.fontScale > 1.3f;
-        boolean inline = !largeText && screen.screenWidthDp >= 420;
+        boolean inline = screen.fontScale <= 1.3f && screen.screenWidthDp >= 420;
         button.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
-        button.setMaxLines(largeText ? 2 : 1);
+        button.setMaxLines(2);
         button.setText(choice.label());
-        if (!largeText) button.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP);
         var icon = AppCompatResources.getDrawable(activity, choice.icon()).mutate();
         icon.setBounds(0, 0, dp(18), dp(18));
         button.setCompoundDrawablesRelative(inline ? icon : null, inline ? null : icon, null, null);
-        TextViewCompat.setCompoundDrawableTintList(button, MODE_COLORS);
+        TextViewCompat.setCompoundDrawableTintList(button, visual.controlText(false));
         button.setCompoundDrawablePadding(dp(4));
         button.setOnClickListener(view -> {
             if (!button.isSelected()) change.accept(Kettle.Control.KEEP_WARM_TYPE, choice.option());
@@ -268,13 +254,12 @@ final class KettleSheet {
             setOrientation(VERTICAL);
             setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             setPadding(dp(2), dp(4), dp(2), dp(5));
-            setMinimumHeight(dp(48));
+            setMinimumHeight(dp(HomeVisual.TOUCH_TARGET));
             setFocusable(true);
             var background = new StateListDrawable();
-            background.addState(new int[]{android.R.attr.state_focused}, shape(CARD, 10, NAVY));
-            background.addState(new int[0], shape(Color.TRANSPARENT, 10, Color.TRANSPARENT));
-            setBackground(new RippleDrawable(ColorStateList.valueOf(0x33557098), background,
-                    shape(Color.WHITE, 10, Color.TRANSPARENT)));
+            background.addState(new int[]{android.R.attr.state_focused}, shape(visual.tonal, HomeVisual.SMALL_RADIUS, visual.ink));
+            background.addState(new int[0], shape(Color.TRANSPARENT, HomeVisual.SMALL_RADIUS, Color.TRANSPARENT));
+            setBackground(visual.ripple(background, HomeVisual.SMALL_RADIUS));
 
             icon = new ImageView(activity);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -282,8 +267,8 @@ final class KettleSheet {
             icon.setImageResource(preset.icon);
             icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             var iconBackground = new StateListDrawable();
-            iconBackground.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, PILL_RADIUS, Color.TRANSPARENT));
-            iconBackground.addState(new int[0], shape(Color.TRANSPARENT, PILL_RADIUS, Color.TRANSPARENT));
+            iconBackground.addState(new int[]{android.R.attr.state_selected}, shape(visual.primary, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
+            iconBackground.addState(new int[0], shape(Color.TRANSPARENT, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
             icon.setBackground(iconBackground);
             addView(icon, new LayoutParams(dp(36), dp(36)));
 
@@ -319,10 +304,10 @@ final class KettleSheet {
             setEnabled(enabled);
             setSelected(selected);
             icon.setSelected(selected);
-            underline.setBackgroundColor(selected ? NAVY : Color.TRANSPARENT);
-            icon.setColorFilter(selected ? Color.WHITE : enabled ? NAVY : MUTED);
-            degrees.setTextColor(enabled || selected ? NAVY : MUTED);
-            name.setTextColor(enabled || selected ? NAVY : MUTED);
+            underline.setBackgroundColor(selected ? visual.primary : Color.TRANSPARENT);
+            icon.setColorFilter(selected ? visual.onPrimary : enabled ? visual.ink : visual.muted);
+            degrees.setTextColor(enabled || selected ? visual.ink : visual.muted);
+            name.setTextColor(enabled || selected ? visual.ink : visual.muted);
         }
     }
 
@@ -369,13 +354,13 @@ final class KettleSheet {
                     float right = getWidth() - getPaddingRight();
                     float centerY = thumb.exactCenterY() + getPaddingTop();
                     float halfHeight = dp(4) / 2f;
-                    trackPaint.setColor(BORDER);
+                    trackPaint.setColor(visual.border);
                     canvas.drawRoundRect(left, centerY - halfHeight, right, centerY + halfHeight,
                             halfHeight, halfHeight, trackPaint);
                     if (showThumb) {
                         float centerX = thumb.exactCenterX() + left - getThumbOffset();
                         float origin = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? right : left;
-                        trackPaint.setColor(NAVY);
+                        trackPaint.setColor(visual.primary);
                         canvas.drawRoundRect(Math.min(origin, centerX), centerY - halfHeight,
                                 Math.max(origin, centerX), centerY + halfHeight, halfHeight, halfHeight, trackPaint);
                     }
@@ -400,7 +385,7 @@ final class KettleSheet {
             bar.setPaddingRelative(inset, 0, inset, 0);
             bar.setTickMark(null);
             bar.setProgressDrawable(null);
-            var thumb = shape(NAVY, 12, Color.WHITE);
+            var thumb = shape(visual.primary, 12, visual.surface);
             thumb.setSize(dp(18), dp(18));
             bar.setThumb(thumb);
             bar.setThumbTintList(null);
@@ -419,7 +404,7 @@ final class KettleSheet {
             if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) {
                 TextView continuous = text(R.string.kettle_sheet_continuous, 12, false);
                 continuous.setGravity(Gravity.END);
-                continuous.setTextColor(MUTED);
+                continuous.setTextColor(visual.muted);
                 continuous.setEnabled(false);
                 continuous.setContentDescription(activity.getString(R.string.kettle_sheet_continuous_unavailable));
                 add(card, continuous, 0);
@@ -526,22 +511,15 @@ final class KettleSheet {
     private Button heatingModeControl() {
         Button button = new Button(activity);
         button.setTextSize(13);
-        button.setTextColor(MODE_COLORS);
+        button.setTextColor(visual.controlText(false));
         button.setAllCaps(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(44));
+        button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         button.setMinimumHeight(0);
         button.setStateListAnimator(null);
         button.setGravity(Gravity.CENTER);
-        var background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_selected, android.R.attr.state_focused},
-                shape(NAVY, PILL_RADIUS, 0xff94aac8));
-        background.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, PILL_RADIUS, Color.TRANSPARENT));
-        background.addState(new int[]{android.R.attr.state_focused}, shape(CARD, PILL_RADIUS, NAVY));
-        background.addState(new int[0], shape(Color.TRANSPARENT, PILL_RADIUS, Color.TRANSPARENT));
-        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33557098), background,
-                shape(Color.WHITE, PILL_RADIUS, Color.TRANSPARENT)));
+        button.setBackground(visual.controlBackground(false, false, HomeVisual.PILL_RADIUS));
         return button;
     }
 
@@ -553,9 +531,7 @@ final class KettleSheet {
 
     private LinearLayout card(LinearLayout parent, int label) {
         var card = column();
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
-        card.setBackground(shape(CARD, 14, BORDER));
-        add(parent, card, 12);
+        add(parent, card, HomeVisual.SECTION_GAP);
         var heading = text(label, 17, true);
         ViewCompat.setAccessibilityHeading(heading, true);
         add(card, heading, 0);
@@ -566,7 +542,7 @@ final class KettleSheet {
         var view = new TextView(activity);
         if (label != 0) view.setText(label);
         view.setTextSize(size);
-        view.setTextColor(NAVY);
+        view.setTextColor(visual.ink);
         if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return view;
     }
@@ -585,11 +561,7 @@ final class KettleSheet {
     }
 
     private GradientDrawable shape(int fill, int radius, int stroke) {
-        var shape = new GradientDrawable();
-        shape.setColor(fill);
-        shape.setCornerRadius(dp(radius));
-        if (stroke != Color.TRANSPARENT) shape.setStroke(dp(1), stroke);
-        return shape;
+        return visual.shape(fill, radius, stroke);
     }
 
     private int dp(int value) {
