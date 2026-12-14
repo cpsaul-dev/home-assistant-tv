@@ -2,11 +2,11 @@ package org.homeruntime.tv;
 
 import android.app.Dialog;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
-import android.graphics.drawable.ClipDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
@@ -15,6 +15,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.util.TypedValue;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.ImageView;
@@ -77,9 +78,9 @@ final class KettleSheet {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(dp(14));
-        sheet.addView(scroll, new LinearLayout.LayoutParams(-1, -1));
+        sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout body = column();
-        body.setPadding(dp(SHEET_SIDE_PADDING), dp(15), dp(SHEET_SIDE_PADDING), dp(8));
+        body.setPadding(dp(SHEET_SIDE_PADDING), dp(14), dp(SHEET_SIDE_PADDING), dp(4));
         scroll.addView(body);
 
         TextView title = text(R.string.kettle_sheet_title, 29, false);
@@ -92,8 +93,8 @@ final class KettleSheet {
         connection.setGravity(Gravity.CENTER);
         connection.setCompoundDrawablePadding(dp(6));
         connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        centered(body, connection, 12);
-        centered(body, text(R.string.kettle_sheet_current_temperature, 14, false), 12);
+        centered(body, connection, 9);
+        centered(body, text(R.string.kettle_sheet_current_temperature, 14, false), 9);
         temperature = text(0, 48, false);
         temperature.setTypeface(Typeface.SERIF);
         centered(body, temperature, 1);
@@ -105,14 +106,14 @@ final class KettleSheet {
         modeTitle.setCompoundDrawablesRelative(heatIcon, null, null, null);
         modeTitle.setCompoundDrawablePadding(dp(7));
         ViewCompat.setAccessibilityHeading(modeTitle, true);
-        add(body, modeTitle, 14);
+        add(body, modeTitle, 12);
         addHeatingModes(body);
 
         LinearLayout heating = card(body, R.string.kettle_sheet_heating_temperature);
+        addPresets(heating);
         heatingTemperature = new Slider(heating, Kettle.Control.KEEP_WARM_TEMPERATURE,
                 R.string.kettle_sheet_maintenance_temperature);
-        addPresets(heating);
-        add(heating, heatingTemperature.readout, 8);
+        add(heating, heatingTemperature.readout, 4);
 
         LinearLayout keepWarm = card(body, R.string.kettle_short_temperature);
         duration = new Slider(keepWarm, Kettle.Control.KEEP_WARM_TIME_LIMIT, R.string.kettle_sheet_duration);
@@ -125,7 +126,9 @@ final class KettleSheet {
         add(body, status, 6);
 
         Button back = NordicPanel.backButton(activity, false, view -> dialog.dismiss());
-        add(body, back, 8);
+        var footer = new LinearLayout.LayoutParams(-1, -2);
+        footer.setMargins(dp(SHEET_SIDE_PADDING), 0, dp(SHEET_SIDE_PADDING), dp(6));
+        sheet.addView(back, footer);
         dialog.setContentView(sheet);
     }
 
@@ -200,21 +203,25 @@ final class KettleSheet {
         Button warmButton = modeButton(warm);
         var segments = new LinearLayout(activity);
         segments.setBaselineAligned(false);
-        var first = new LinearLayout.LayoutParams(0, -1, 1);
-        first.setMarginEnd(dp(8));
-        segments.addView(coolButton, first);
+        segments.setPadding(dp(2), dp(2), dp(2), dp(2));
+        segments.setBackground(shape(CARD, PILL_RADIUS, BORDER));
+        segments.addView(coolButton, new LinearLayout.LayoutParams(0, -1, 1));
         segments.addView(warmButton, new LinearLayout.LayoutParams(0, -1, 1));
         add(body, segments, 6);
     }
 
     private Button modeButton(HeatingMode choice) {
         Button button = heatingModeControl();
-        button.setPaddingRelative(dp(8), dp(9), dp(8), dp(9));
-        button.setSingleLine(false);
+        var screen = activity.getResources().getConfiguration();
+        boolean largeText = screen.fontScale > 1.3f;
+        boolean inline = !largeText && screen.screenWidthDp >= 420;
+        button.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
+        button.setMaxLines(largeText ? 2 : 1);
         button.setText(choice.label());
+        if (!largeText) button.setAutoSizeTextTypeUniformWithConfiguration(10, 12, 1, TypedValue.COMPLEX_UNIT_SP);
         var icon = AppCompatResources.getDrawable(activity, choice.icon()).mutate();
         icon.setBounds(0, 0, dp(18), dp(18));
-        button.setCompoundDrawablesRelative(null, icon, null, null);
+        button.setCompoundDrawablesRelative(inline ? icon : null, inline ? null : icon, null, null);
         TextViewCompat.setCompoundDrawableTintList(button, MODE_COLORS);
         button.setCompoundDrawablePadding(dp(4));
         button.setOnClickListener(view -> {
@@ -330,6 +337,7 @@ final class KettleSheet {
         private final LinearLayout readout;
         private final TextView value;
         private final SeekBar bar;
+        private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Runnable commit = this::commitDraft;
         private double[] stops = {};
         private boolean[] selectable = {};
@@ -340,6 +348,7 @@ final class KettleSheet {
         private boolean tracking;
         private boolean dirty;
         private boolean cancelled;
+        private boolean showThumb;
 
         @android.annotation.SuppressLint("AppCompatCustomView")
         Slider(LinearLayout card, Kettle.Control control, int label) {
@@ -354,6 +363,25 @@ final class KettleSheet {
             if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) add(card, readout, 8);
 
             bar = new SeekBar(activity) {
+                @Override protected synchronized void onDraw(Canvas canvas) {
+                    var thumb = getThumb().getBounds();
+                    float left = getPaddingLeft();
+                    float right = getWidth() - getPaddingRight();
+                    float centerY = thumb.exactCenterY() + getPaddingTop();
+                    float halfHeight = dp(4) / 2f;
+                    trackPaint.setColor(BORDER);
+                    canvas.drawRoundRect(left, centerY - halfHeight, right, centerY + halfHeight,
+                            halfHeight, halfHeight, trackPaint);
+                    if (showThumb) {
+                        float centerX = thumb.exactCenterX() + left - getThumbOffset();
+                        float origin = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? right : left;
+                        trackPaint.setColor(NAVY);
+                        canvas.drawRoundRect(Math.min(origin, centerX), centerY - halfHeight,
+                                Math.max(origin, centerX), centerY + halfHeight, halfHeight, halfHeight, trackPaint);
+                    }
+                    super.onDraw(canvas);
+                }
+
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     if (event.getActionMasked() != MotionEvent.ACTION_CANCEL) return super.dispatchTouchEvent(event);
                     cancelled = true;
@@ -365,25 +393,29 @@ final class KettleSheet {
                 }
             };
             bar.setContentDescription(activity.getString(label));
-            bar.setPaddingRelative(dp(10), 0, dp(10), 0);
             int columns = presetColumns(activity.getResources().getConfiguration());
-            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && columns == HeatingPreset.values().length) {
-                bar.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-                    int inset = (right - left) / (2 * columns);
-                    if (inset > 0 && inset != bar.getPaddingStart()) bar.setPaddingRelative(inset, 0, inset, 0);
-                });
-            }
-            bar.setSplitTrack(false);
+            boolean alignPresets = control == Kettle.Control.KEEP_WARM_TEMPERATURE
+                    && columns == HeatingPreset.values().length;
+            int inset = alignPresets ? 0 : dp(10);
+            bar.setPaddingRelative(inset, 0, inset, 0);
             bar.setTickMark(null);
-            bar.setProgressDrawable(sliderTrack());
-            bar.setProgressBackgroundTintList(ColorStateList.valueOf(BORDER));
+            bar.setProgressDrawable(null);
             var thumb = shape(NAVY, 12, Color.WHITE);
             thumb.setSize(dp(18), dp(18));
             bar.setThumb(thumb);
             bar.setThumbTintList(null);
             bar.setThumbOffset(dp(9));
             bar.setOnSeekBarChangeListener(this);
-            card.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
+            if (alignPresets) {
+                var trackRow = new LinearLayout(activity);
+                trackRow.setClipChildren(false);
+                trackRow.addView(new Space(activity), new LinearLayout.LayoutParams(0, 1, 1));
+                trackRow.addView(bar, new LinearLayout.LayoutParams(0, dp(44), (columns - 1) * 2));
+                trackRow.addView(new Space(activity), new LinearLayout.LayoutParams(0, 1, 1));
+                card.addView(trackRow, new LinearLayout.LayoutParams(-1, dp(44)));
+            } else {
+                card.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
+            }
             if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) {
                 TextView continuous = text(R.string.kettle_sheet_continuous, 12, false);
                 continuous.setGravity(Gravity.END);
@@ -447,8 +479,9 @@ final class KettleSheet {
                     : activity.getString(R.string.home_tile_unavailable);
             NordicPanel.updateText(value, label);
             ViewCompat.setStateDescription(bar, label);
+            showThumb = onScale;
             bar.getThumb().setAlpha(onScale ? 255 : 0);
-            bar.setProgressTintList(ColorStateList.valueOf(onScale ? NAVY : Color.TRANSPARENT));
+            bar.invalidate();
         }
 
         @Override public void onStartTrackingTouch(SeekBar bar) {
@@ -497,18 +530,18 @@ final class KettleSheet {
         button.setAllCaps(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(48));
+        button.setMinHeight(dp(44));
         button.setMinimumHeight(0);
         button.setStateListAnimator(null);
         button.setGravity(Gravity.CENTER);
         var background = new StateListDrawable();
         background.addState(new int[]{android.R.attr.state_selected, android.R.attr.state_focused},
-                shape(NAVY, 14, 0xff94aac8));
-        background.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, 14, Color.TRANSPARENT));
-        background.addState(new int[]{android.R.attr.state_focused}, shape(CARD, 14, NAVY));
-        background.addState(new int[0], shape(CARD, 14, BORDER));
+                shape(NAVY, PILL_RADIUS, 0xff94aac8));
+        background.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, PILL_RADIUS, Color.TRANSPARENT));
+        background.addState(new int[]{android.R.attr.state_focused}, shape(CARD, PILL_RADIUS, NAVY));
+        background.addState(new int[0], shape(Color.TRANSPARENT, PILL_RADIUS, Color.TRANSPARENT));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33557098), background,
-                shape(Color.WHITE, 14, Color.TRANSPARENT)));
+                shape(Color.WHITE, PILL_RADIUS, Color.TRANSPARENT)));
         return button;
     }
 
@@ -520,27 +553,13 @@ final class KettleSheet {
 
     private LinearLayout card(LinearLayout parent, int label) {
         var card = column();
-        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
         card.setBackground(shape(CARD, 14, BORDER));
         add(parent, card, 12);
         var heading = text(label, 17, true);
         ViewCompat.setAccessibilityHeading(heading, true);
         add(card, heading, 0);
         return card;
-    }
-
-    private LayerDrawable sliderTrack() {
-        var track = new LayerDrawable(new android.graphics.drawable.Drawable[]{
-                shape(BORDER, 2, Color.TRANSPARENT),
-                new ClipDrawable(shape(NAVY, 2, Color.TRANSPARENT), Gravity.START, ClipDrawable.HORIZONTAL)
-        });
-        track.setId(0, android.R.id.background);
-        track.setId(1, android.R.id.progress);
-        for (int layer = 0; layer < track.getNumberOfLayers(); layer++) {
-            track.setLayerHeight(layer, dp(4));
-            track.setLayerGravity(layer, Gravity.CENTER_VERTICAL | Gravity.FILL_HORIZONTAL);
-        }
-        return track;
     }
 
     private TextView text(int label, int size, boolean bold) {

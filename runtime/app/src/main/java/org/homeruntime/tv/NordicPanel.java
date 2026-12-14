@@ -1,5 +1,6 @@
 package org.homeruntime.tv;
 
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -40,8 +41,15 @@ final class NordicPanel {
     private ScrollView dashboardScroll;
     private ScrollView compactDialogScroll;
     private View roomDrawer;
-    private View roomShade;
     private View roomDismissArea;
+    private ValueAnimator roomAnimation;
+    private float roomProgress;
+    private int roomSurfaceWidth;
+    private int roomActionsOffset;
+    private int roomDrawerWidth;
+    private int roomFadeWidth;
+    private int roomDirection;
+    private int roomEdge;
 
     NordicPanel(Activity activity, int title) {
         this(activity, title, false);
@@ -345,16 +353,16 @@ final class NordicPanel {
         button.setContentDescription(accessibleLabel);
         button.setTooltipText(accessibleLabel);
         button.setMinimumHeight(0);
-        button.setMinHeight(dp(isTelevision() ? 48 : 42));
+        button.setMinHeight(dp(isTelevision() ? 48 : 40));
         button.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
         roomIcon(button, image);
         int fill = active ? 0xff18283f : 0xfffff8ee;
         int textColor = active ? Color.WHITE : INK;
-        var focused = shape(fill);
+        var focused = shape(fill, dp(9999));
         focused.setStroke(dp(2), active ? 0xff819dc2 : INK_BLUE);
         var background = new StateListDrawable();
         background.addState(new int[]{android.R.attr.state_focused}, focused);
-        background.addState(new int[0], shape(fill));
+        background.addState(new int[0], shape(fill, dp(9999)));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40819dc2), background, null));
         button.setTextColor(textColor);
         androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(button, ColorStateList.valueOf(textColor));
@@ -389,76 +397,109 @@ final class NordicPanel {
         return choice;
     }
 
-    void setRoomDrawer(View drawer, int widthDp, int fadeWidthDp, Runnable dismissOnOutsideTap) {
+    void prepareRoomDrawer(int widthDp, int fadeWidthDp, boolean phone) {
         if (dashboardScroll == null || !(dashboardScroll.getParent() instanceof FrameLayout layers)) return;
-        boolean phone = !isTelevision() && activity.getResources().getConfiguration().smallestScreenWidthDp < 600;
-        // On phones the drawer is anchored to the physical left-edge swipe.
+        // The phone gesture always starts at the physical left edge.
         @android.annotation.SuppressLint("RtlHardcoded")
-        int drawerEdge = phone ? Gravity.LEFT : Gravity.START;
-        boolean fromLeft = phone || layers.getLayoutDirection() != View.LAYOUT_DIRECTION_RTL;
-        View shade = drawer == null ? null : createRoomShade(widthDp, fadeWidthDp, fromLeft);
-        var slide = new android.transition.Slide(drawerEdge);
-        if (roomDrawer != null) slide.addTarget(roomDrawer);
-        if (drawer != null) slide.addTarget(drawer);
-        // The shade changes opacity in screen coordinates while the drawer slides over it.
-        var fade = new android.transition.Fade();
-        if (roomShade != null) fade.addTarget(roomShade);
-        if (shade != null) fade.addTarget(shade);
-        var transform = new android.transition.ChangeTransform().addTarget(dashboardScroll);
-        if (isTelevision() && homeActions != null) transform.addTarget(homeActions);
-        var transition = new android.transition.TransitionSet()
-                .addTransition(transform)
-                .addTransition(slide)
-                .addTransition(fade)
-                .setDuration(180);
-        android.transition.TransitionManager.beginDelayedTransition(layers, transition);
-        if (roomDismissArea != null) {
-            layers.removeView(roomDismissArea);
-            roomDismissArea = null;
-        }
-        if (roomDrawer != null) layers.removeView(roomDrawer);
-        if (roomShade != null) layers.removeView(roomShade);
-        roomDrawer = drawer;
-        roomShade = shade;
-        if (drawer != null) {
-            if (phone && dismissOnOutsideTap != null) {
-                roomDismissArea = new View(activity);
-                roomDismissArea.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                roomDismissArea.setOnClickListener(view -> dismissOnOutsideTap.run());
-                layers.addView(roomDismissArea, new FrameLayout.LayoutParams(-1, -1));
-            }
-            layers.addView(shade, new FrameLayout.LayoutParams(dp(widthDp) + dp(fadeWidthDp), -1,
-                    Gravity.TOP | drawerEdge));
-            layers.addView(drawer, new FrameLayout.LayoutParams(dp(widthDp), -1,
-                    Gravity.TOP | drawerEdge));
-        }
-        int direction = fromLeft ? 1 : -1;
-        // A separate gutter keeps the title clear of the TV drawer without compressing its fade.
-        int offset = dp(widthDp + (drawer != null && isTelevision() ? 16 : 0));
-        dashboardScroll.setTranslationX(direction * offset);
-        if (isTelevision() && homeActions != null) {
-            int extra = drawer == null ? 0 : Math.max(0, homeActions.getWidth() + dp(56) - offset);
-            homeActions.setTranslationX(direction * extra);
-        }
-        dashboardScroll.setDescendantFocusability(drawer == null
-                ? android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS : android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
-        if (roomRail != null) roomRail.setVisibility(drawer == null ? View.VISIBLE : View.GONE);
+        int edge = phone ? Gravity.LEFT : Gravity.START;
+        roomEdge = edge;
+        boolean fromLeft = phone
+                || activity.getResources().getConfiguration().getLayoutDirection() != View.LAYOUT_DIRECTION_RTL;
+        roomDirection = fromLeft ? 1 : -1;
+        roomDrawerWidth = dp(widthDp);
+        roomFadeWidth = dp(fadeWidthDp);
+        roomSurfaceWidth = roomDrawerWidth + roomFadeWidth;
     }
 
-    private View createRoomShade(int widthDp, int fadeWidthDp, boolean fromLeft) {
+    void openRoomDrawer(View drawer, Runnable dismissOnOutsideTap) {
+        if (roomDrawerWidth == 0 || !(dashboardScroll.getParent() instanceof FrameLayout layers)) return;
+        stopRoomAnimation();
+        removeRoomLayers(layers);
+        roomActionsOffset = isTelevision() && homeActions != null
+                ? Math.max(0, homeActions.getWidth() + dp(56) - roomSurfaceWidth) : 0;
+        var surface = new FrameLayout(activity);
+        var shade = createRoomShade(roomDirection > 0);
+        surface.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+        surface.addView(drawer, new FrameLayout.LayoutParams(roomDrawerWidth, -1, Gravity.TOP | roomEdge));
+        roomDrawer = surface;
+        if (!isTelevision()) {
+            roomDismissArea = new View(activity);
+            roomDismissArea.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            roomDismissArea.setOnClickListener(view -> dismissOnOutsideTap.run());
+            layers.addView(roomDismissArea, new FrameLayout.LayoutParams(-1, -1));
+        }
+        // The list and gradient leave the window as one view.
+        layers.addView(surface, new FrameLayout.LayoutParams(roomSurfaceWidth, -1, Gravity.TOP | roomEdge));
+        dashboardScroll.setDescendantFocusability(android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        if (roomRail != null) roomRail.setVisibility(View.INVISIBLE);
+        applyRoomProgress(roomProgress);
+        animateRoomTo(1f, null);
+    }
+
+    void closeRoomDrawer(Runnable closed) {
+        if (dashboardScroll == null || !(dashboardScroll.getParent() instanceof FrameLayout layers)
+                || roomDrawer == null) {
+            closed.run();
+            return;
+        }
+        animateRoomTo(0f, () -> {
+            removeRoomLayers(layers);
+            dashboardScroll.setDescendantFocusability(android.view.ViewGroup.FOCUS_AFTER_DESCENDANTS);
+            if (roomRail != null) roomRail.setVisibility(View.VISIBLE);
+            closed.run();
+        });
+    }
+
+    private void stopRoomAnimation() {
+        var running = roomAnimation;
+        roomAnimation = null;
+        if (running != null) running.cancel();
+    }
+
+    private void animateRoomTo(float end, Runnable finished) {
+        stopRoomAnimation();
+        var animation = ValueAnimator.ofFloat(roomProgress, end);
+        roomAnimation = animation;
+        animation.setDuration(Math.round(180 * Math.abs(end - roomProgress)));
+        animation.addUpdateListener(value -> applyRoomProgress((float) value.getAnimatedValue()));
+        animation.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator ended) {
+                if (roomAnimation != ended) return;
+                roomAnimation = null;
+                if (finished != null) finished.run();
+            }
+        });
+        animation.start();
+    }
+
+    private void applyRoomProgress(float progress) {
+        roomProgress = progress;
+        dashboardScroll.setTranslationX(roomDirection * roomSurfaceWidth * progress);
+        if (homeActions != null) homeActions.setTranslationX(roomDirection * roomActionsOffset * progress);
+        roomDrawer.setTranslationX(roomDirection * roomSurfaceWidth * (progress - 1f));
+    }
+
+    private void removeRoomLayers(FrameLayout layers) {
+        if (roomDismissArea != null) layers.removeView(roomDismissArea);
+        if (roomDrawer != null) layers.removeView(roomDrawer);
+        roomDismissArea = null;
+        roomDrawer = null;
+    }
+
+    private View createRoomShade(boolean fromLeft) {
         int translucent = 0x80101722;
         var shade = new LinearLayout(activity);
         shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         shade.setLayoutDirection(fromLeft ? View.LAYOUT_DIRECTION_LTR : View.LAYOUT_DIRECTION_RTL);
         var solid = new View(activity);
         solid.setBackgroundColor(translucent);
-        shade.addView(solid, new LinearLayout.LayoutParams(dp(widthDp), -1));
+        shade.addView(solid, new LinearLayout.LayoutParams(roomDrawerWidth, -1));
         var gradient = new View(activity);
         gradient.setBackground(new GradientDrawable(
                 fromLeft ? GradientDrawable.Orientation.LEFT_RIGHT : GradientDrawable.Orientation.RIGHT_LEFT,
                 new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
                         0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
-        shade.addView(gradient, new LinearLayout.LayoutParams(dp(fadeWidthDp), -1));
+        shade.addView(gradient, new LinearLayout.LayoutParams(roomFadeWidth, -1));
         return shade;
     }
 
@@ -494,7 +535,8 @@ final class NordicPanel {
         if (dashboardScroll == null) return false;
         int[] location = new int[2];
         dashboardScroll.getLocationOnScreen(location);
-        float distance = fromLeft ? screenX - location[0] : location[0] + dashboardScroll.getWidth() - screenX;
+        int left = location[0] - Math.round(dashboardScroll.getTranslationX());
+        float distance = fromLeft ? screenX - left : left + dashboardScroll.getWidth() - screenX;
         return distance >= 0 && distance < dp(36);
     }
 
@@ -1168,6 +1210,10 @@ final class NordicPanel {
     }
 
     void showCompactDialog(android.app.Dialog dialog, int headingSize) {
+        showCompactDialog(dialog, headingSize, 0);
+    }
+
+    void showCompactDialog(android.app.Dialog dialog, int headingSize, int fixedHeightDp) {
         updateBackContrast(quickHome);
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
         heading.setTextSize(headingSize);
@@ -1180,7 +1226,13 @@ final class NordicPanel {
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
             window.setDimAmount(0.24f);
-            resizeCompactDialog(dialog);
+            if (fixedHeightDp > 0) {
+                var screen = activity.getResources().getConfiguration();
+                window.setLayout(dp(Math.min(360, screen.screenWidthDp - 32)),
+                        dp(Math.min(fixedHeightDp, screen.screenHeightDp - 40)));
+            } else {
+                resizeCompactDialog(dialog);
+            }
         }
         dialog.show();
     }
@@ -1420,13 +1472,16 @@ final class NordicPanel {
         int end = content.getPaddingEnd();
         // Keep the dashboard column between strips, and let each strip span the viewport.
         LinearLayout section = null;
+        LinearLayout firstSection = null;
+        var stripContents = new java.util.ArrayList<View>();
         while (content.getChildCount() > 0) {
             View child = content.getChildAt(0);
             var childPlacement = (LinearLayout.LayoutParams) child.getLayoutParams();
             content.removeViewAt(0);
             if (child instanceof HorizontalScrollView strip) {
-                strip.getChildAt(0).setPaddingRelative(
-                        roomRail == null ? start : start + placement.getMarginStart(), 0, end, 0);
+                var stripContent = strip.getChildAt(0);
+                stripContent.setPaddingRelative(start, 0, end, 0);
+                stripContents.add(stripContent);
                 childPlacement.width = LinearLayout.LayoutParams.MATCH_PARENT;
                 dashboard.addView(strip, childPlacement);
                 section = null;
@@ -1440,9 +1495,21 @@ final class NordicPanel {
                     var sectionPlacement = new FrameLayout.LayoutParams(placement);
                     sectionPlacement.topMargin = 0;
                     sectionFrame.addView(section, sectionPlacement);
+                    if (firstSection == null) firstSection = section;
                 }
                 section.addView(child, childPlacement);
             }
+        }
+        if (firstSection != null && !stripContents.isEmpty()) {
+            firstSection.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                // The strips scroll edge to edge, but their first items align with the title.
+                int columnStart = view.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                        ? dashboard.getWidth() - right : left;
+                int stripStart = columnStart + start;
+                for (var stripContent : stripContents) {
+                    if (stripContent.getPaddingStart() != stripStart) stripContent.setPaddingRelative(stripStart, 0, end, 0);
+                }
+            });
         }
     }
 

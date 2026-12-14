@@ -299,3 +299,10 @@ Emulador en español con Home Assistant simulado. Las capturas confirmaron el mo
 - [x] Guardar, reabrir y desactivar un horario semanal de limpieza mediante la API de automatizaciones con Home Assistant simulado.
 - [x] Abrir el mapa actual y una limpieza anterior desde sus entidades Dreame simuladas. El historial muestra los datos de superficie y duración de esa limpieza.
 - [x] Verificar compilación release, lint, 14 pruebas unitarias, firma y actualización de 0.3.41 a 0.3.42 en el emulador sin reinstalación.
+
+## Hogar 0.3.43 · Estabilidad de las tarjetas y cortina de Habitaciones
+
+- [x] Comprobar el relleno bajo el indicador del hervidor y que el texto de los modos conserva margen dentro de la píldora activa. «Volver» sigue visible al desplazar la tarjeta.
+- [x] Simular un fallo breve al leer el robot y comprobar que el tamaño de la tarjeta y el último estado visible se conservan.
+- [x] En móvil y tablet, comprobar que el degradado se mueve con la cortina y que «Casa» y «Todo» conservan su margen desde el final del degradado. Verificar el cierre por gesto y con Atrás.
+- [x] Verificar compilación release, lint, 14 pruebas unitarias, firma y actualización de 0.3.42 a 0.3.43 en el emulador sin reinstalación.

@@ -99,6 +99,9 @@ final class RobotPanel {
     private boolean reading;
     private boolean busy;
     private boolean readAttempted;
+    private int failedReads;
+    private String requestedSpeed;
+    private long confirmPowerBy;
     private int generation;
     private boolean powerTracking;
     private boolean powerDirty;
@@ -258,17 +261,11 @@ final class RobotPanel {
         add(toolsRow, 3);
         feedback = text(13, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        feedback.setVisibility(View.GONE);
+        feedback.setMinLines(2);
+        feedback.setVisibility(View.INVISIBLE);
         add(feedback, 6);
         var back = NordicPanel.backButton(activity, false, view -> dialog.dismiss());
         add(back, 10);
-        panel.content.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
-            if (bottom - top != oldBottom - oldTop && dialog.isShowing()) {
-                view.post(() -> {
-                    if (dialog.isShowing()) panel.resizeCompactDialog(dialog);
-                });
-            }
-        });
         dialog.setOnDismissListener(ignored -> {
             handler.removeCallbacks(poll);
             clearPowerEdit();
@@ -277,7 +274,7 @@ final class RobotPanel {
 
     void show() {
         render();
-        panel.showCompactDialog(dialog, 26);
+        panel.showCompactDialog(dialog, 26, 680);
         load(null);
     }
 
@@ -290,7 +287,6 @@ final class RobotPanel {
         if (scope != RobotVacuum.Scope.ALL && selectedTargets.isEmpty()) {
             setFeedback(scope == RobotVacuum.Scope.ROOMS
                     ? R.string.robot_select_rooms : R.string.robot_select_zones);
-            panel.resizeCompactDialog(dialog);
             feedback.post(() -> feedback.requestRectangleOnScreen(
                     new android.graphics.Rect(0, 0, feedback.getWidth(), feedback.getHeight())));
             return;
@@ -310,10 +306,11 @@ final class RobotPanel {
         handler.removeCallbacks(poll);
         int request = ++generation;
         boolean sendsMode = action != null && requestedMode != null && confirmModeBy == 0;
+        boolean sendsPower = action != null && requestedSpeed != null && confirmPowerBy == 0;
         reading = true;
         busy = action != null;
         if (observation == null) setFeedback(R.string.robot_loading);
-        if (busy) render();
+        if (sendsMode) renderModes(true);
         var previous = observation;
         boolean readDetails = !reachable || previous == null || requestedMode != null
                 || SystemClock.elapsedRealtime() >= nextDetailsRead;
@@ -343,10 +340,16 @@ final class RobotPanel {
                 busy = false;
                 reading = false;
                 readAttempted = true;
-                reachable = sameConnection && updated != null;
+                reachable = sameConnection && updated != null
+                        && RobotVacuum.Command.LOCATE.available(updated.state());
+                failedReads = reachable ? 0 : failedReads + 1;
+                if (!reachable && sameConnection && action == null && observation != null && failedReads == 1) {
+                    if (!toolsOpen) handler.postDelayed(poll, 800);
+                    return;
+                }
                 if (reachable) observation = updated;
                 else clearPowerEdit();
-                long now = android.os.SystemClock.elapsedRealtime();
+                long now = SystemClock.elapsedRealtime();
                 if (reachable && readDetails) nextDetailsRead = now + 24_000;
                 if (sendsMode && sent) confirmModeBy = now + 5_000;
                 if (requestedMode != null && (!sameConnection || (sendsMode && !sent)
@@ -355,11 +358,18 @@ final class RobotPanel {
                     requestedMode = null;
                     confirmModeBy = 0;
                 }
+                if (sendsPower && sent) confirmPowerBy = now + 5_000;
+                if (requestedSpeed != null && (!sameConnection || (sendsPower && !sent)
+                        || (reachable && requestedSpeed.equals(observation.attributes().optString("fan_speed")))
+                        || (confirmPowerBy != 0 && now >= confirmPowerBy))) {
+                    requestedSpeed = null;
+                    confirmPowerBy = 0;
+                }
                 if (action != null && !sent) setFeedback(R.string.robot_command_error);
                 else if (!reachable) setFeedback(R.string.robot_read_error);
                 else if (!hasSelectionHint()) setFeedback(0);
                 render();
-                if (sameConnection && !toolsOpen) handler.postDelayed(poll, sent || requestedMode != null ? 1_500 : 8_000);
+                if (sameConnection && !toolsOpen) handler.postDelayed(poll, sent || requestedMode != null || requestedSpeed != null ? 1_500 : 8_000);
             });
         });
     }
@@ -368,7 +378,7 @@ final class RobotPanel {
         if (feedbackMessage == message) return;
         feedbackMessage = message;
         if (message != 0) NordicPanel.updateText(feedback, activity.getText(message));
-        feedback.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+        feedback.setVisibility(message == 0 ? View.INVISIBLE : View.VISIBLE);
     }
 
     private void clearSelectionHint() {
@@ -381,9 +391,9 @@ final class RobotPanel {
 
     private void render() {
         var current = observation == null ? null : observation.state();
-        boolean ready = current != null && reachable && !busy && RobotVacuum.Command.LOCATE.available(current);
-        String robotState = readAttempted && !reachable ? "unavailable"
-                : current == null ? device.state() : current.optString("state");
+        boolean ready = current != null && reachable && RobotVacuum.Command.LOCATE.available(current);
+        String robotState = current != null ? current.optString("state")
+                : readAttempted ? "unavailable" : device.state();
         renderBadge(robotState);
         String charge = observation == null ? "" : observation.battery();
         iconLabel(battery, activity.getString(R.string.robot_battery, charge.isEmpty() ? "—" : charge),
@@ -407,7 +417,7 @@ final class RobotPanel {
         if (!canRepeat) repeat = 1;
         scopes.forEach((choice, button) -> {
             button.setSelected(choice == scope);
-            button.setEnabled(!busy && current != null);
+            button.setEnabled(current != null);
         });
         passes.forEach((count, button) -> {
             button.setEnabled(ready && (count == 1 || canRepeat));
@@ -496,7 +506,6 @@ final class RobotPanel {
         selectedTargets.retainAll(available.keySet());
         targetButtons.forEach((id, chip) -> {
             chip.setSelected(selectedTargets.contains(id));
-            chip.setEnabled(!busy);
         });
         targetScroll.setVisibility(available.isEmpty() ? View.GONE : View.VISIBLE);
         noTargets.setVisibility(available.isEmpty() && scope != RobotVacuum.Scope.ALL ? View.VISIBLE : View.GONE);
@@ -526,7 +535,9 @@ final class RobotPanel {
             }
             power.requestLayout();
         }
-        int selected = observation == null ? -1 : speeds.indexOf(observation.attributes().optString("fan_speed"));
+        int selected = requestedSpeed == null
+                ? observation == null ? -1 : speeds.indexOf(observation.attributes().optString("fan_speed"))
+                : speeds.indexOf(requestedSpeed);
         power.setProgress(Math.max(0, selected));
         power.setEnabled(ready && speeds.size() > 1 && RobotVacuum.Command.FAN.supported(current));
         highlightPower(selected, selected >= 0);
@@ -562,9 +573,12 @@ final class RobotPanel {
         if (!powerDirty || powerTracking || !power.isEnabled() || observation == null) return;
         clearPowerEdit();
         String selected = speeds.get(power.getProgress());
-        if (!selected.equals(observation.attributes().optString("fan_speed"))) {
+        if (!busy && reachable && !toolsOpen && !selected.equals(requestedSpeed)
+                && (requestedSpeed != null || !selected.equals(observation.attributes().optString("fan_speed")))) {
+            requestedSpeed = selected;
+            confirmPowerBy = 0;
             load(() -> connection.controlRobot(device.id(), RobotVacuum.Command.FAN, selected));
-        } else render();
+        } else renderPower(observation.state(), reachable);
     }
 
     private void clearPowerEdit() {

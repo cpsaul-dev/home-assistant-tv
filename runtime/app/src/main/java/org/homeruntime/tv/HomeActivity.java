@@ -53,6 +53,7 @@ public class HomeActivity extends ComponentActivity {
     private int roomSwipeDirection;
     private boolean watchingRoomSwipe;
     private boolean roomSwipeCaptured;
+    private Runnable swipeToCloseRooms;
     private boolean guideRequested;
     private boolean guideShowing;
     private final java.util.EnumMap<Category, Button> categoryButtons = new java.util.EnumMap<>(Category.class);
@@ -405,6 +406,8 @@ public class HomeActivity extends ComponentActivity {
 
     private void showHome() {
         backAction = null;
+        closeRoomDrawer = null;
+        swipeToCloseRooms = null;
         connectionRetryMs = 2_000;
         NordicPanel panel = new NordicPanel(this, R.string.home, false, isQuickHome());
         devicePanel = panel;
@@ -532,7 +535,12 @@ public class HomeActivity extends ComponentActivity {
             configure = panel.action(R.string.client_controls, view -> configureLocal());
             panel.homeActions(this::showRooms, this::showHomeAddMenu, this::showHomeActionsMenu);
             panel.show(background().image);
-            if (!isTvClient()) panel.enableRoomSwipe(this::showRooms, isPhoneClient());
+            var screen = getResources().getConfiguration();
+            boolean phone = isPhoneClient();
+            boolean tv = isTvClient();
+            int drawerWidth = phone ? Math.min(screen.screenWidthDp * 68 / 100, 230) : tv ? 248 : 210;
+            panel.prepareRoomDrawer(drawerWidth, phone ? 36 : tv ? 88 : 68, phone);
+            if (!tv) panel.enableRoomSwipe(this::showRooms, phone);
         }
         if (displayedSnapshot != null) {
             if (!cachedHomeName.isEmpty()) devicePanel.heading.setText(cachedHomeName);
@@ -1075,12 +1083,14 @@ public class HomeActivity extends ComponentActivity {
                 roomSwipeY = event.getY();
                 boolean phone = isPhoneClient();
                 boolean fromLeft = phone || getWindow().getDecorView().getLayoutDirection() != View.LAYOUT_DIRECTION_RTL;
-                roomSwipeDirection = fromLeft ? 1 : -1;
-                watchingRoomSwipe = !isTvClient() && !isQuickHome() && !guideShowing && closeRoomDrawer == null
+                swipeToCloseRooms = closeRoomDrawer;
+                roomSwipeDirection = (fromLeft ? 1 : -1) * (swipeToCloseRooms == null ? 1 : -1);
+                watchingRoomSwipe = !isTvClient() && !isQuickHome() && !guideShowing
                         && entityGrid != null && entityGrid.isAttachedToWindow() && devicePanel != null
-                        && (phone || devicePanel.isRoomSwipeAtEdge(event.getRawX(), fromLeft))
-                        && !dashboardDragMode && !stripConsumesRoomSwipe(categoryStrip, event, -roomSwipeDirection)
-                        && !stripConsumesRoomSwipe(sensorStrip, event, -roomSwipeDirection);
+                        && !dashboardDragMode && (swipeToCloseRooms != null
+                        || ((phone || devicePanel.isRoomSwipeAtEdge(event.getRawX(), fromLeft))
+                        && !stripConsumesRoomSwipe(categoryStrip, event, -roomSwipeDirection)
+                        && !stripConsumesRoomSwipe(sensorStrip, event, -roomSwipeDirection)));
             }
             case MotionEvent.ACTION_MOVE -> {
                 if (roomSwipeCaptured) return true;
@@ -1111,7 +1121,11 @@ public class HomeActivity extends ComponentActivity {
                 watchingRoomSwipe = false;
                 if (roomSwipeCaptured) {
                     roomSwipeCaptured = false;
-                    if (entityGrid != null && entityGrid.isAttachedToWindow()) showRooms(entityGrid);
+                    if (swipeToCloseRooms != null) {
+                        if (swipeToCloseRooms == closeRoomDrawer) swipeToCloseRooms.run();
+                    } else if (entityGrid != null && entityGrid.isAttachedToWindow()) {
+                        showRooms(entityGrid);
+                    }
                     return true;
                 }
             }
@@ -1159,37 +1173,37 @@ public class HomeActivity extends ComponentActivity {
         }
         var panel = new NordicPanel(this, R.string.home_rooms);
         float density = getResources().getDisplayMetrics().density;
-        int inset = Math.round(14 * density);
-        var config = getResources().getConfiguration();
-        boolean phone = isPhoneClient();
-        boolean tv = isTvClient();
-        int width = phone ? Math.min(config.screenWidthDp * 68 / 100, 230) : tv ? 248 : 210;
-        int fadeWidth = phone ? 36 : tv ? 88 : 68;
+        int inset = Math.round(12 * density);
         var rooms = rooms();
-        panel.heading.setTextSize(phone ? 24 : 26);
+        panel.heading.setTextSize(isPhoneClient() ? 24 : 26);
         panel.heading.setTextColor(android.graphics.Color.WHITE);
         // The dashboard keeps its own inset after translating by the drawer width.
         // On phones, align the room buttons to that boundary.
-        panel.content.setPadding(inset, devicePanel.roomHeadingInset(), phone ? 0 : inset, inset);
+        var dashboard = devicePanel;
+        panel.content.setPadding(inset, dashboard.roomHeadingInset(), inset, inset);
         panel.content.addView(new View(this), new LinearLayout.LayoutParams(1, Math.round(10 * density)));
         var drawer = new ScrollView(this);
         drawer.addView(panel.content);
         Runnable previousBack = backAction;
-        Runnable close = () -> {
-            closeRoomDrawer = null;
-            backAction = previousBack;
-            devicePanel.setRoomDrawer(null, 0, 0, null);
-            if (anchor.isShown()) anchor.requestFocus();
+        Runnable close = new Runnable() {
+            @Override public void run() {
+                if (closeRoomDrawer != this) return;
+                closeRoomDrawer = null;
+                backAction = previousBack;
+                dashboard.closeRoomDrawer(() -> {
+                    if (anchor.isShown()) anchor.requestFocus();
+                });
+            }
         };
         closeRoomDrawer = close;
         backAction = close;
-        devicePanel.setRoomDrawer(drawer, width, fadeWidth, close);
+        dashboard.openRoomDrawer(drawer, close);
         var first = panel.roomDestination(getString(R.string.home_rooms_all_short),
                 getString(R.string.home_rooms_all), R.drawable.ic_room_home, selectedRoom == null,
                 view -> chooseRoom(close, null));
         enableRoomEditing(first, close, null);
         if (!rooms.isEmpty()) {
-            ((LinearLayout.LayoutParams) first.getLayoutParams()).bottomMargin = Math.round(6 * density);
+            ((LinearLayout.LayoutParams) first.getLayoutParams()).bottomMargin = Math.round(8 * density);
         }
         for (var room : rooms) {
             boolean active = room.id().equals(selectedRoom);
