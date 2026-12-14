@@ -126,8 +126,7 @@ final class NordicPanel {
             position.width = width;
             position.height = height;
         }
-        var strip = isTelevision() ? new HorizontalScrollView(activity)
-                : new CategoryScroller(activity, row, width, dp(6));
+        var strip = new CategoryScroller(activity, row, width, dp(6), isTelevision());
         return configureStrip(strip, row);
     }
 
@@ -135,6 +134,7 @@ final class NordicPanel {
         private final LinearLayout row;
         private final int desiredWidth;
         private final int gap;
+        private final boolean television;
         private int slot;
         private boolean dragging;
 
@@ -142,23 +142,35 @@ final class NordicPanel {
 
         private void alignToCategory() {
             if (dragging || slot == 0) return;
-            int edge = Math.max(0, row.getWidth() - getWidth());
+            int viewport = getWidth() - getPaddingLeft() - getPaddingRight();
+            int edge = Math.max(0, row.getWidth() - viewport);
             int current = getScrollX();
             int aligned = Math.min(edge, Math.round((float) current / slot) * slot);
             if (edge - current < Math.abs(aligned - current)) aligned = edge;
-            if (aligned != current) smoothScrollTo(aligned, 0);
+            if (television) {
+                View focus = row.getFocusedChild();
+                if (focus != null && focus.getLeft() < aligned) {
+                    aligned = Math.min(edge, focus.getLeft());
+                } else if (focus != null && focus.getRight() > aligned + viewport) {
+                    aligned = Math.min(edge, gap + focus.getRight() - viewport);
+                }
+                scrollTo(Math.max(0, aligned), 0);
+            } else if (aligned != current) smoothScrollTo(aligned, 0);
         }
 
-        CategoryScroller(Activity activity, LinearLayout row, int width, int gap) {
+        CategoryScroller(Activity activity, LinearLayout row, int width, int gap, boolean television) {
             super(activity);
             this.row = row;
             desiredWidth = width;
             this.gap = gap;
+            this.television = television;
+            setClipToPadding(television);
             setOverScrollMode(OVER_SCROLL_NEVER);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
-            int width = View.MeasureSpec.getSize(widthSpec) - row.getPaddingLeft() - row.getPaddingRight();
+            int width = View.MeasureSpec.getSize(widthSpec) - row.getPaddingLeft() - row.getPaddingRight()
+                    - getPaddingLeft() - getPaddingRight();
             if (width > gap) {
                 int count = Math.max(1, (width + gap) / (desiredWidth + gap));
                 slot = Math.max(1, (width + gap) / count);
@@ -172,6 +184,11 @@ final class NordicPanel {
                 }
             }
             super.onMeasure(widthSpec, heightSpec);
+        }
+
+        @Override public void requestChildFocus(View child, View focused) {
+            super.requestChildFocus(child, focused);
+            if (television && isLaidOut()) alignToCategory();
         }
 
         @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -1216,30 +1233,14 @@ final class NordicPanel {
     }
 
     void showCompactDialog(android.app.Dialog dialog, int headingSize, int fixedHeightDp) {
-        showCompactDialog(dialog, headingSize, fixedHeightDp, null);
-    }
-
-    void showCompactDialog(android.app.Dialog dialog, int headingSize, int fixedHeightDp, View footer) {
         updateBackContrast(quickHome);
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
         heading.setTextSize(headingSize);
         var scroll = new ScrollView(activity);
         compactDialogScroll = scroll;
+        scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
-        if (footer == null) {
-            scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
-            dialog.setContentView(scroll);
-        } else {
-            var shell = new LinearLayout(activity);
-            shell.setOrientation(LinearLayout.VERTICAL);
-            shell.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
-            shell.setClipToOutline(true);
-            shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-            var placement = new LinearLayout.LayoutParams(-1, -2);
-            placement.setMargins(dp(20), 0, dp(20), dp(8));
-            shell.addView(footer, placement);
-            dialog.setContentView(shell);
-        }
+        dialog.setContentView(scroll);
         var window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -1497,9 +1498,9 @@ final class NordicPanel {
             var childPlacement = (LinearLayout.LayoutParams) child.getLayoutParams();
             content.removeViewAt(0);
             if (child instanceof HorizontalScrollView strip) {
-                var stripContent = strip.getChildAt(0);
-                stripContent.setPaddingRelative(start, 0, end, 0);
-                stripContents.add(stripContent);
+                View inset = isTelevision() && strip instanceof CategoryScroller ? strip : strip.getChildAt(0);
+                inset.setPaddingRelative(start, 0, end, 0);
+                stripContents.add(inset);
                 childPlacement.width = LinearLayout.LayoutParams.MATCH_PARENT;
                 dashboard.addView(strip, childPlacement);
                 section = null;
@@ -1545,7 +1546,8 @@ final class NordicPanel {
         if (layers == null) {
             layers = new FrameLayout(activity);
             layers.setTag(key);
-            var backdrop = landscape == 0 ? new WinterBackdrop(activity) : new WinterBackdrop(activity, landscape);
+            int image = landscape == 0 ? R.drawable.nordic_house : landscape;
+            var backdrop = new WinterBackdrop(activity, image, !isTelevision());
             layers.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
             activity.setContentView(layers);
@@ -1553,6 +1555,15 @@ final class NordicPanel {
             layers.removeViews(1, layers.getChildCount() - 1);
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
         }
+    }
+
+    boolean replaceBackdrop(int previous, int image) {
+        FrameLayout root = activity.findViewById(android.R.id.content);
+        FrameLayout layers = root.findViewWithTag(previous);
+        if (layers == null || !(layers.getChildAt(0) instanceof WinterBackdrop backdrop)) return false;
+        backdrop.setImage(image);
+        layers.setTag(image);
+        return true;
     }
 
     private void add(LinearLayout parent, View view) {

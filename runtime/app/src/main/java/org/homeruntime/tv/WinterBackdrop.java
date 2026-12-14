@@ -15,7 +15,8 @@ import java.util.Random;
 
 final class WinterBackdrop extends View {
     private static final int PARTICLES = 28;
-    private final Bitmap photo;
+    private Bitmap photo;
+    private final boolean motion;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF photoBounds = new RectF();
     private final float[] positions = new float[PARTICLES * 3];
@@ -23,28 +24,37 @@ final class WinterBackdrop extends View {
     private double elapsed;
 
     WinterBackdrop(Context context) {
-        this(context, R.drawable.nordic_house);
+        this(context, R.drawable.nordic_house, true);
     }
 
-    WinterBackdrop(Context context, int image) {
+    WinterBackdrop(Context context, int image, boolean motion) {
         super(context);
+        this.motion = motion;
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setImage(image);
+        if (motion) {
+            Random random = new Random(58);
+            for (int i = 0; i < positions.length; i++) positions[i] = random.nextFloat();
+        }
+    }
+
+    void setImage(int image) {
         photo = BitmapFactory.decodeResource(getResources(), image);
-        Random random = new Random(58);
-        for (int i = 0; i < positions.length; i++) positions[i] = random.nextFloat();
+        invalidate();
     }
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float width = getWidth();
         float height = getHeight();
-        boolean animated = isShown() && hasWindowFocus() && ValueAnimator.areAnimatorsEnabled();
+        boolean effects = motion && ValueAnimator.areAnimatorsEnabled();
+        boolean animated = effects && isShown() && hasWindowFocus();
         long now = SystemClock.uptimeMillis();
         if (animated && previousFrame != 0) elapsed += Math.min(now - previousFrame, 64L) / 1000.0;
         previousFrame = animated ? now : 0;
         double time = elapsed;
         float drift = (float) Math.sin(time / 15);
-        float scale = Math.max(width / photo.getWidth(), height / photo.getHeight()) * 1.035f;
+        float scale = Math.max(width / photo.getWidth(), height / photo.getHeight()) * (motion ? 1.035f : 1f);
         float bitmapWidth = photo.getWidth() * scale;
         float bitmapHeight = photo.getHeight() * scale;
         float left = (width - bitmapWidth) * 0.5f + width * drift * 0.012f;
@@ -54,7 +64,7 @@ final class WinterBackdrop extends View {
         canvas.drawBitmap(photo, null, photoBounds, paint);
         canvas.drawColor(0x86202b40);
 
-        if (ValueAnimator.areAnimatorsEnabled()) {
+        if (effects) {
             paint.setColor(Color.WHITE);
             for (int i = 0; i < positions.length; i += 3) {
                 float depth = positions[i + 2];

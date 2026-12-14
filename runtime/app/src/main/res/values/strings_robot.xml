@@ -93,4 +93,5 @@
     <string name="robot_mode_card_combo">Vacuum\nand mop</string>
     <string name="robot_mode_card_mop">Mop\nonly</string>
     <string name="robot_mode_card_sequence">Vacuum\nthen mop</string>
+    <string name="robot_status_inline">%1$s %2$s</string>
 </resources>

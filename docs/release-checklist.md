@@ -360,3 +360,14 @@ En el móvil simulado se abrieron Programación y Mapa e historial desde la fich
 | Pasadas, potencia y fregado | Home Assistant simulado recibió los cuatro modos, las cuatro potencias, una limpieza de habitación con dos pasadas y una limpieza de zona con tres. El agua cambió en el servidor y Solo fregar ocultó la potencia. |
 | Acciones y herramientas | El servidor simulado recibió A la base y Localizar. Se abrieron Programar y Mapa desde la ficha. La cabecera conservó el acceso Atrás al desplazar la tarjeta. |
 | Aspirador físico | Pendiente de comprobación. |
+
+## Hogar 0.3.46 · Tomasa y fondo de TV
+
+Referencia: ficha de Tomasa con cabecera fija e indicadores en una fila. En Inicio de TV, el fondo debe ser estático y el foco de categoría debe conservar la tarjeta completa después de cambiarlo.
+
+| Criterio observable | Prueba | Resultado | Evidencia |
+| --- | --- | --- | --- |
+| Fondo estático y categorías alineadas tras cambiar de paisaje. | Diseño de TV activado en una APK de prueba; cambio de paisaje, vuelta a Inicio y navegación con mando virtual. | Pasa | Capturas en el emulador con Home Assistant simulado. |
+| Cabecera fija, cuatro modos en fila, Pasadas en línea y Programar junto a Mapa. | Abrir la ficha en móvil y tablet y recorrer Programar, Mapa y Consumibles en móvil con datos simulados. | Pasa | Capturas de la compilación combinada en ambos tamaños. |
+
+La compilación de lanzamiento, Lint, las 18 pruebas unitarias y la verificación de firma y huella pasaron. Queda pendiente repetir el recorrido de TV en hardware.

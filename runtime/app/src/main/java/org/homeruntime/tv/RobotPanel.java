@@ -32,7 +32,6 @@ import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.ViewCompat;
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -52,7 +51,7 @@ final class RobotPanel {
     private static final int SEGMENT_INSET = 2;
 
     private record Caption(String text, int color, int icon) {}
-    private record TankTile(LinearLayout card, TextView value) {}
+    private record TankTile(TextView value, int label, int icon) {}
 
     private final HomeActivity activity;
     private final HomeAssistant connection;
@@ -186,14 +185,21 @@ final class RobotPanel {
         badge.gravity = Gravity.CENTER_HORIZONTAL;
         content.addView(state, badge);
 
+        var telemetry = new HorizontalScrollView(themed);
+        telemetry.setHorizontalScrollBarEnabled(false);
+        telemetry.setFillViewport(true);
+        telemetry.setBackground(shape(tonal, 18, Color.TRANSPARENT));
         var stats = row();
-        stats.setBackground(shape(tonal, 18, Color.TRANSPARENT));
+        stats.setGravity(Gravity.CENTER);
         stats.setPadding(dp(2), dp(2), dp(2), dp(2));
-        battery = stat(stats, R.string.robot_battery_short, R.drawable.ic_robot_battery);
-        stat(stats, R.string.robot_water_short, R.drawable.ic_robot_water, RobotVacuum.Tank.WATER);
-        filter = stat(stats, R.string.robot_filter, R.drawable.ic_robot_filter);
-        stat(stats, R.string.robot_bin, R.drawable.ic_robot_waste, RobotVacuum.Tank.WASTE);
-        add(stats, 8);
+        telemetry.addView(stats);
+        battery = stat(stats);
+        tanks.put(RobotVacuum.Tank.WATER,
+                new TankTile(stat(stats), R.string.robot_water_short, R.drawable.ic_robot_water));
+        filter = stat(stats);
+        tanks.put(RobotVacuum.Tank.WASTE,
+                new TankTile(stat(stats), R.string.robot_bin, R.drawable.ic_robot_waste));
+        add(telemetry, 8);
 
         var area = section(R.string.robot_cleaning_area, R.drawable.ic_robot_pin);
         var scopeRow = segmented();
@@ -535,16 +541,18 @@ final class RobotPanel {
                 : readAttempted ? "unavailable" : device.state();
         renderBadge(robotState);
         String charge = observation == null ? "" : observation.battery();
-        NordicPanel.updateText(battery, charge.isEmpty() ? "—" : charge);
+        updateStat(battery, R.string.robot_battery_short, R.drawable.ic_robot_battery,
+                charge.isEmpty() ? "—" : charge);
         String filterLife = observation == null ? "" : observation.filterLife();
-        NordicPanel.updateText(filter, filterLife.isEmpty() ? "—" : filterLife);
+        updateStat(filter, R.string.robot_filter, R.drawable.ic_robot_filter,
+                filterLife.isEmpty() ? "—" : filterLife);
         tanks.forEach((tank, tile) -> {
             String value = observation == null ? "—" : observation.tank(activity, tank, false);
             String compact = observation == null ? "—" : observation.tank(activity, tank, true);
-            NordicPanel.updateText(tile.value(), compact);
+            updateStat(tile.value(), tile.label(), tile.icon(), compact);
             String description = activity.getString(R.string.robot_tank_value, activity.getString(tank.label), value);
-            if (!android.text.TextUtils.equals(tile.card().getContentDescription(), description)) {
-                tile.card().setContentDescription(description);
+            if (!android.text.TextUtils.equals(tile.value().getContentDescription(), description)) {
+                tile.value().setContentDescription(description);
             }
         });
         renderTargets();
@@ -619,7 +627,9 @@ final class RobotPanel {
                 chip.setMinHeight(dp(48));
                 chip.setBackground(buttonBackground(false, true));
                 chip.setOnClickListener(view -> {
-                    if (!selectedTargets.remove(id)) selectedTargets.add(id);
+                    if (!selectedTargets.remove(id)) {
+                        selectedTargets.add(id);
+                    }
                     clearSelectionHint();
                     render();
                 });
@@ -922,29 +932,22 @@ final class RobotPanel {
         return column;
     }
 
-    private TextView stat(LinearLayout row, int title, int icon) {
-        return stat(row, title, icon, null);
+    private TextView stat(LinearLayout row) {
+        if (row.getChildCount() != 0) {
+            var line = new View(themed);
+            line.setBackgroundColor(border);
+            row.addView(line, new LinearLayout.LayoutParams(dp(1), dp(13)));
+        }
+        var view = text(10, false);
+        view.setSingleLine(true);
+        view.setGravity(Gravity.CENTER);
+        view.setPaddingRelative(dp(5), dp(7), dp(5), dp(7));
+        row.addView(view, new LinearLayout.LayoutParams(-2, -2, 1));
+        return view;
     }
 
-    private TextView stat(LinearLayout row, int title, int icon, RobotVacuum.Tank tank) {
-        var cell = column();
-        cell.setGravity(Gravity.CENTER);
-        cell.setPadding(dp(1), dp(2), dp(1), dp(2));
-        var name = text(10, false);
-        name.setGravity(Gravity.CENTER);
-        iconLabel(name, activity.getString(title), icon, 14);
-        var value = text(12, true);
-        value.setGravity(Gravity.CENTER);
-        cell.addView(name);
-        cell.addView(value);
-        if (tank != null) {
-            ViewCompat.setScreenReaderFocusable(cell, true);
-            name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            tanks.put(tank, new TankTile(cell, value));
-        }
-        row.addView(cell, slot());
-        return value;
+    private void updateStat(TextView view, int title, int icon, String value) {
+        iconLabel(view, activity.getString(R.string.robot_status_inline, activity.getString(title), value), icon, 12);
     }
 
     private android.graphics.drawable.Drawable drawable(int resource, int size) {
@@ -954,17 +957,19 @@ final class RobotPanel {
     }
 
     private void showConsumables() {
-        var entries = new ArrayList<CharSequence>();
+        var details = new Dialog(themed);
+        details.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        var panel = new NordicPanel(activity, R.string.robot_consumables, true);
         for (var tank : RobotVacuum.Tank.values()) {
             String reading = observation == null ? "—" : observation.tank(activity, tank, false);
-            entries.add(activity.getString(R.string.robot_tank_value, activity.getString(tank.label), reading));
+            panel.status().setText(activity.getString(R.string.robot_tank_value,
+                    activity.getString(tank.label), reading));
         }
         String reading = observation == null ? "" : observation.filterLife();
-        entries.add(activity.getString(R.string.robot_tank_value, activity.getString(R.string.robot_filter),
+        panel.status().setText(activity.getString(R.string.robot_tank_value, activity.getString(R.string.robot_filter),
                 reading.isEmpty() ? "—" : reading));
-        new android.app.AlertDialog.Builder(themed).setTitle(R.string.robot_consumables)
-                .setItems(entries.toArray(new CharSequence[0]), null)
-                .setPositiveButton(android.R.string.ok, null).show();
+        panel.compactAction(panel.content, R.string.setup_guide_back, ignored -> details.dismiss());
+        panel.showCompactDialog(details);
     }
 
     private Button iconButton(int resource, int label) {

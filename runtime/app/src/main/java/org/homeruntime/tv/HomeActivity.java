@@ -1563,21 +1563,28 @@ public class HomeActivity extends ComponentActivity {
     private void showBackgrounds(Runnable back) {
         backAction = () -> showSettings(back);
         NordicPanel panel = new NordicPanel(this, R.string.home_background, true);
+        var choices = new java.util.EnumMap<Background, Button>(Background.class);
         Background selected = background();
-        Button current = null;
         for (Background item : Background.values()) {
             Button option = panel.action(item.label, view -> {
+                Background previous = background();
+                if (previous == item) return;
                 settings.edit().putString("home_background", item.name()).apply();
-                showBackgrounds(back);
+                if (!panel.replaceBackdrop(previous.image, item.image)) {
+                    showBackgrounds(back);
+                    return;
+                }
+                choices.get(previous).setText(previous.label);
+                choices.get(item).setText(getString(R.string.home_background_selected, getString(item.label)));
             });
+            choices.put(item, option);
             if (item == selected) {
                 option.setText(getString(R.string.home_background_selected, getString(item.label)));
-                current = option;
             }
         }
         panel.action(R.string.setup_guide_back, view -> showSettings(back));
         panel.show(selected.image);
-        if (current != null) current.requestFocus();
+        choices.get(selected).requestFocus();
     }
 
     private void openServerPage(String destination) {
