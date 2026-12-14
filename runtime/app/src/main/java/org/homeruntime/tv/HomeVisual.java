@@ -18,6 +18,7 @@ import com.google.android.material.color.MaterialColors;
 /** Shared visual roles for Hogar's panels and device controls. */
 final class HomeVisual {
     static final int PAPER = 0xfff7f1e8;
+    static final int LIGHT_CONTROL_SURFACE = 0xfffffbf4;
     static final int INK = 0xff262832;
     static final int NAVY = 0xff23395b;
     static final int MUTED = 0xff625a56;
@@ -49,20 +50,34 @@ final class HomeVisual {
     final int errorText;
 
     HomeVisual(Context host) {
-        boolean night = (host.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+        this(host, false);
+    }
+
+    static HomeVisual cream(Context host) {
+        return new HomeVisual(host, true);
+    }
+
+    private HomeVisual(Context host, boolean cream) {
+        boolean night = !cream && (host.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        context = DynamicColors.wrapContextIfAvailable(new ContextThemeWrapper(host,
+        var themed = new ContextThemeWrapper(host,
                 night ? com.google.android.material.R.style.Theme_Material3_Dark_NoActionBar
-                        : com.google.android.material.R.style.Theme_Material3_Light_NoActionBar));
+                        : com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        if (cream) {
+            var configuration = new Configuration();
+            configuration.uiMode = Configuration.UI_MODE_NIGHT_NO;
+            themed.applyOverrideConfiguration(configuration);
+        }
+        context = cream ? themed : DynamicColors.wrapContextIfAvailable(themed);
         int themeSurface = color(com.google.android.material.R.attr.colorSurface);
         int themeTonal = color(com.google.android.material.R.attr.colorSurfaceContainerLow);
         int themePrimary = color(androidx.appcompat.R.attr.colorPrimary);
-        surface = night ? themeSurface : ColorUtils.blendARGB(PAPER, themeSurface, .30f);
-        tonal = night ? themeTonal : ColorUtils.blendARGB(themeSurface, PAPER, .32f);
+        surface = cream ? PAPER : night ? themeSurface : ColorUtils.blendARGB(PAPER, themeSurface, .30f);
+        tonal = cream ? LIGHT_CONTROL_SURFACE : night ? themeTonal : ColorUtils.blendARGB(themeSurface, PAPER, .32f);
         ink = night ? color(com.google.android.material.R.attr.colorOnSurface) : INK;
         muted = night ? color(com.google.android.material.R.attr.colorOnSurfaceVariant) : MUTED;
         border = ColorUtils.blendARGB(tonal, color(com.google.android.material.R.attr.colorOutlineVariant), .7f);
-        primary = night ? themePrimary : ColorUtils.blendARGB(NAVY, themePrimary, .25f);
+        primary = cream ? NAVY : night ? themePrimary : ColorUtils.blendARGB(NAVY, themePrimary, .25f);
         onPrimary = night ? color(com.google.android.material.R.attr.colorOnPrimary) : Color.WHITE;
         successSurface = night ? color(com.google.android.material.R.attr.colorSecondaryContainer) : SUCCESS_SURFACE;
         successText = night ? color(com.google.android.material.R.attr.colorOnSecondaryContainer) : SUCCESS_TEXT;

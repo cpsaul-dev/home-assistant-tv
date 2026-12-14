@@ -44,7 +44,7 @@ final class RobotToolsPanel {
     RobotToolsPanel(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device,
                     Executor worker, BooleanSupplier connected) {
         this.activity = activity;
-        visual = new HomeVisual(activity);
+        visual = HomeVisual.cream(activity);
         this.connection = connection;
         this.device = device;
         this.worker = worker;
@@ -149,7 +149,7 @@ final class RobotToolsPanel {
             add(card, label(R.string.robot_schedule_hint, 13, false, visual.muted), 1);
             add(page.body, card, 4);
 
-            clock = button(timeLabel(time), false, () -> new TimePickerDialog(activity,
+            clock = button(timeLabel(time), false, () -> new TimePickerDialog(visual.context,
                     (picker, hour, minute) -> {
                         if (!page.active()) return;
                         time = LocalTime.of(hour, minute);

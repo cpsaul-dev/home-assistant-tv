@@ -135,7 +135,7 @@ final class RobotPanel {
         this.changed = changed;
         observation = connection.cachedRobotDetails(device.id());
         reachable = observation != null;
-        visual = new HomeVisual(activity);
+        visual = HomeVisual.cream(activity);
         themed = visual.context;
         surface = visual.surface;
         tonal = visual.tonal;

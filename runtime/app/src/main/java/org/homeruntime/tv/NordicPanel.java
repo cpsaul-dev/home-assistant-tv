@@ -1298,14 +1298,14 @@ final class NordicPanel {
         background.addState(new int[]{android.R.attr.state_activated},
                 shape(quickHome ? 0xff5d452b : 0xffffe0ac));
         int resting = unavailable ? (quickHome ? 0xff414c60 : 0xffd5deeb)
-                : (quickHome ? 0x18ffffff : 0xfffffbf4);
+                : (quickHome ? 0x18ffffff : HomeVisual.LIGHT_CONTROL_SURFACE);
         background.addState(new int[0], shape(resting));
         return new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null);
     }
 
     private RippleDrawable buttonBackground() {
         int[] fills = quickHome ? new int[]{0xff303035, 0xfff5f5f5, 0x18ffffff}
-                : new int[]{0xffe6ded5, INK_BLUE, 0xfffffbf4};
+                : new int[]{0xffe6ded5, INK_BLUE, HomeVisual.LIGHT_CONTROL_SURFACE};
         int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
         StateListDrawable background = new StateListDrawable();
         for (int i = 0; i < states.length; i++) background.addState(states[i], shape(fills[i]));
@@ -1425,7 +1425,7 @@ final class NordicPanel {
     void showAutomationTiles(LinearLayout grid, java.util.List<HomeAssistant.AutomationEntity> items,
                              java.util.function.Consumer<HomeAssistant.AutomationEntity> manage,
                              java.util.function.Consumer<HomeAssistant.AutomationEntity> run) {
-        var visual = new HomeVisual(activity);
+        var visual = HomeVisual.cream(activity);
         var screen = activity.getResources().getConfiguration();
         int screenWidth = screen.screenWidthDp;
         int columns = screenWidth >= 720 ? 3 : screenWidth >= 320 && screen.fontScale <= 1.3f ? 2 : 1;

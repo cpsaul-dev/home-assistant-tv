@@ -391,3 +391,11 @@ La compilación de lanzamiento, Lint, las 18 pruebas unitarias y la verificació
 - [x] En la APK firmada del Streamer se comprobaron tres tarjetas en «No disponibles», debajo de los dispositivos activos.
 - [ ] Simular la reconexión de un dispositivo favorito y comprobar que vuelve a Favoritos.
 - [x] En móvil emulado, los sensores y las categorías muestran pastillas nuevas enteras al deslizar. El foco de mando conserva la pastilla completa en el Streamer.
+
+
+## Hogar 0.3.48 · Fichas crema
+
+- [x] En modo claro y oscuro, Tomasa, Programar y Enchufe mostraron la misma superficie crema en el emulador.
+- [ ] Comprobar la superficie de Mapa y del selector de hora en ambos modos.
+- [x] En modo claro y oscuro, las tarjetas y las confirmaciones de Automatizaciones son crema y se conserva visible el paisaje de Hogar.
+- [ ] Abrir una ficha de enchufe desde el acceso rápido de Inicio y verificar el contraste con el panel del launcher.
