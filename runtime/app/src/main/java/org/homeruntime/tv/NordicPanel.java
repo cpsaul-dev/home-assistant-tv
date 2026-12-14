@@ -1214,14 +1214,30 @@ final class NordicPanel {
     }
 
     void showCompactDialog(android.app.Dialog dialog, int headingSize, int fixedHeightDp) {
+        showCompactDialog(dialog, headingSize, fixedHeightDp, null);
+    }
+
+    void showCompactDialog(android.app.Dialog dialog, int headingSize, int fixedHeightDp, View footer) {
         updateBackContrast(quickHome);
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
         heading.setTextSize(headingSize);
         var scroll = new ScrollView(activity);
         compactDialogScroll = scroll;
-        scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.addView(content);
-        dialog.setContentView(scroll);
+        if (footer == null) {
+            scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
+            dialog.setContentView(scroll);
+        } else {
+            var shell = new LinearLayout(activity);
+            shell.setOrientation(LinearLayout.VERTICAL);
+            shell.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
+            shell.setClipToOutline(true);
+            shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+            var placement = new LinearLayout.LayoutParams(-1, -2);
+            placement.setMargins(dp(20), 0, dp(20), dp(8));
+            shell.addView(footer, placement);
+            dialog.setContentView(shell);
+        }
         var window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);

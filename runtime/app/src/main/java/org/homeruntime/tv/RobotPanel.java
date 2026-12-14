@@ -72,6 +72,8 @@ final class RobotPanel {
     private final Map<Integer, Button> passes = new LinkedHashMap<>();
     private final EnumMap<RobotVacuum.CleaningMode, Button> modes = new EnumMap<>(RobotVacuum.CleaningMode.class);
     private final TextView modeHeading;
+    private final LinearLayout modeGrid;
+    private final Button back;
     private final LinearLayout modeRow;
     private final LinearLayout extraModeRow;
     private final Map<Integer, Button> targetButtons = new LinkedHashMap<>();
@@ -183,8 +185,18 @@ final class RobotPanel {
         }
 
         modeHeading = header(R.string.robot_cleaning_mode, R.drawable.ic_robot_broom, 7);
-        modeRow = segmented();
-        extraModeRow = segmented();
+        modeGrid = new LinearLayout(activity);
+        modeGrid.setOrientation(LinearLayout.VERTICAL);
+        int modeInset = dp(SEGMENT_INSET);
+        modeGrid.setPadding(modeInset, modeInset, modeInset, modeInset);
+        modeGrid.setBackground(shape(CREAM, 18, BORDER));
+        modeRow = row();
+        extraModeRow = row();
+        modeGrid.addView(modeRow, new LinearLayout.LayoutParams(-1, -2));
+        var extraPlacement = new LinearLayout.LayoutParams(-1, -2);
+        extraPlacement.topMargin = dp(2);
+        modeGrid.addView(extraModeRow, extraPlacement);
+        add(modeGrid, 5);
         addMode(modeRow, RobotVacuum.CleaningMode.SWEEP);
         addMode(modeRow, RobotVacuum.CleaningMode.SWEEP_AND_MOP);
         addMode(extraModeRow, RobotVacuum.CleaningMode.MOP);
@@ -261,11 +273,9 @@ final class RobotPanel {
         add(toolsRow, 3);
         feedback = text(13, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        feedback.setMinLines(2);
-        feedback.setVisibility(View.INVISIBLE);
+        feedback.setVisibility(View.GONE);
         add(feedback, 6);
-        var back = NordicPanel.backButton(activity, false, view -> dialog.dismiss());
-        add(back, 10);
+        back = NordicPanel.backButton(activity, false, view -> dialog.dismiss());
         dialog.setOnDismissListener(ignored -> {
             handler.removeCallbacks(poll);
             clearPowerEdit();
@@ -274,7 +284,7 @@ final class RobotPanel {
 
     void show() {
         render();
-        panel.showCompactDialog(dialog, 26, 680);
+        panel.showCompactDialog(dialog, 26, 680, back);
         load(null);
     }
 
@@ -378,7 +388,7 @@ final class RobotPanel {
         if (feedbackMessage == message) return;
         feedbackMessage = message;
         if (message != 0) NordicPanel.updateText(feedback, activity.getText(message));
-        feedback.setVisibility(message == 0 ? View.INVISIBLE : View.VISIBLE);
+        feedback.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
     }
 
     private void clearSelectionHint() {
@@ -443,11 +453,12 @@ final class RobotPanel {
             button.setVisibility(mode == active || !option.isEmpty() ? View.VISIBLE : View.GONE);
             button.setEnabled(ready && !option.isEmpty());
             button.setSelected(mode == (requestedMode == null ? active : requestedMode));
-            iconLabel(button, activity.getString(mode.label), mode.icon, 15);
         });
         boolean first = rowHasModes(modeRow);
         boolean extra = rowHasModes(extraModeRow);
-        modeHeading.setVisibility(first || extra ? View.VISIBLE : View.GONE);
+        int visibility = first || extra ? View.VISIBLE : View.GONE;
+        modeHeading.setVisibility(visibility);
+        modeGrid.setVisibility(visibility);
         modeRow.setVisibility(first ? View.VISIBLE : View.GONE);
         extraModeRow.setVisibility(extra ? View.VISIBLE : View.GONE);
     }
@@ -600,7 +611,8 @@ final class RobotPanel {
 
     private void tool(LinearLayout row, int label, Consumer<Runnable> open) {
         var control = button(activity.getText(label), false);
-        control.setMinHeight(dp(44));
+        control.setMinHeight(dp(48));
+        control.setBackground(buttonBackground(false, true));
         control.setOnClickListener(view -> {
             if (toolsOpen || !connected.getAsBoolean()) return;
             toolsOpen = true;
@@ -615,7 +627,9 @@ final class RobotPanel {
                 }
             });
         });
-        row.addView(control, slot());
+        var placement = slot();
+        if (row.getChildCount() != 0) placement.setMarginStart(dp(12));
+        row.addView(control, placement);
     }
 
     private void addScope(LinearLayout row, RobotVacuum.Scope option, int label) {
@@ -632,6 +646,9 @@ final class RobotPanel {
 
     private void addMode(LinearLayout row, RobotVacuum.CleaningMode mode) {
         var button = segmentButton(activity.getText(mode.label), SEGMENT_HEIGHT);
+        button.setPadding(dp(9), dp(3), dp(9), dp(3));
+        button.setMinHeight(Math.max(dp(46), 2 * button.getLineHeight() + dp(10)));
+        button.setBackground(buttonBackground(false, false, 14));
         button.setOnClickListener(view -> {
             var current = observation;
             if (current == null || busy || !reachable || toolsOpen || button.isSelected()) return;
@@ -705,16 +722,20 @@ final class RobotPanel {
     }
 
     private RippleDrawable buttonBackground(boolean primary, boolean outlined) {
+        return buttonBackground(primary, outlined, PILL_RADIUS);
+    }
+
+    private RippleDrawable buttonBackground(boolean primary, boolean outlined, int radius) {
         var states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_selected, android.R.attr.state_focused},
-                shape(NAVY, PILL_RADIUS, 0xff8299b6));
-        states.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, PILL_RADIUS, Color.TRANSPARENT));
+                shape(NAVY, radius, 0xff8299b6));
+        states.addState(new int[]{android.R.attr.state_selected}, shape(NAVY, radius, Color.TRANSPARENT));
         states.addState(new int[]{android.R.attr.state_enabled, android.R.attr.state_focused},
-                shape(primary ? NAVY : CREAM, PILL_RADIUS, primary ? 0xff8299b6 : NAVY));
+                shape(primary ? NAVY : CREAM, radius, primary ? 0xff8299b6 : NAVY));
         states.addState(new int[0], shape(primary ? NAVY : outlined ? CREAM : Color.TRANSPARENT,
-                PILL_RADIUS, outlined ? BORDER : Color.TRANSPARENT));
+                radius, outlined ? BORDER : Color.TRANSPARENT));
         return new RippleDrawable(ColorStateList.valueOf(0x33557098), states,
-                shape(Color.WHITE, PILL_RADIUS, Color.TRANSPARENT));
+                shape(Color.WHITE, radius, Color.TRANSPARENT));
     }
 
     private LinearLayout row() {
