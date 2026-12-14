@@ -275,3 +275,11 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 - [ ] Abrir Habitaciones con el gesto en móvil y tablet. Comprobar que el degradado conserva su posición durante la transición y que la estancia activa se distingue del foco.
 - [ ] En Tomasa, verificar las alturas de los controles y que al pulsar **Iniciar limpieza** sin una habitación o zona seleccionada se muestra el aviso. Seleccionar una habitación y comprobar que el robot recibe el número de pasadas indicado.
 - [ ] En Mi Kettle, comprobar en español que ambos modos caben en una línea, que los perfiles conservan la alineación con letra grande y que el perfil de 100 °C solo está habilitado cuando la entidad admite ese valor.
+
+## Hogar 0.3.40 · Apertura de la ficha del hervidor
+
+- [x] Abrir la ficha con una lectura simulada lenta en móvil. Las dos opciones de calentamiento mantienen el ancho, la altura y la posición antes y después de confirmar la conexión, incluso con letra grande. El texto y el icono de cada opción se leen completos.
+- [x] Comprobar la pista de temperatura durante la apertura y con un valor de mantenimiento entre perfiles. La pista se dibuja entera y el valor real sigue visible.
+- [x] En una pantalla corta, desplazar toda la ficha hasta que se vea completa la tarjeta de mantenimiento y aparezca «Volver». Comprobar que ambos aparecen completos también en tablet.
+
+En el emulador, con móvil compacto, letra al 160 % y formato tablet, se comprobó la ficha en español. En móvil se confirmó que los botones conservan su posición durante una lectura lenta, que la pista aparece entera con un ajuste de 55 °C y que la tarjeta inferior y «Volver» quedan visibles al desplazar. Compilación debug y release, lint, 11 pruebas unitarias y firma verificados.
