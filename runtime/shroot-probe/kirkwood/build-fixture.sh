@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# Build the isolated diagnostic APK. This script never uses ADB.
+set -euo pipefail
+
+asset=core.tar.gz
+case "${1:-}" in
+    --prepared-library) asset=prepared-library.tar.gz; shift ;;
+    --portable-backup) asset=portable-backup.tar.zst; shift ;;
+    --reuse-restored) asset=; shift ;;
+esac
+if [[ -z "$asset" ]]; then expected=3; else expected=4; fi
+if [[ $# != "$expected" ]]; then
+    echo "Usage: $0 [--prepared-library|--portable-backup] STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER ARCHIVE OUTPUT_APK" >&2
+    echo "       $0 --reuse-restored STAGED_ARM64_NATIVE_DIR STATIC_IMAGE_WORKER OUTPUT_APK" >&2
+    exit 2
+fi
+project=$(cd "$(dirname "$0")" && pwd)
+native=$(cd "$1" && pwd)
+worker=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+if [[ -n "$asset" ]]; then
+    rootfs=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+    shift
+fi
+output=$(cd "$(dirname "$3")" && pwd)/$(basename "$3")
+matter=${CASA_MATTER_BACKUP:-}
+if [[ -n "$matter" ]]; then
+    matter=$(cd "$(dirname "$matter")" && pwd)/$(basename "$matter")
+fi
+cloudflared=${CASA_CLOUDFLARED:-}
+if [[ -n "$cloudflared" ]]; then
+    cloudflared=$(cd "$(dirname "$cloudflared")" && pwd)/$(basename "$cloudflared")
+fi
+matter_compat=${CASA_MATTER_COMPAT_DIR:-}
+if [[ -n "$matter_compat" ]]; then
+    matter_compat=$(cd "$matter_compat" && pwd)
+fi
+dreame_compat=${CASA_DREAME_COMPAT_ARCHIVE:-}
+if [[ -n "$dreame_compat" ]]; then
+    dreame_compat=$(cd "$(dirname "$dreame_compat")" && pwd)/$(basename "$dreame_compat")
+fi
+if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
+    HOMERUNTIME_RELEASE_KEYSTORE=$(cd "$(dirname "$HOMERUNTIME_RELEASE_KEYSTORE")" && pwd)/$(basename "$HOMERUNTIME_RELEASE_KEYSTORE")
+    if [[ -n "${HOMERUNTIME_RELEASE_LINEAGE:-}" ]]; then
+        HOMERUNTIME_RELEASE_LINEAGE=$(cd "$(dirname "$HOMERUNTIME_RELEASE_LINEAGE")" && pwd)/$(basename "$HOMERUNTIME_RELEASE_LINEAGE")
+    fi
+fi
+sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$HOME/Library/Android/sdk}}"
+tools="$sdk/build-tools/36.0.0"
+platform="$sdk/platforms/android-36/android.jar"
+scratch=$(mktemp -d "$(dirname "$output")/.casa-apk-build.XXXXXX")
+trap 'rm -rf "$scratch"' EXIT
+cd "$scratch"
+mkdir -p classes assets lib/armeabi-v7a res/xml
+cp -R "$project/res/." res/
+cp "$project/lab_network.xml" res/xml/
+
+for part in cli guest_bootstrap guest_image guest_run guest_service guest_supervisor; do
+    cp "$native/libshroot_$part.so" lib/armeabi-v7a/
+done
+cp "$worker" lib/armeabi-v7a/libshroot_guest_image.so
+cp "$project/loopback-homeassistant.py" "$project/../../app/src/server/assets/lan-access.py" assets/
+mkdir assets/casa_ble
+cp "$project/ble-component/"*.py "$project/ble-component/manifest.json" assets/casa_ble/
+files=(assets/casa_ble/* classes.dex lib/armeabi-v7a/*.so assets/loopback-homeassistant.py assets/lan-access.py)
+if [[ -n "$asset" ]]; then
+    ln "$rootfs" "assets/$asset" 2>/dev/null || cp "$rootfs" "assets/$asset"
+    files+=("assets/$asset")
+fi
+
+cp "$project/matter-android-network.cjs" assets/
+files+=(assets/matter-android-network.cjs)
+if [[ -n "$matter" ]]; then
+    ln "$matter" assets/matter-backup.tar.zst 2>/dev/null || cp "$matter" assets/matter-backup.tar.zst
+    files+=(assets/matter-backup.tar.zst)
+fi
+if [[ -n "$matter_compat" ]]; then
+    mkdir assets/matter-compat
+    for library in ld-linux-aarch64.so.1 libc.so.6 libm.so.6 libpthread.so.0                    libdl.so.2 librt.so.1 libgcc_s.so.1 libstdc++.so.6; do
+        cp "$matter_compat/$library" assets/matter-compat/
+    done
+    files+=(assets/matter-compat/*)
+fi
+
+if [[ -n "$cloudflared" ]]; then
+    cp "$cloudflared" assets/cloudflared
+    files+=(assets/cloudflared)
+fi
+
+if [[ -n "$dreame_compat" ]]; then
+    cp "$dreame_compat" assets/dreame-runtime-v2.tar.gz
+    files+=(assets/dreame-runtime-v2.tar.gz)
+fi
+
+"$tools/aapt2" compile --dir res -o resources.zip
+"$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" --java generated -o resources.apk resources.zip
+javac --release 11 -cp "$platform" -d classes "$project"/*.java generated/org/casa/runtimecore/R.java
+"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class
+manifest="$project/AndroidManifest.xml"
+if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
+    : "${HOMERUNTIME_RELEASE_STORE_PASSWORD:?Missing release keystore password}"
+    : "${HOMERUNTIME_RELEASE_KEY_ALIAS:?Missing release key alias}"
+    : "${HOMERUNTIME_RELEASE_KEY_PASSWORD:?Missing release key password}"
+    manifest="$scratch/AndroidManifest.xml"
+    sed 's/android:debuggable="true"/android:debuggable="false"/' "$project/AndroidManifest.xml" > "$manifest"
+    signing=(--ks "$HOMERUNTIME_RELEASE_KEYSTORE"
+             --ks-key-alias "$HOMERUNTIME_RELEASE_KEY_ALIAS"
+             --ks-pass env:HOMERUNTIME_RELEASE_STORE_PASSWORD
+             --key-pass env:HOMERUNTIME_RELEASE_KEY_PASSWORD)
+    if [[ -n "${HOMERUNTIME_RELEASE_LINEAGE:-}" ]]; then
+        # This fixture requires API 34, where APK Signature Scheme v3 is available.
+        signing+=(--lineage "$HOMERUNTIME_RELEASE_LINEAGE"
+                  --min-sdk-version 34 --rotation-min-sdk-version 33
+                  --v1-signing-enabled false --v2-signing-enabled false)
+    fi
+else
+    signing=(--ks "$HOME/.android/debug.keystore" --ks-pass pass:android)
+fi
+
+"$tools/aapt2" link -I "$platform" --manifest "$manifest" -o unsigned.apk resources.zip
+zip -q -0 unsigned.apk "${files[@]}"
+"$tools/zipalign" -f 4 unsigned.apk aligned.apk
+rm unsigned.apk
+"$tools/apksigner" sign "${signing[@]}" --out "$output" aligned.apk
+"$tools/apksigner" verify "$output"

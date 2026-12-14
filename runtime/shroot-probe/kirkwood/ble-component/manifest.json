@@ -1,0 +1,9 @@
+{
+  "domain": "casa_ble",
+  "name": "Casa Server Bluetooth",
+  "version": "0.2.0",
+  "documentation": "https://github.com/cpsaul-dev/home-assistant-tv",
+  "dependencies": ["bluetooth"],
+  "iot_class": "local_polling",
+  "codeowners": []
+}

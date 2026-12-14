@@ -24,3 +24,18 @@ binaries, including the exact modifications and build scripts used.
 ## Launcher integration
 
 The Clean Your TV launcher code retains its [MIT license](docs/clean-your-tv-LICENSE.txt).
+
+
+## Integration dependencies
+
+Casa Server includes [MiniRacer 0.14.1](https://github.com/bpcreech/PyMiniRacer/tree/v0.14.1)
+(ISC) and the ARM64 Alpine packages
+[gcompat](https://pkgs.alpinelinux.org/package/v3.23/main/aarch64/gcompat) (NCSA),
+[libucontext](https://pkgs.alpinelinux.org/package/v3.23/main/aarch64/libucontext) (ISC)
+and [musl-obstack](https://pkgs.alpinelinux.org/package/v3.23/main/aarch64/musl-obstack)
+(GPL-2.0-or-later). Corresponding upstream source archives for those Alpine
+libraries are in the bundled integration asset. Each integration wheel carries
+its upstream distribution metadata and any included license files. The
+[wheel manifest](runtime/shroot-probe/kirkwood/community-wheels.sha256) identifies
+the package versions and hashes. The local dictor wheel is built from the
+[dictor 0.1.12 PyPI source distribution](https://pypi.org/project/dictor/0.1.12/#files).

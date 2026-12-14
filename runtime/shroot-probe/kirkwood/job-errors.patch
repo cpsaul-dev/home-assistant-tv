@@ -1,0 +1,13 @@
+--- a/src/cli.c
++++ b/src/cli.c
+@@ -261,6 +261,9 @@
+     if (signal_fd >= 0) close(signal_fd);
+     shroot_context_close(context);
+     if (r) { fprintf(stderr, "shroot: %s\n", strerror(-r)); return 125; }
+-    if (result.error) return 1;
++    if (result.error) {
++        fprintf(stderr, "LAB_JOB_ERROR %d: %s\n", result.error, strerror(result.error < 0 ? -result.error : result.error));
++        return 1;
++    }
+     return result.signal ? 128 + result.signal : result.exit_code;
+ }

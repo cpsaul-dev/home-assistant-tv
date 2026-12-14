@@ -1,0 +1,335 @@
+package org.casa.runtimecore;
+
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCallback;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
+import android.content.Context;
+import android.os.SystemClock;
+import android.util.Base64;
+import android.util.Log;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.util.ArrayDeque;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/** An authenticated, app-local transport for Home Assistant's remote BLE client. */
+final class AndroidGattBridge implements AutoCloseable {
+    private static final String TAG = "CasaBluetooth";
+    private static final int MAX_FRAME = 128 * 1024;
+    private static final long DEVICE_TTL_MS = 180_000;
+    private static final UUID CCCD = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    static final String ENDPOINT = ".casa-ble-gatt.json";
+
+    private final Context context;
+    private final BluetoothAdapter adapter;
+    private final Path endpoint;
+    private final ServerSocket server;
+    private final String secret;
+    private final Map<String, Long> seen = new HashMap<>();
+    private Socket active;
+    private boolean closed;
+
+    AndroidGattBridge(Context context, BluetoothAdapter adapter, Path endpoint) throws IOException, JSONException {
+        this.context = context;
+        this.adapter = adapter;
+        this.endpoint = endpoint;
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        secret = Base64.encodeToString(key, Base64.NO_WRAP);
+        server = new ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"));
+        try {
+            var descriptor = new JSONObject().put("port", server.getLocalPort()).put("key", secret);
+            var pending = Files.createTempFile(endpoint.getParent(), ".casa-gatt-", ".tmp");
+            try {
+                Files.write(pending, descriptor.toString().getBytes(StandardCharsets.UTF_8));
+                Files.move(pending, endpoint, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                Files.deleteIfExists(pending);
+            }
+            new Thread(this::serve, "casa-gatt-bridge").start();
+        } catch (IOException | JSONException | RuntimeException error) {
+            server.close();
+            throw error;
+        }
+    }
+
+    synchronized void saw(String address) {
+        if (closed) return;
+        long now = SystemClock.elapsedRealtime();
+        seen.values().removeIf(seenAt -> now - seenAt > DEVICE_TTL_MS);
+        if (seen.size() < 256 || seen.containsKey(address)) seen.put(address, now);
+    }
+
+    private synchronized boolean recentlySeen(String address) {
+        return !closed && seen.containsKey(address)
+                && SystemClock.elapsedRealtime() - seen.get(address) <= DEVICE_TTL_MS;
+    }
+
+    private void serve() {
+        while (!server.isClosed()) {
+            try (Socket peer = server.accept()) {
+                synchronized (this) {
+                    if (closed) return;
+                    active = peer;
+                }
+                handle(peer);
+            } catch (IOException | JSONException | RuntimeException error) {
+                if (!server.isClosed() && !(error instanceof java.io.EOFException)) {
+                    Log.d(TAG, "gatt_session_ended=" + error.getClass().getSimpleName());
+                }
+            } finally {
+                synchronized (this) {
+                    active = null;
+                }
+            }
+        }
+    }
+
+    private void handle(Socket peer) throws IOException, JSONException {
+        peer.setSoTimeout(2000);
+        var input = new DataInputStream(peer.getInputStream());
+        var output = new DataOutputStream(peer.getOutputStream());
+        var auth = read(input);
+        if (!MessageDigest.isEqual(secret.getBytes(StandardCharsets.UTF_8),
+                auth.optString("key").getBytes(StandardCharsets.UTF_8))) return;
+        String address = auth.optString("address");
+        if (!BluetoothAdapter.checkBluetoothAddress(address) || !recentlySeen(address)) {
+            send(output, new JSONObject().put("error", "device_not_recently_seen"));
+            return;
+        }
+        peer.setSoTimeout(25_000);
+        try (var connection = new Session()) {
+            send(output, new JSONObject().put("value", connection.open(adapter.getRemoteDevice(address))));
+            while (true) {
+                var request = read(input);
+                String operation = request.getString("operation");
+                if ("close".equals(operation)) {
+                    send(output, new JSONObject().put("value", JSONObject.NULL));
+                    return;
+                }
+                send(output, new JSONObject().put("value", connection.perform(operation, request)));
+            }
+        } catch (IOException | JSONException | SecurityException error) {
+            if (!(error instanceof java.io.EOFException)) {
+                send(output, new JSONObject().put("error", "gatt_operation_failed"));
+            }
+        }
+    }
+
+    private static JSONObject read(DataInputStream input) throws IOException, JSONException {
+        int length = input.readInt();
+        if (length <= 0 || length > MAX_FRAME) throw new IOException("Invalid GATT request size");
+        byte[] bytes = new byte[length];
+        input.readFully(bytes);
+        return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private static void send(DataOutputStream output, JSONObject value) throws IOException {
+        byte[] bytes = value.toString().getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_FRAME) throw new IOException("GATT response too large");
+        output.writeInt(bytes.length);
+        output.write(bytes);
+        output.flush();
+    }
+
+    @Override public synchronized void close() {
+        closed = true;
+        try { server.close(); } catch (IOException ignored) { }
+        try { if (active != null) active.close(); } catch (IOException ignored) { }
+        try {
+            if (Files.isRegularFile(endpoint) && new JSONObject(new String(Files.readAllBytes(endpoint), StandardCharsets.UTF_8))
+                    .optString("key").equals(secret)) Files.deleteIfExists(endpoint);
+        } catch (IOException | JSONException ignored) { }
+    }
+
+    private final class Session extends BluetoothGattCallback implements AutoCloseable {
+        private final Map<Integer, BluetoothGattCharacteristic> characteristics = new java.util.concurrent.ConcurrentHashMap<>();
+        private final Map<Integer, BluetoothGattDescriptor> descriptors = new HashMap<>();
+        private final ArrayDeque<JSONObject> notifications = new ArrayDeque<>();
+        private volatile CompletableFuture<byte[]> reply = new CompletableFuture<>();
+        private volatile boolean connected;
+        private BluetoothGatt link;
+
+        JSONArray open(BluetoothDevice device) throws IOException, JSONException {
+            link = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE);
+            if (link == null) throw new IOException("Bluetooth connection unavailable");
+            await();
+            begin(link::discoverServices);
+            var result = new JSONArray();
+            int handle = 0;
+            for (var service : link.getServices()) {
+                int serviceHandle = ++handle;
+                var chars = new JSONArray();
+                for (var characteristic : service.getCharacteristics()) {
+                    int charHandle = ++handle;
+                    characteristics.put(charHandle, characteristic);
+                    var descs = new JSONArray();
+                    for (var descriptor : characteristic.getDescriptors()) {
+                        int descHandle = ++handle;
+                        descriptors.put(descHandle, descriptor);
+                        descs.put(new JSONObject().put("id", descHandle).put("uuid", descriptor.getUuid()));
+                    }
+                    chars.put(new JSONObject().put("id", charHandle).put("uuid", characteristic.getUuid())
+                            .put("properties", characteristic.getProperties()).put("descriptors", descs));
+                }
+                result.put(new JSONObject().put("id", serviceHandle).put("uuid", service.getUuid())
+                        .put("characteristics", chars));
+            }
+            return result;
+        }
+
+        Object perform(String operation, JSONObject request) throws IOException, JSONException {
+            if (!connected) throw new IOException("Bluetooth disconnected");
+            if ("events".equals(operation)) {
+                synchronized (notifications) {
+                    var result = new JSONArray(notifications);
+                    notifications.clear();
+                    return result;
+                }
+            }
+            int id = request.getInt("id");
+            if ("read_descriptor".equals(operation) || "write_descriptor".equals(operation)) {
+                var descriptor = descriptors.get(id);
+                if (descriptor == null) throw new IOException("Unknown descriptor");
+                if ("read_descriptor".equals(operation)) return encode(begin(() -> link.readDescriptor(descriptor)));
+                byte[] data = decode(request);
+                begin(() -> link.writeDescriptor(descriptor, data) == BluetoothStatusCodes.SUCCESS);
+                return JSONObject.NULL;
+            }
+            var item = characteristics.get(id);
+            if (item == null) throw new IOException("Unknown characteristic");
+            switch (operation) {
+                case "read":
+                    return encode(begin(() -> link.readCharacteristic(item)));
+                case "write":
+                    byte[] data = decode(request);
+                    int type = request.getBoolean("response") ? BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                            : BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE;
+                    begin(() -> link.writeCharacteristic(item, data, type) == BluetoothStatusCodes.SUCCESS);
+                    return JSONObject.NULL;
+                case "notify":
+                    boolean enabled = request.getBoolean("enabled");
+                    var descriptor = item.getDescriptor(CCCD);
+                    if (descriptor == null || !link.setCharacteristicNotification(item, enabled)) {
+                        throw new IOException("Notifications unavailable");
+                    }
+                    byte[] setting = !enabled ? BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE
+                            : (item.getProperties() & BluetoothGattCharacteristic.PROPERTY_NOTIFY) != 0
+                            ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                            : BluetoothGattDescriptor.ENABLE_INDICATION_VALUE;
+                    begin(() -> link.writeDescriptor(descriptor, setting) == BluetoothStatusCodes.SUCCESS);
+                    return JSONObject.NULL;
+                default:
+                    throw new IOException("Unknown GATT operation");
+            }
+        }
+
+        private byte[] begin(java.util.function.BooleanSupplier operation) throws IOException {
+            reply = new CompletableFuture<>();
+            if (!operation.getAsBoolean()) throw new IOException("GATT operation not started");
+            return await();
+        }
+
+        private byte[] await() throws IOException {
+            try {
+                return reply.get(10, TimeUnit.SECONDS);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                throw new IOException("GATT interrupted", error);
+            } catch (ExecutionException | TimeoutException error) {
+                throw new IOException("GATT did not complete", error);
+            }
+        }
+
+        private void report(int status, byte[] value) {
+            if (status == BluetoothGatt.GATT_SUCCESS) reply.complete(value);
+            else reply.completeExceptionally(new IOException("Android GATT status " + status));
+        }
+
+        @Override public void onConnectionStateChange(BluetoothGatt source, int status, int state) {
+            connected = status == BluetoothGatt.GATT_SUCCESS && state == BluetoothProfile.STATE_CONNECTED;
+            if (connected) reply.complete(null);
+            else if (status != BluetoothGatt.GATT_SUCCESS || state == BluetoothProfile.STATE_DISCONNECTED) {
+                reply.completeExceptionally(new IOException("GATT disconnected"));
+            }
+        }
+
+        @Override public void onServicesDiscovered(BluetoothGatt source, int status) {
+            report(status, null);
+        }
+
+        @Override public void onCharacteristicRead(BluetoothGatt source, BluetoothGattCharacteristic item,
+                                                    byte[] data, int status) {
+            report(status, data);
+        }
+
+        @Override public void onCharacteristicWrite(BluetoothGatt source, BluetoothGattCharacteristic item, int status) {
+            report(status, null);
+        }
+
+        @Override public void onDescriptorRead(BluetoothGatt source, BluetoothGattDescriptor item, int status, byte[] data) {
+            report(status, data);
+        }
+
+        @Override public void onDescriptorWrite(BluetoothGatt source, BluetoothGattDescriptor item, int status) {
+            report(status, null);
+        }
+
+        @Override public void onCharacteristicChanged(BluetoothGatt source, BluetoothGattCharacteristic item, byte[] value) {
+            for (var entry : characteristics.entrySet()) {
+                if (entry.getValue().getInstanceId() != item.getInstanceId()
+                        || !entry.getValue().getUuid().equals(item.getUuid())) continue;
+                try {
+                    var event = new JSONObject().put("id", entry.getKey()).put("data", encode(value));
+                    synchronized (notifications) {
+                        if (notifications.size() == 64) notifications.removeFirst();
+                        notifications.addLast(event);
+                    }
+                } catch (JSONException ignored) { }
+                return;
+            }
+        }
+
+        @Override public void close() {
+            if (link != null) {
+                try { link.disconnect(); }
+                finally { link.close(); }
+            }
+        }
+    }
+
+    private static byte[] decode(JSONObject request) throws IOException, JSONException {
+        byte[] data = Base64.decode(request.getString("data"), Base64.DEFAULT);
+        if (data.length > 512) throw new IOException("GATT value too large");
+        return data;
+    }
+
+    private static String encode(byte[] value) {
+        return Base64.encodeToString(value, Base64.NO_WRAP);
+    }
+}
