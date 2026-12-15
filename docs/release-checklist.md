@@ -432,3 +432,12 @@ La compilación de depuración y producción, Lint y 20 pruebas unitarias pasaro
 - [x] En el emulador se comprobaron Sin humo, Humo detectado y No disponible con un sensor de prueba. La clasificación usa la clase de dispositivo publicada por Home Assistant.
 - [ ] Con hardware real, comprobar qué eventos y transmisiones expone el modelo Ring. La ficha abre la vista en directo de Home Assistant cuando existe.
 - [ ] Verificar el flujo de avisos de timbre y humo con el móvil bloqueado antes de considerarlo operativo en Hogar.
+
+## Hogar 0.3.52 · Hora de ventilación
+
+- [x] En Ajustes → Recordatorios para ventilar, elegir una hora diaria y comprobar que el próximo aviso se actualiza en la zona horaria del hogar.
+- [x] Cambiar una hora ya guardada y comprobar que Android sustituye la alarma anterior.
+- [x] Desactivar y reactivar los avisos y comprobar que conservan la hora elegida. Comprobar la vuelta al horario por estación.
+- [x] Verificar el cálculo al cruzar la medianoche, un cambio de estación y un cambio de hora del hogar.
+
+Emulador con Home Assistant ficticio en Europe/Vienna. Se comprobaron los horarios registrados en Android al activar y al editar el aviso. Lint y 26 pruebas unitarias pasaron.

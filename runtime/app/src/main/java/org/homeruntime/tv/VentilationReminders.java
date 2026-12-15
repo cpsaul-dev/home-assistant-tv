@@ -17,6 +17,7 @@ import java.time.ZonedDateTime;
 
 public final class VentilationReminders extends BroadcastReceiver {
     private static final String PREFERENCES = "ventilation";
+    private static final String DAILY_MINUTE = "daily_minute";
     private static final String CHANNEL = "casa_ventilation";
     private static final String REMIND = "org.homeruntime.tv.VENTILATE";
     private static final int NOTICE = 41;
@@ -49,9 +50,22 @@ public final class VentilationReminders extends BroadcastReceiver {
     }
 
     static void disable(Context context) {
-        settings(context).edit().clear().apply();
+        settings(context).edit().putBoolean("enabled", false).apply();
         context.getSystemService(AlarmManager.class).cancel(alarm(context));
         context.getSystemService(NotificationManager.class).cancel(NOTICE);
+    }
+
+    static LocalTime dailyTime(Context context) {
+        int minute = settings(context).getInt(DAILY_MINUTE, -1);
+        return minute >= 0 && minute < 24 * 60 ? LocalTime.of(minute / 60, minute % 60) : null;
+    }
+
+    static void setDailyTime(Context context, LocalTime time) {
+        var update = settings(context).edit();
+        if (time == null) update.remove(DAILY_MINUTE);
+        else update.putInt(DAILY_MINUTE, time.getHour() * 60 + time.getMinute());
+        update.apply();
+        schedule(context);
     }
 
     private static ZoneId zone(Context context) {
@@ -63,16 +77,16 @@ public final class VentilationReminders extends BroadcastReceiver {
         return Season.values()[(northern + (southern ? 2 : 0)) % 4];
     }
 
-    static ZonedDateTime next(ZonedDateTime now, boolean southern) {
+    static ZonedDateTime next(ZonedDateTime now, boolean southern, LocalTime daily) {
         LocalDate day = now.toLocalDate();
-        ZonedDateTime candidate = day.atTime(season(day, southern).time).atZone(now.getZone());
+        ZonedDateTime candidate = day.atTime(daily == null ? season(day, southern).time : daily).atZone(now.getZone());
         if (candidate.isAfter(now)) return candidate;
         LocalDate tomorrow = day.plusDays(1);
-        return tomorrow.atTime(season(tomorrow, southern).time).atZone(now.getZone());
+        return tomorrow.atTime(daily == null ? season(tomorrow, southern).time : daily).atZone(now.getZone());
     }
 
     static ZonedDateTime next(Context context) {
-        return next(ZonedDateTime.now(zone(context)), settings(context).getBoolean("southern", false));
+        return next(ZonedDateTime.now(zone(context)), settings(context).getBoolean("southern", false), dailyTime(context));
     }
 
     private static PendingIntent alarm(Context context) {

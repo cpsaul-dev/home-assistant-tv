@@ -3037,6 +3037,10 @@ public class HomeActivity extends ComponentActivity {
         var status = panel.status();
         status.setText(R.string.ventilation_description);
         boolean enabled = VentilationReminders.enabled(this);
+        var time = VentilationReminders.dailyTime(this);
+        var timeControl = panel.action(R.string.ventilation_seasonal_time,
+                view -> showVentilationTime(() -> showVentilation(back)));
+        if (time != null) timeControl.setText(getString(R.string.ventilation_fixed_time, formatVentilationTime(time)));
         if (enabled) {
             var next = panel.status();
             var format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
@@ -3088,6 +3092,40 @@ public class HomeActivity extends ComponentActivity {
                 } else {
                     start.accept(true);
                 }
+            });
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private String formatVentilationTime(java.time.LocalTime time) {
+        var locale = getResources().getConfiguration().getLocales().get(0);
+        var format = java.time.format.DateTimeFormatter.ofPattern(
+                android.text.format.DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm a", locale);
+        return time.format(format);
+    }
+
+    private void showVentilationTime(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.ventilation_edit_time, true);
+        var initial = VentilationReminders.dailyTime(this);
+        if (initial == null) initial = VentilationReminders.next(this).toLocalTime();
+        var themed = HomeVisual.cream(this).context;
+        var picker = (android.widget.TimePicker) android.view.LayoutInflater.from(themed)
+                .inflate(R.layout.ventilation_time, panel.content, false);
+        picker.setIs24HourView(android.text.format.DateFormat.is24HourFormat(this));
+        picker.setHour(initial.getHour());
+        picker.setMinute(initial.getMinute());
+        panel.content.addView(picker);
+        panel.action(R.string.ventilation_save_time, view -> {
+            picker.clearFocus();
+            VentilationReminders.setDailyTime(this, java.time.LocalTime.of(picker.getHour(), picker.getMinute()));
+            back.run();
+        });
+        if (VentilationReminders.dailyTime(this) != null) {
+            panel.action(R.string.ventilation_use_seasonal, view -> {
+                VentilationReminders.setDailyTime(this, null);
+                back.run();
             });
         }
         panel.action(R.string.setup_guide_back, view -> back.run());

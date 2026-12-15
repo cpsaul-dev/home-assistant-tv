@@ -228,7 +228,12 @@
     <string name="integration_field_password">Contraseña</string>
     <string name="integration_field_bindkey">Clave de cifrado Bluetooth</string>
     <string name="ventilation_reminders">Recordatorios para ventilar</string>
-    <string name="ventilation_description">El aviso diario utiliza la zona Hogar y la hora local de Home Assistant. El horario cambia con la estación. Android puede entregar el aviso un poco más tarde.</string>
+    <string name="ventilation_description">El aviso diario utiliza la zona Hogar y la hora local de Home Assistant. Elige una hora diaria o sigue el horario por estación. Android puede entregar el aviso un poco más tarde.</string>
+    <string name="ventilation_seasonal_time">Hora · Según la estación</string>
+    <string name="ventilation_fixed_time">Hora · %1$s cada día</string>
+    <string name="ventilation_edit_time">Hora del recordatorio</string>
+    <string name="ventilation_save_time">Guardar hora</string>
+    <string name="ventilation_use_seasonal">Usar horario por estación</string>
     <string name="ventilation_next">Próximo aviso · %1$s</string>
     <string name="ventilation_disable">Desactivar recordatorios</string>
     <string name="ventilation_enable">Activar recordatorios</string>

@@ -233,7 +233,12 @@
     <string name="integration_field_password">Password</string>
     <string name="integration_field_bindkey">Bluetooth encryption key</string>
     <string name="ventilation_reminders">Ventilation reminders</string>
-    <string name="ventilation_description">Daily reminders use the Home zone and local time from your Home Assistant server. The schedule changes with the season. Android may deliver the reminder a little later.</string>
+    <string name="ventilation_description">Daily reminders use the Home zone and local time from your Home Assistant server. Choose a daily time or follow the seasonal schedule. Android may deliver the reminder a little later.</string>
+    <string name="ventilation_seasonal_time">Time · By season</string>
+    <string name="ventilation_fixed_time">Time · %1$s every day</string>
+    <string name="ventilation_edit_time">Reminder time</string>
+    <string name="ventilation_save_time">Save time</string>
+    <string name="ventilation_use_seasonal">Use seasonal schedule</string>
     <string name="ventilation_next">Next reminder · %1$s</string>
     <string name="ventilation_disable">Turn off reminders</string>
     <string name="ventilation_enable">Turn on reminders</string>
