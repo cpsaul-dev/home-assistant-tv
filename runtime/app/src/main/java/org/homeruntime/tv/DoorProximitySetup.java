@@ -1,0 +1,216 @@
+package org.homeruntime.tv;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.widget.Toast;
+import androidx.activity.result.contract.ActivityResultContracts;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+
+final class DoorProximitySetup {
+    private static final long SCAN_MS = 6_000;
+    private static final int CANDIDATE_LIMIT = 12;
+    private record Candidate(String address, String name, int strength, int samples) {
+        Candidate update(String nextName, int rssi) {
+            return new Candidate(address, nextName == null ? name : nextName,
+                    Math.round((strength * 2f + rssi) / 3), samples + 1);
+        }
+    }
+
+    private final HomeActivity activity;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final androidx.activity.result.ActivityResultLauncher<String[]> permissions;
+    private android.bluetooth.le.BluetoothLeScanner scanner;
+    private ScanCallback callback;
+    private Runnable permissionResult;
+
+    DoorProximitySetup(HomeActivity activity) {
+        this.activity = activity;
+        permissions = activity.registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+            var next = permissionResult;
+            permissionResult = null;
+            if (next != null) next.run();
+        });
+    }
+
+    void show(HomeAssistant.Device device, String scope, Runnable back) {
+        stop();
+        activity.setPanelBack(back);
+        var panel = new NordicPanel(activity, R.string.door_proximity_title, true);
+        panel.status().setText(R.string.door_proximity_setup);
+        var binding = DoorProximity.binding(activity);
+        if (binding != null && binding.scope().equals(scope) && binding.id().equals(device.id())) {
+            panel.action(R.string.door_proximity_disable, view -> {
+                DoorProximity.disable(activity);
+                show(device, scope, back);
+            });
+        }
+        panel.action(R.string.door_proximity_scan, view -> start(device, scope, back));
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void start(HomeAssistant.Device device, String scope, Runnable back) {
+        if (Build.VERSION.SDK_INT < 31) return;
+        if (!activity.strongDoorBiometricAvailable()) {
+            toast(R.string.door_biometric_needed);
+            return;
+        }
+        if (!DoorProximity.scanPermission(activity) || !notificationsAllowed()) {
+            var needed = new java.util.ArrayList<>(List.of(Manifest.permission.BLUETOOTH_SCAN,
+                    Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.ACCESS_FINE_LOCATION));
+            if (Build.VERSION.SDK_INT >= 33) needed.add(Manifest.permission.POST_NOTIFICATIONS);
+            permissionResult = () -> {
+                if (DoorProximity.scanPermission(activity) && notificationsAllowed()) start(device, scope, back);
+                else showSystemSettings(device, scope, back);
+            };
+            permissions.launch(needed.toArray(new String[0]));
+            return;
+        }
+        if (!DoorProximity.backgroundPermission(activity)) {
+            showSystemSettings(device, scope, back);
+            return;
+        }
+        scan(device, scope, back);
+    }
+
+    private boolean notificationsAllowed() {
+        var manager = activity.getSystemService(android.app.NotificationManager.class);
+        return manager != null && manager.areNotificationsEnabled();
+    }
+
+    private void showSystemSettings(HomeAssistant.Device device, String scope, Runnable back) {
+        Runnable returnToSetup = () -> show(device, scope, back);
+        activity.setPanelBack(returnToSetup);
+        var panel = new NordicPanel(activity, R.string.door_proximity_title, true);
+        panel.status().setText(R.string.door_proximity_permissions);
+        panel.action(R.string.door_proximity_settings, view -> activity.startActivity(new Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", activity.getPackageName(), null))));
+        panel.action(R.string.door_proximity_retry, view -> {
+            if (DoorProximity.backgroundPermission(activity) && notificationsAllowed()) scan(device, scope, back);
+            else toast(R.string.door_proximity_permissions);
+        });
+        panel.action(R.string.setup_guide_back, view -> returnToSetup.run());
+        panel.show();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void scan(HomeAssistant.Device device, String scope, Runnable back) {
+        stop();
+        scanner = DoorProximity.scanner(activity);
+        if (scanner == null) {
+            toast(R.string.door_proximity_bluetooth_needed);
+            return;
+        }
+        Runnable returnToSetup = () -> show(device, scope, back);
+        activity.setPanelBack(returnToSetup);
+        var panel = new NordicPanel(activity, R.string.door_proximity_title, true);
+        var message = panel.status();
+        message.setText(R.string.door_proximity_searching);
+        var quit = panel.action(R.string.setup_guide_back, view -> returnToSetup.run());
+        panel.show();
+
+        var candidates = new HashMap<String, Candidate>();
+        callback = new ScanCallback() {
+            @Override public void onScanResult(int type, ScanResult result) {
+                activity.runOnUiThread(() -> {
+                    if (callback != this || !message.isAttachedToWindow()) return;
+                    String address = result.getDevice().getAddress();
+                    var record = result.getScanRecord();
+                    String name = record == null ? null : record.getDeviceName();
+                    int rssi = result.getRssi();
+                    candidates.compute(address, (key, current) -> current == null
+                            ? new Candidate(address, name, rssi, 1) : current.update(name, rssi));
+                });
+            }
+
+            @Override public void onScanFailed(int code) {
+                activity.runOnUiThread(() -> {
+                    if (callback != this) return;
+                    stop();
+                    message.setText(R.string.door_proximity_unavailable);
+                });
+            }
+        };
+        try {
+            scanner.startScan(List.of(), new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
+                    .build(), callback);
+        } catch (IllegalStateException | SecurityException unavailable) {
+            stop();
+            message.setText(R.string.door_proximity_unavailable);
+            return;
+        }
+        var started = callback;
+        handler.postDelayed(() -> {
+            if (callback != started) return;
+            stop();
+            if (!message.isAttachedToWindow()) return;
+            var choices = candidates.values().stream().sorted(Comparator.comparingInt(Candidate::strength).reversed())
+                    .limit(CANDIDATE_LIMIT).collect(java.util.stream.Collectors.toList());
+            int retained = choices.stream().noneMatch(candidate -> candidate.samples() >= 2 && candidate.strength() >= -65)
+                    ? R.string.door_proximity_no_results : R.string.door_proximity_choose;
+            message.setText(retained);
+            panel.content.removeView(quit);
+            for (var candidate : choices) {
+                var choose = panel.action(R.string.door_proximity_device, view -> confirm(device, scope, candidate, back));
+                String suffix = candidate.address().substring(candidate.address().length() - 5);
+                choose.setEnabled(candidate.samples() >= 2 && candidate.strength() >= -65);
+                choose.setText(activity.getString(R.string.door_proximity_candidate,
+                        candidate.name() == null || candidate.name().isBlank()
+                                ? activity.getString(R.string.door_proximity_device) : candidate.name(),
+                        suffix, candidate.strength()));
+            }
+            panel.action(R.string.door_proximity_retry, view -> scan(device, scope, back));
+            panel.content.addView(quit);
+        }, SCAN_MS);
+    }
+
+    private void confirm(HomeAssistant.Device device, String scope, Candidate candidate, Runnable back) {
+        Runnable returnToSetup = () -> show(device, scope, back);
+        activity.setPanelBack(returnToSetup);
+        var panel = new NordicPanel(activity, R.string.door_proximity_title, true);
+        panel.status().setText(activity.getString(R.string.door_proximity_confirm, device.label()));
+        panel.action(R.string.door_proximity_activate, view -> {
+            if (!scope.equals(activity.dashboardScope())) return;
+            int threshold = candidate.strength() - 3;
+            if (DoorProximity.configure(activity,
+                    new DoorProximity.Binding(scope, device.id(), device.label(), candidate.address(), threshold))) {
+                toast(R.string.door_proximity_enabled);
+                returnToSetup.run();
+            } else toast(R.string.door_proximity_unavailable);
+        });
+        panel.action(R.string.setup_guide_back, view -> returnToSetup.run());
+        panel.show();
+    }
+
+    @SuppressLint("MissingPermission")
+    void stop() {
+        handler.removeCallbacksAndMessages(null);
+        var active = callback;
+        callback = null;
+        if (scanner != null && active != null) {
+            try {
+                scanner.stopScan(active);
+            } catch (IllegalStateException | SecurityException unavailable) {
+                // A disabled adapter or revoked permission already prevents delivery.
+            }
+        }
+        scanner = null;
+    }
+
+    private void toast(int message) {
+        Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+    }
+}

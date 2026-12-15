@@ -353,7 +353,15 @@ final class RobotPanel {
         });
     }
 
-    void show() {
+    void show(Runnable configureCard) {
+        if (configureCard != null) {
+            var action = button(activity.getText(R.string.card_quick_action), false);
+            action.setOnClickListener(view -> {
+                dialog.dismiss();
+                configureCard.run();
+            });
+            add(action, HomeVisual.CONTROL_GAP);
+        }
         render();
         var scroll = new ScrollView(themed);
         scroll.setVerticalScrollBarEnabled(false);

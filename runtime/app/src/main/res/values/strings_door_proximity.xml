@@ -1,0 +1,26 @@
+<resources>
+    <string name="card_quick_action">Quick action</string>
+    <string name="card_quick_default">Card menu (default)</string>
+    <string name="card_quick_description">Press and hold the card to run the selected action. Tap to open its details.</string>
+    <string name="card_quick_sent">Action sent</string>
+    <string name="door_ring_open">Open the building entrance</string>
+    <string name="door_biometric_needed">Set up a strong biometric, such as a fingerprint, on this phone.</string>
+    <string name="robot_clean_entire_home">Start whole-home cleaning</string>
+    <string name="door_proximity_title">Notify me near the door</string>
+    <string name="door_proximity_setup">Stand about 50 cm outside the door. Select the Bluetooth signal your lock broadcasts. Tapping the notification opens Android biometric confirmation.</string>
+    <string name="door_proximity_disable">Turn off proximity notifications</string>
+    <string name="door_proximity_scan">Find the lock’s Bluetooth signal</string>
+    <string name="door_proximity_searching">Looking for Bluetooth signals near the door…</string>
+    <string name="door_proximity_no_results">No strong, stable signal was found. Move closer and repeat the scan.</string>
+    <string name="door_proximity_choose">Select the signal that belongs to your lock. Only signals strong enough to calibrate are selectable.</string>
+    <string name="door_proximity_device">Bluetooth device</string>
+    <string name="door_proximity_candidate">%1$s · %2$s · %3$d dBm</string>
+    <string name="door_proximity_confirm">Use this Bluetooth signal to suggest Unlock and open for %1$s.</string>
+    <string name="door_proximity_activate">Activate proximity notifications</string>
+    <string name="door_proximity_enabled">Proximity notifications enabled</string>
+    <string name="door_proximity_unavailable">Proximity or the lock’s open action is unavailable.</string>
+    <string name="door_proximity_bluetooth_needed">Turn on Bluetooth to find the lock.</string>
+    <string name="door_proximity_permissions">Allow nearby devices, notifications and precise location with “Allow all the time” in Android settings. Android requires location access to detect Bluetooth proximity in the background. Hogar uses the lock’s signal for this feature.</string>
+    <string name="door_proximity_settings">Open app permissions</string>
+    <string name="door_proximity_retry">Try again</string>
+</resources>

@@ -1,0 +1,26 @@
+<resources>
+    <string name="card_quick_action">Acción rápida</string>
+    <string name="card_quick_default">Menú de tarjeta (predeterminado)</string>
+    <string name="card_quick_description">Mantén pulsada la tarjeta para ejecutar la acción elegida. Toca para abrir su ficha.</string>
+    <string name="card_quick_sent">Acción enviada</string>
+    <string name="door_ring_open">Abrir el portal</string>
+    <string name="door_biometric_needed">Configura la huella o una biometría fuerte en este móvil.</string>
+    <string name="robot_clean_entire_home">Iniciar limpieza completa</string>
+    <string name="door_proximity_title">Aviso al acercarme</string>
+    <string name="door_proximity_setup">Ponte a unos 50 cm por fuera de la puerta. Selecciona la señal Bluetooth de tu cerradura. Al tocar el aviso se abrirá la confirmación biométrica de Android.</string>
+    <string name="door_proximity_disable">Desactivar avisos de proximidad</string>
+    <string name="door_proximity_scan">Buscar la señal Bluetooth de la cerradura</string>
+    <string name="door_proximity_searching">Buscando señales Bluetooth junto a la puerta…</string>
+    <string name="door_proximity_no_results">No se encontró una señal fuerte y estable. Acércate y repite la búsqueda.</string>
+    <string name="door_proximity_choose">Selecciona la señal de tu cerradura. Solo se pueden elegir señales suficientemente fuertes para calibrar.</string>
+    <string name="door_proximity_device">Dispositivo Bluetooth</string>
+    <string name="door_proximity_candidate">%1$s · %2$s · %3$d dBm</string>
+    <string name="door_proximity_confirm">Usar esta señal Bluetooth para sugerir «Desbloquear y abrir» en %1$s.</string>
+    <string name="door_proximity_activate">Activar avisos de proximidad</string>
+    <string name="door_proximity_enabled">Avisos de proximidad activos</string>
+    <string name="door_proximity_unavailable">La proximidad o la acción de apertura de la cerradura no está disponible.</string>
+    <string name="door_proximity_bluetooth_needed">Activa Bluetooth para buscar la cerradura.</string>
+    <string name="door_proximity_permissions">Permite los dispositivos cercanos, las notificaciones y la ubicación precisa con «Permitir siempre» en Ajustes de Android. Android requiere ese permiso para detectar proximidad Bluetooth en segundo plano. Hogar usa la señal de la cerradura para esta función.</string>
+    <string name="door_proximity_settings">Abrir permisos de la app</string>
+    <string name="door_proximity_retry">Reintentar</string>
+</resources>

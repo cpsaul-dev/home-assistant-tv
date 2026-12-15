@@ -1,0 +1,33 @@
+package org.homeruntime.tv;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+public final class DoorApproachTest {
+    @Test public void rejectsWeakIsolatedAndStaleSamples() {
+        var weak = DoorApproach.EMPTY.sample(1000, -64, -63).sample(2000, -64, -63);
+        assertFalse(weak.near());
+        var first = weak.sample(3000, -63, -63);
+        assertFalse(first.near());
+        var stale = first.sample(12000, -62, -63);
+        assertFalse(stale.near());
+        var second = stale.sample(13000, -63, -63);
+        assertTrue(second.near());
+        assertEquals(13000, second.lastNotice());
+        assertEquals(second, second.sample(12500, -72, -63));
+    }
+
+    @Test public void toleratesSmallDropsAndDebouncesASecondVisit() {
+        var near = DoorApproach.EMPTY.sample(1000, -60, -63).sample(2000, -61, -63);
+        assertTrue(near.sample(3000, -70, -63).near());
+        var away = near.sample(3000, -72, -63);
+        assertFalse(away.near());
+        var soon = away.sample(4000, -60, -63).sample(5000, -61, -63);
+        assertEquals(2000, soon.lastNotice());
+        var returned = soon.sample(64000, -60, -63).sample(65000, -60, -63);
+        assertEquals(65000, returned.lastNotice());
+    }
+}

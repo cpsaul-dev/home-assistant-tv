@@ -1,0 +1,242 @@
+package org.homeruntime.tv;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.le.BluetoothLeScanner;
+import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
+import android.bluetooth.le.ScanResult;
+import android.bluetooth.le.ScanSettings;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.SystemClock;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public final class DoorProximity extends BroadcastReceiver {
+    static final String ENTRY = "org.homeruntime.tv.DoorProximityEntry";
+    static final String OPEN = "org.homeruntime.tv.PROXIMITY_OPEN";
+    private static final String SCAN = "org.homeruntime.tv.PROXIMITY_SCAN";
+    private static final String CHANNEL = "casa_door_proximity";
+    private static final int NOTICE = 42;
+    private static final int SCANNER = 43;
+    private static final long MAX_SAMPLE_AGE_MS = 15_000;
+    private static final long NOTICE_TIMEOUT_MS = 60_000;
+    private static final int REGISTERED = 0;
+
+    record Binding(String scope, String id, String label, String address, int threshold) {}
+
+    static boolean supported(Context context) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && context.getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE);
+    }
+
+    static boolean granted(Context context, String permission) {
+        return context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    static boolean scanPermission(Context context) {
+        return supported(context) && granted(context, Manifest.permission.BLUETOOTH_SCAN)
+                && granted(context, Manifest.permission.BLUETOOTH_CONNECT)
+                && granted(context, Manifest.permission.ACCESS_FINE_LOCATION);
+    }
+
+    static boolean backgroundPermission(Context context) {
+        return scanPermission(context) && granted(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION);
+    }
+
+    @SuppressLint("MissingPermission")
+    static BluetoothLeScanner scanner(Context context) {
+        if (!scanPermission(context)) return null;
+        var manager = context.getSystemService(BluetoothManager.class);
+        var adapter = manager == null ? null : manager.getAdapter();
+        try {
+            return adapter == null || !adapter.isEnabled() ? null : adapter.getBluetoothLeScanner();
+        } catch (SecurityException revoked) {
+            return null;
+        }
+    }
+
+    static Binding binding(Context context) {
+        var settings = preferences(context);
+        String scope = settings.getString("scope", "");
+        String entity = settings.getString("entity", "");
+        String address = settings.getString("address", "");
+        int threshold = settings.getInt("threshold", -65);
+        if (scope.isEmpty() || !HomeAssistant.isLock(entity) || !BluetoothAdapter.checkBluetoothAddress(address)) return null;
+        return new Binding(scope, entity, settings.getString("label", ""), address, threshold);
+    }
+
+    static boolean configure(Context context, Binding binding) {
+        disable(context);
+        if (!backgroundPermission(context)) return false;
+        preferences(context).edit().putString("scope", binding.scope()).putString("entity", binding.id())
+                .putString("label", binding.label()).putString("address", binding.address())
+                .putInt("threshold", binding.threshold()).apply();
+        if (ensureScan(context)) return true;
+        disable(context);
+        return false;
+    }
+
+    @SuppressLint("MissingPermission")
+    static boolean ensureScan(Context context) {
+        var configured = binding(context);
+        var scanner = backgroundPermission(context) ? scanner(context) : null;
+        if (configured == null || scanner == null) return false;
+        try {
+            var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
+            var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build();
+            int result = scanner.startScan(List.of(filter), options, scanIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
+            return result == REGISTERED || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED;
+        } catch (IllegalStateException | SecurityException unavailable) {
+            return false;
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    static void disable(Context context) {
+        preferences(context).edit().clear().apply();
+        var pending = scanIntent(context, PendingIntent.FLAG_NO_CREATE);
+        if (pending != null) {
+            var scanner = scanner(context);
+            try {
+                if (scanner != null) scanner.stopScan(pending);
+            } catch (IllegalStateException | SecurityException unavailable) {
+                // Invalidating the intent also prevents future deliveries.
+            }
+            pending.cancel();
+        }
+        cancelNotice(context);
+    }
+
+    @Override public void onReceive(Context context, Intent intent) {
+        if (!supported(context) || binding(context) == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+            clearPresence(context);
+            ensureScan(context);
+        } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)
+                    && intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                    != BluetoothAdapter.STATE_ON) {
+                clearPresence(context);
+                return;
+            }
+            ensureScan(context);
+        } else if (SCAN.equals(action) && backgroundPermission(context)) {
+            receiveReadings(context, intent);
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private void receiveReadings(Context context, Intent intent) {
+        var binding = binding(context);
+        var readings = readResults(intent);
+        if (binding == null || readings == null) return;
+        var settings = preferences(context);
+        long now = SystemClock.elapsedRealtime();
+        var prior = new DoorApproach(settings.getLong("reading", 0), settings.getInt("strong", 0),
+                settings.getBoolean("near", false), settings.getLong("notice", 0));
+        var approach = prior;
+        readings.sort(java.util.Comparator.comparingLong(ScanResult::getTimestampNanos));
+        for (var reading : readings) {
+            var device = reading.getDevice();
+            if (device == null || !binding.address().equals(device.getAddress())) continue;
+            long time = reading.getTimestampNanos() / 1_000_000;
+            if (time > now || now - time > MAX_SAMPLE_AGE_MS) continue;
+            approach = approach.sample(time, reading.getRssi(), binding.threshold());
+        }
+        if (approach.equals(prior)) return;
+        settings.edit().putLong("reading", approach.lastReading()).putInt("strong", approach.strongReadings())
+                .putBoolean("near", approach.near()).putLong("notice", approach.lastNotice()).apply();
+        if (!approach.near() && prior.near()) cancelNotice(context);
+        if (approach.near() && approach.lastNotice() != prior.lastNotice()) notifyNear(context, binding);
+    }
+
+    @SuppressWarnings("deprecation")
+    private static ArrayList<ScanResult> readResults(Intent intent) {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return intent.getParcelableArrayListExtra(BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT, ScanResult.class);
+        }
+        return intent.getParcelableArrayListExtra(BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT);
+    }
+
+    private static void notifyNear(Context context, Binding binding) {
+        var manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || !manager.areNotificationsEnabled()) return;
+        var channel = new NotificationChannel(CHANNEL, context.getText(R.string.door_proximity_title),
+                NotificationManager.IMPORTANCE_HIGH);
+        manager.createNotificationChannel(channel);
+        var nonce = UUID.randomUUID().toString();
+        preferences(context).edit().putString("nonce", nonce)
+                .putLong("expires", SystemClock.elapsedRealtime() + NOTICE_TIMEOUT_MS).apply();
+        var route = new Intent(OPEN).setComponent(new ComponentName(context.getPackageName(), ENTRY))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("nonce", nonce);
+        var open = PendingIntent.getActivity(context, NOTICE, route,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_CANCEL_CURRENT);
+        var publicNotice = new Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_home_lock)
+                .setContentTitle(context.getText(R.string.door_proximity_title))
+                .build();
+        manager.notify(NOTICE, new Notification.Builder(context, CHANNEL)
+                .setSmallIcon(R.drawable.ic_home_lock)
+                .setContentTitle(context.getText(R.string.home_unlock_and_open))
+                .setContentText(binding.label())
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicNotice)
+                .setContentIntent(open)
+                .setTimeoutAfter(NOTICE_TIMEOUT_MS)
+                .setAutoCancel(true)
+                .build());
+    }
+
+    static Binding consume(Context context, Intent intent, String scope) {
+        var entry = intent.getComponent();
+        if (!OPEN.equals(intent.getAction()) || entry == null || !ENTRY.equals(entry.getClassName())) return null;
+        var settings = preferences(context);
+        var nonce = intent.getStringExtra("nonce");
+        var binding = binding(context);
+        long remaining = settings.getLong("expires", 0) - SystemClock.elapsedRealtime();
+        if (binding == null || !binding.scope().equals(scope) || !backgroundPermission(context)
+                || nonce == null || !nonce.equals(settings.getString("nonce", "")) || remaining <= 0
+                || remaining > NOTICE_TIMEOUT_MS) return null;
+        cancelNotice(context);
+        return binding;
+    }
+
+    private static void clearPresence(Context context) {
+        preferences(context).edit().remove("reading").remove("strong").remove("near").remove("notice").apply();
+        cancelNotice(context);
+    }
+
+    private static void cancelNotice(Context context) {
+        preferences(context).edit().remove("nonce").remove("expires").apply();
+        var manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) manager.cancel(NOTICE);
+    }
+
+    private static PendingIntent scanIntent(Context context, int flags) {
+        return PendingIntent.getBroadcast(context, SCANNER, new Intent(context, DoorProximity.class).setAction(SCAN),
+                PendingIntent.FLAG_MUTABLE | flags);
+    }
+
+    private static SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("door_proximity", Context.MODE_PRIVATE);
+    }
+
+}

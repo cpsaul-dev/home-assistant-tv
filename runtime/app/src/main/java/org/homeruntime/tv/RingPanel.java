@@ -43,7 +43,7 @@ final class RingPanel {
                 .withLocale(locale).withZone(java.time.ZoneId.systemDefault());
     }
 
-    void show(Consumer<HomeAssistant.Camera> openCamera) {
+    void show(Consumer<HomeAssistant.Camera> openCamera, Runnable configureCard) {
         var dialog = fullPage ? MobileDevicePage.dialog(activity) : new Dialog(activity);
         if (ring.camera().isEmpty()) {
             showAudioAccess();
@@ -71,6 +71,12 @@ final class RingPanel {
             add(panel.content, label(activity.getText(R.string.home_ring_waiting), false), HomeVisual.SECTION_GAP);
         }
 
+        if (configureCard != null) {
+            panel.action(R.string.card_quick_action, view -> {
+                dialog.dismiss();
+                configureCard.run();
+            });
+        }
         if (fullPage) {
             showPage(dialog);
         } else {

@@ -409,11 +409,24 @@ final class AutomationEditor {
             });
         });
         action.setEnabled(false);
+        var form = panel;
+        Button proximity = panel.action(R.string.door_proximity_title, view -> {
+            var lock = target.value;
+            if (lock != null && lock.canOpen()) {
+                activity.configureAutomationProximity(lock.id(), lock.label(), view, () -> {
+                    activity.setPanelBack(previous);
+                    form.showFullPage();
+                });
+            }
+        });
+        proximity.setVisibility(View.GONE);
         target.changed = () -> {
             List<String> services = actionsFor(target.value);
             service[0] = services.get(0);
             action.setEnabled(services.size() > 1);
             action.setText(actionLabel(service[0]));
+            proximity.setVisibility(activity.isPhoneClient() && DoorProximity.supported(activity)
+                    && HomeAssistant.isLock(target.value.id()) && target.value.canOpen() ? View.VISIBLE : View.GONE);
         };
         if (draft != null) {
             targets.stream().filter(entry -> entry.id().equals(draft.entity())).findFirst().ifPresent(target::select);

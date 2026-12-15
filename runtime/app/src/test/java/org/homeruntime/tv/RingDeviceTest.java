@@ -44,4 +44,22 @@ public final class RingDeviceTest {
         assertFalse(cards.get(0).unavailable());
         assertEquals("", cards.get(0).ring().camera());
     }
+
+    @Test public void exposesOnlyTheVisibleRingOpenButtonForThatIntercom() throws Exception {
+        var entry = new JSONObject().put("platform", "ring").put("device_id", "entry");
+        var open = new JSONObject(entry.toString()).put("translation_key", "open_door")
+                .put("entity_id", "button.entry_open");
+        var other = new JSONObject(open.toString()).put("platform", "another")
+                .put("entity_id", "button.fake");
+        var registry = Map.of("event.doorbell", entry, "button.entry_open", open, "button.fake", other);
+        var states = new JSONArray("""
+                [{"entity_id":"event.doorbell","state":"unknown"},
+                 {"entity_id":"button.entry_open","state":"unknown"},
+                 {"entity_id":"button.fake","state":"unknown"}]
+                """);
+        var cards = RingDevice.collect(registry, Map.of(), Set.of(), states);
+        assertEquals("button.entry_open", cards.get(0).ring().openButton());
+        var visible = RingDevice.collect(registry, Map.of(), Set.of("button.entry_open"), states);
+        assertEquals("", visible.get(0).ring().openButton());
+    }
 }

@@ -20,7 +20,7 @@ final class DashboardCache {
                     var ring = device.ring();
                     item.put("ring", new JSONObject().put("camera", ring.camera())
                             .put("camera_available", ring.cameraAvailable()).put("doorbell", ring.doorbellAt())
-                            .put("motion", ring.motionAt()).put("battery", ring.battery()));
+                            .put("motion", ring.motionAt()).put("battery", ring.battery()).put("open_button", ring.openButton()));
                 }
                 if (device.kettle() != null) {
                     var controls = new JSONObject();
@@ -80,7 +80,8 @@ final class DashboardCache {
                 devices.add(new HomeAssistant.Device(item.getString("id"), item.getString("label"),
                         item.getString("state"), kettle, item.optBoolean("outlet"), item.optString("device_class"),
                         ring == null ? null : new RingDevice(ring.optString("camera"), ring.optBoolean("camera_available"),
-                                ring.optString("doorbell"), ring.optString("motion"), ring.optString("battery"))));
+                                ring.optString("doorbell"), ring.optString("motion"), ring.optString("battery"),
+                                ring.optString("open_button"))));
             }
             items = data.getJSONArray("sensors");
             for (int i = 0; i < items.length(); i++) {

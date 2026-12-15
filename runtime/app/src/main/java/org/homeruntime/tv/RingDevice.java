@@ -12,8 +12,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** Groups the entities exposed by the Ring integration for each physical device. */
-record RingDevice(String camera, boolean cameraAvailable, String doorbellAt, String motionAt, String battery) {
-    private record Entity(String id, String state, JSONObject attributes) {
+record RingDevice(String camera, boolean cameraAvailable, String doorbellAt, String motionAt, String battery, String openButton) {
+    private record Entity(String id, String state, JSONObject attributes, boolean opensDoor) {
         boolean available() {
             return !state.isBlank() && !state.equals("unavailable")
                     && (!state.equals("unknown") || id.startsWith("event."));
@@ -35,7 +35,8 @@ record RingDevice(String camera, boolean cameraAvailable, String doorbellAt, Str
             if (device.isBlank()) continue;
             var attributes = state.optJSONObject("attributes");
             groups.computeIfAbsent(device, key -> new ArrayList<>())
-                    .add(new Entity(id, state.optString("state"), attributes == null ? new JSONObject() : attributes));
+                    .add(new Entity(id, state.optString("state"), attributes == null ? new JSONObject() : attributes,
+                            openButton(entry)));
         }
 
         var cards = new ArrayList<HomeAssistant.Device>();
@@ -50,11 +51,18 @@ record RingDevice(String camera, boolean cameraAvailable, String doorbellAt, Str
                             && "battery".equals(entity.attributes().optString("device_class")))
                     .map(entity -> entity.state() + " %").findFirst().orElse("");
             var ring = new RingDevice(camera == null ? "" : camera.id(), camera != null && camera.available(),
-                    latest(entities, "ding", "ring", "doorbell"), latest(entities, "motion"), battery);
+                    latest(entities, "ding", "ring", "doorbell"), latest(entities, "motion"), battery,
+                    entities.stream().filter(Entity::opensDoor).map(Entity::id).findFirst().orElse(""));
             String state = entities.stream().anyMatch(Entity::available) ? "idle" : "unavailable";
             cards.add(new HomeAssistant.Device(representative.id(), label, state, null, false, "", ring));
         });
         return List.copyOf(cards);
+    }
+
+    static boolean openButton(JSONObject entry) {
+        return entry != null && entry.optString("entity_id").matches("button\\.[a-z0-9_]+")
+                && "ring".equals(entry.optString("platform"))
+                && "open_door".equals(entry.optString("translation_key"));
     }
 
     private static int priority(Entity entity) {

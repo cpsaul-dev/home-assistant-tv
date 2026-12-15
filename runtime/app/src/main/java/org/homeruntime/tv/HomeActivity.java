@@ -5,6 +5,8 @@ import androidx.activity.OnBackPressedCallback;
 import android.content.SharedPreferences;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Handler;
@@ -63,6 +65,10 @@ public class HomeActivity extends ComponentActivity {
     private final java.util.EnumMap<Category, Button> categoryButtons = new java.util.EnumMap<>(Category.class);
     private Category category = Category.ALL;
     private boolean lockCommandRunning;
+    private boolean quickRobotRunning;
+    private Intent proximityIntent;
+    private android.os.CancellationSignal doorAuthentication;
+    private final DoorProximitySetup proximitySetup = new DoorProximitySetup(this);
     private boolean loadingLockDetails;
     private PendingLock pendingLock;
     private record PendingLock(HomeAssistant connection, String id, String expectedState, long deadline) {}
@@ -89,6 +95,21 @@ public class HomeActivity extends ComponentActivity {
     private String automationScope;
     private final Handler refreshHandler = new Handler(Looper.getMainLooper());
     private final Runnable refreshVisibleHome = this::refreshDevices;
+    private ConnectivityManager dashboardNetworkManager;
+    private Network dashboardNetwork;
+    private int dashboardNetworkGeneration;
+    private final ConnectivityManager.NetworkCallback dashboardNetworkCallback =
+            new ConnectivityManager.NetworkCallback() {
+                @Override public void onAvailable(Network network) {
+                    runOnUiThread(() -> dashboardNetworkChanged(network));
+                }
+
+                @Override public void onLost(Network network) {
+                    runOnUiThread(() -> {
+                        if (network.equals(dashboardNetwork)) dashboardNetworkChanged(null);
+                    });
+                }
+            };
     private long connectionRetryMs = 2_000;
     private TextView status;
     private TextView weather;
@@ -151,6 +172,7 @@ public class HomeActivity extends ComponentActivity {
         restoreDashboard(saved);
         nfcActions.handle(getIntent());
         showEntry();
+        if (DoorProximity.OPEN.equals(getIntent().getAction())) proximityIntent = getIntent();
         if (saved != null && assistant != null && dashboardScope().equals(saved.getString("cache_scope"))) {
             var list = saved.getBundle("automation_list");
             if (list != null) {
@@ -176,9 +198,10 @@ public class HomeActivity extends ComponentActivity {
             if (entityGrid == null || !entityGrid.isAttachedToWindow()) showEntry();
         }
         nfcActions.handle(intent);
+        if (DoorProximity.OPEN.equals(intent.getAction())) proximityIntent = intent;
     }
 
-    private String dashboardScope() {
+    String dashboardScope() {
         var scope = settings.getString("url", "") + "\n" + settings.getString("ciphertext", "");
         return java.util.UUID.nameUUIDFromBytes(scope.getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
     }
@@ -225,6 +248,58 @@ public class HomeActivity extends ComponentActivity {
         if (nfcActions != null) nfcActions.resume();
         homeResumed = true;
         if (entityGrid != null && entityGrid.isAttachedToWindow()) refreshDevices();
+    }
+
+    @Override protected void onPostResume() {
+        super.onPostResume();
+        if (!isPhoneClient() || isQuickHome() || !DoorProximity.supported(this)) return;
+        var binding = DoorProximity.binding(this);
+        if (binding != null && !binding.scope().equals(dashboardScope())) {
+            DoorProximity.disable(this);
+        } else if (binding != null) {
+            DoorProximity.ensureScan(this);
+        }
+        var pending = proximityIntent;
+        proximityIntent = null;
+        if (pending == null) return;
+        var selected = DoorProximity.consume(this, pending, dashboardScope());
+        if (selected == null) return;
+        var device = new HomeAssistant.Device(selected.id(), selected.label(), "", null, false);
+        quickDoor(device, CardQuickAction.UNLOCK_AND_OPEN);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        dashboardNetworkManager = getSystemService(ConnectivityManager.class);
+        if (dashboardNetworkManager != null) {
+            dashboardNetworkChanged(dashboardNetworkManager.getActiveNetwork());
+            dashboardNetworkManager.registerDefaultNetworkCallback(dashboardNetworkCallback);
+        }
+    }
+
+    private void dashboardNetworkChanged(Network network) {
+        if (dashboardNetworkManager == null || java.util.Objects.equals(network, dashboardNetwork)) return;
+        dashboardNetwork = network;
+        dashboardNetworkGeneration++;
+        if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
+        if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.INVISIBLE);
+        connectionRetryMs = 2_000;
+        refreshHandler.removeCallbacks(refreshVisibleHome);
+        refreshHandler.postDelayed(refreshVisibleHome, 500);
+    }
+
+    @Override protected void onStop() {
+        if (dashboardNetworkManager != null) {
+            dashboardNetworkManager.unregisterNetworkCallback(dashboardNetworkCallback);
+            dashboardNetworkManager = null;
+        }
+        proximitySetup.stop();
+        if (doorAuthentication != null) {
+            var active = doorAuthentication;
+            doorAuthentication = null;
+            active.cancel();
+        }
+        super.onStop();
     }
 
     @Override protected void onPause() {
@@ -2308,6 +2383,7 @@ public class HomeActivity extends ComponentActivity {
         loadingDevices = true;
         LinearLayout grid = entityGrid;
         refresh.setEnabled(false);
+        int networkGeneration = dashboardNetworkGeneration;
         boolean firstSnapshot = displayedSnapshot == null;
         long now = android.os.SystemClock.elapsedRealtime();
         boolean needsName = lastHomeNameReadMs == 0 || now - lastHomeNameReadMs >= 20_000;
@@ -2326,6 +2402,14 @@ public class HomeActivity extends ComponentActivity {
                 if (isDestroyed()) return;
                 if (assistant != connection || !grid.isAttachedToWindow()) {
                     if (entityGrid != null && entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
+                    return;
+                }
+                if (networkGeneration != dashboardNetworkGeneration) {
+                    refresh.setEnabled(true);
+                    if (homeResumed) {
+                        refreshHandler.removeCallbacks(refreshVisibleHome);
+                        refreshHandler.postDelayed(refreshVisibleHome, 500);
+                    }
                     return;
                 }
                 boolean roomsChanged = false;
@@ -2565,6 +2649,14 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void holdDashboardTile(View anchor, HomeAssistant.Device device, java.util.List<HomeAssistant.Device> group) {
+        if (supportsCardQuickActions(device)) {
+            var action = CardQuickAction.saved(settings.getString(cardActionKey(device), CardQuickAction.MENU.name()));
+            if (action != CardQuickAction.MENU && CardQuickAction.choices(device, true).contains(action)) {
+                if (action == CardQuickAction.CLEAN) quickClean(device);
+                else quickDoor(device, action);
+                return;
+            }
+        }
         if (PowerCard.supports(device.id())) {
             showPowerDetails(device, () -> showDashboardTileMenu(anchor, device, group));
         } else {
@@ -2623,6 +2715,7 @@ public class HomeActivity extends ComponentActivity {
         var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
         boolean favorite = settings.getStringSet("favorite_devices", java.util.Set.of()).contains(device.id());
         menu.getMenu().add(0, 6, 0, R.string.home_device_rename);
+        if (supportsCardQuickActions(device)) menu.getMenu().add(0, 7, 0, R.string.card_quick_action);
         menu.getMenu().add(0, 1, 1, favorite ? R.string.home_tile_unfavorite : R.string.home_tile_favorite);
         menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
         int index = group.indexOf(device);
@@ -2636,6 +2729,7 @@ public class HomeActivity extends ComponentActivity {
             switch (item.getItemId()) {
                 case 1 -> toggleFavorite(device);
                 case 6 -> showDashboardRename(device.id(), device.label());
+                case 7 -> showCardQuickSettings(device, R.string.card_quick_action);
                 case 2 -> {
                     setDashboardTileHidden(device.id(), true);
                     if (displayedSnapshot != null) renderHome(displayedSnapshot);
@@ -2855,7 +2949,8 @@ public class HomeActivity extends ComponentActivity {
 
     private void selectDevice(HomeAssistant.Device device) {
         if (device.ring() != null) {
-            new RingPanel(this, device).show(this::openCamera);
+            new RingPanel(this, device).show(this::openCamera,
+                    supportsCardQuickActions(device) ? () -> showCardQuickSettings(device, R.string.card_quick_action) : null);
             return;
         }
         if (device.smoke()) {
@@ -2866,7 +2961,8 @@ public class HomeActivity extends ComponentActivity {
             var connection = assistant;
             if (connection != null) {
                 new RobotPanel(this, connection, device, deviceControls, () -> assistant == connection,
-                        this::refreshDevices).show();
+                        this::refreshDevices).show(supportsCardQuickActions(device)
+                                ? () -> showCardQuickSettings(device, R.string.card_quick_action) : null);
             }
             return;
         }
@@ -2936,6 +3032,12 @@ public class HomeActivity extends ComponentActivity {
                 requestLockChange(device, LockAction.UNLOCK_AND_OPEN);
             });
         }
+        if (supportsCardQuickActions(device)) {
+            panel.compactAction(panel.content, R.string.card_quick_action, view -> {
+                dialog.dismiss();
+                showCardQuickSettings(device, R.string.card_quick_action);
+            });
+        }
         var secondary = new LinearLayout(this);
         var placement = new LinearLayout.LayoutParams(-1, -2);
         placement.topMargin = Math.round(8 * getResources().getDisplayMetrics().density);
@@ -2948,6 +3050,196 @@ public class HomeActivity extends ComponentActivity {
         back.setFocusableInTouchMode(true);
         panel.showCompactDialog(dialog);
         back.requestFocus();
+    }
+
+    private boolean supportsCardQuickActions(HomeAssistant.Device device) {
+        return isPhoneClient() && !isQuickHome()
+                && CardQuickAction.choices(device, true).size() > 1;
+    }
+
+    private String cardActionKey(HomeAssistant.Device device) {
+        return "card_quick_action_" + dashboardScope() + "_" + device.id();
+    }
+
+    private void showCardQuickSettings(HomeAssistant.Device device, int title) {
+        var connection = assistant;
+        if (connection == null || !supportsCardQuickActions(device)) return;
+        String scope = dashboardScope();
+        String key = cardActionKey(device);
+        Runnable back = this::showHome;
+        backAction = back;
+        var panel = new NordicPanel(this, title, true);
+        panel.status().setText(R.string.card_quick_description);
+        var selected = CardQuickAction.saved(settings.getString(key, CardQuickAction.MENU.name()));
+        var choices = new LinearLayout(this);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        panel.content.addView(choices);
+        java.util.function.Consumer<Boolean> choicesFor = canOpen -> {
+            for (var option : CardQuickAction.choices(device, canOpen)) {
+                var button = panel.compactAction(choices, option.label, view -> {
+                    if (assistant != connection || !scope.equals(dashboardScope())) return;
+                    settings.edit().putString(key, option.name()).apply();
+                    back.run();
+                });
+                button.setSelected(option == selected);
+            }
+            if (canOpen && DoorProximity.supported(this)) {
+                panel.compactAction(choices, R.string.door_proximity_title, view ->
+                        proximitySetup.show(device, scope, () -> showCardQuickSettings(device, title)));
+            }
+        };
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        if (!HomeAssistant.isLock(device.id())) {
+            choicesFor.accept(false);
+            return;
+        }
+        worker.execute(() -> {
+            boolean canOpen = false;
+            try {
+                canOpen = connection.lockDetails(device.id()).canOpen();
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                // A failed lookup leaves ordinary lock and unlock available.
+            }
+            boolean supportsOpen = canOpen;
+            runOnUiThread(() -> {
+                if (!isDestroyed() && assistant == connection && choices.isAttachedToWindow()) {
+                    choicesFor.accept(supportsOpen);
+                }
+            });
+        });
+    }
+
+    boolean strongDoorBiometricAvailable() {
+        if (android.os.Build.VERSION.SDK_INT < 30) return false;
+        var manager = getSystemService(android.hardware.biometrics.BiometricManager.class);
+        return manager != null && manager.canAuthenticate(
+                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS;
+    }
+
+    @androidx.annotation.RequiresApi(30)
+    private void verifyDoor(HomeAssistant.Device device, CardQuickAction action, Runnable accepted) {
+        if (doorAuthentication != null || !homeResumed) return;
+        if (!strongDoorBiometricAvailable()) {
+            android.widget.Toast.makeText(this, R.string.door_biometric_needed, android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        var cancel = new android.os.CancellationSignal();
+        doorAuthentication = cancel;
+        var prompt = new android.hardware.biometrics.BiometricPrompt.Builder(this)
+                .setTitle(getString(action.label))
+                .setSubtitle(device.label())
+                .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                .setConfirmationRequired(true)
+                .setNegativeButton(getText(R.string.setup_guide_back), getMainExecutor(), (dialog, button) -> {
+                    if (doorAuthentication == cancel) doorAuthentication = null;
+                })
+                .build();
+        prompt.authenticate(cancel, getMainExecutor(), new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(
+                    android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
+                if (doorAuthentication != cancel) return;
+                doorAuthentication = null;
+                if (!isDestroyed() && homeResumed) accepted.run();
+            }
+
+            @Override public void onAuthenticationError(int code, CharSequence message) {
+                if (doorAuthentication == cancel) doorAuthentication = null;
+            }
+        });
+    }
+
+    private void quickDoor(HomeAssistant.Device device, CardQuickAction action) {
+        var connection = assistant;
+        if (connection == null || lockCommandRunning) return;
+        if (action == CardQuickAction.LOCK && HomeAssistant.isLock(device.id())) {
+            changeLock(device, LockAction.LOCK);
+            return;
+        }
+        if (android.os.Build.VERSION.SDK_INT < 30) return;
+        var scope = dashboardScope();
+        verifyDoor(device, action, () -> {
+            if (assistant != connection || !scope.equals(dashboardScope())) return;
+            switch (action) {
+                case UNLOCK -> changeLock(device, LockAction.UNLOCK);
+                case OPEN -> changeLock(device, LockAction.OPEN);
+                case UNLOCK_AND_OPEN -> changeLock(device, LockAction.UNLOCK_AND_OPEN);
+                case RING_OPEN -> quickRing(connection, device);
+                default -> { }
+            }
+        });
+    }
+
+    private void quickRing(HomeAssistant connection, HomeAssistant.Device device) {
+        if (device.ring() == null || device.ring().openButton().isBlank() || lockCommandRunning) return;
+        lockCommandRunning = true;
+        worker.execute(() -> {
+            boolean success = false;
+            try {
+                if (assistant == connection) {
+                    connection.openRingDoor(device.id(), device.ring().openButton());
+                    success = true;
+                }
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                // Keep service and account details out of the visible feedback.
+            }
+            boolean sent = success;
+            runOnUiThread(() -> {
+                lockCommandRunning = false;
+                if (!isDestroyed() && assistant == connection) {
+                    quickFeedback(sent ? R.string.card_quick_sent : R.string.home_lock_command_failed);
+                }
+            });
+        });
+    }
+
+    private void quickClean(HomeAssistant.Device device) {
+        var connection = assistant;
+        if (connection == null || quickRobotRunning) return;
+        quickRobotRunning = true;
+        deviceControls.execute(() -> {
+            boolean success = false;
+            try {
+                if (assistant == connection) {
+                    connection.cleanRobot(device.id(), new RobotVacuum.Cleaning(RobotVacuum.Scope.ALL, "", List.of(), 1));
+                    success = true;
+                }
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                // The normal card can display the robot's current status.
+            }
+            boolean sent = success;
+            runOnUiThread(() -> {
+                quickRobotRunning = false;
+                if (!isDestroyed() && assistant == connection) {
+                    quickFeedback(sent ? R.string.card_quick_sent : R.string.robot_command_error);
+                    refreshDevices();
+                }
+            });
+        });
+    }
+
+    private void quickFeedback(int message) {
+        android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    void configureAutomationProximity(String id, String label, View source, Runnable back) {
+        var connection = assistant;
+        if (connection == null || !isPhoneClient() || !DoorProximity.supported(this)
+                || !HomeAssistant.isLock(id)) return;
+        String scope = dashboardScope();
+        worker.execute(() -> {
+            boolean canOpen = false;
+            try {
+                canOpen = connection.lockDetails(id).canOpen();
+            } catch (java.io.IOException | org.json.JSONException ignored) { }
+            boolean supported = canOpen;
+            runOnUiThread(() -> {
+                if (isDestroyed() || assistant != connection || !source.isAttachedToWindow()) return;
+                if (supported) proximitySetup.show(new HomeAssistant.Device(id, label, "", null, false), scope, back);
+                else quickFeedback(R.string.door_proximity_unavailable);
+            });
+        });
     }
 
     private void showLockHistory(HomeAssistant.Device device) {
@@ -3333,6 +3625,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         refreshHandler.removeCallbacks(refreshVisibleHome);
+        proximitySetup.stop();
         if (nfcActions != null) nfcActions.close();
         closePairing();
         if (stopDiscovery != null) stopDiscovery.run();

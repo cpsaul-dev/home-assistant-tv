@@ -449,3 +449,11 @@ Emulador con Home Assistant ficticio en Europe/Vienna. Se comprobaron los horari
 - [x] En una entidad Ring con cámara, mostrar Ver en directo. El audio de un telefonillo Ring Intercom se atiende en la app oficial.
 
 Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampliada y una app Ring de prueba para comprobar el lanzamiento. El audio real queda a cargo de Ring.
+
+## Hogar 0.3.54 · Reconexión, proximidad y acciones rápidas
+
+- [x] En el emulador, al pasar de Wi-Fi a datos con Home Assistant temporalmente inaccesible, se conservan las tarjetas, incluidos los datos guardados al reabrir la app. Cuando vuelve a responder, el panel actualiza la conexión automáticamente.
+- [x] En el emulador, el toque corto abre las fichas de Tomasa y Ring. La pulsación larga inicia la limpieza completa y, sin biometría inscrita, Ring no envía la orden de apertura.
+- [ ] Con biometría inscrita, verificar la aceptación y cancelación con Ring y cerradura.
+- [ ] La notificación de proximidad solo se ofrece para la cerradura calibrada en ese móvil. Verificar señal junto a la puerta y en el pasillo con el hardware real, además de cancelar y aceptar la autenticación.
+- [ ] Validar en un móvil real la transición Wi-Fi a datos con la URL HTTPS configurada.

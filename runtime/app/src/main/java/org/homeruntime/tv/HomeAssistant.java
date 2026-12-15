@@ -725,6 +725,24 @@ final class HomeAssistant {
         request("/api/services/lock/lock", new JSONObject().put("entity_id", entityId).toString());
     }
 
+    void openRingDoor(String source, String target) throws IOException, org.json.JSONException {
+        refreshRegistryIfNeeded();
+        String owner = "";
+        JSONObject button = null;
+        var entities = registryEntities;
+        for (int i = 0; i < entities.length(); i++) {
+            var entry = entities.optJSONObject(i);
+            if (entry == null || !"ring".equals(entry.optString("platform"))) continue;
+            if (source.equals(entry.optString("entity_id"))) owner = RoomRegistry.value(entry, "device_id");
+            if (target.equals(entry.optString("entity_id"))) button = entry;
+        }
+        if (owner.isBlank() || !RingDevice.openButton(button)
+                || !owner.equals(RoomRegistry.value(button, "device_id")) || roomRegistry.hidden().contains(target)) {
+            throw new IOException("Ring opening control unavailable");
+        }
+        request("/api/services/button/press", new JSONObject().put("entity_id", target).toString());
+    }
+
     void openLock(String entityId) throws IOException, org.json.JSONException {
         if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
         if (!lockDetails(entityId).canOpen()) throw new IOException("Lock does not support unlatching");
