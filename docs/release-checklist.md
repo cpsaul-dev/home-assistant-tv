@@ -457,3 +457,11 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [ ] Con biometría inscrita, verificar la aceptación y cancelación con Ring y cerradura.
 - [ ] La notificación de proximidad solo se ofrece para la cerradura calibrada en ese móvil. Verificar señal junto a la puerta y en el pasillo con el hardware real, además de cancelar y aceptar la autenticación.
 - [ ] Validar en un móvil real la transición Wi-Fi a datos con la URL HTTPS configurada.
+
+## Hogar 0.3.55 · Pastillas, Tomasa y Automatizaciones
+
+- [x] En un móvil estrecho emulado, deslizar hacia la última categoría y soltar. Su contorno debe verse entero antes de tocar otra pastilla. Volver también al extremo inicial.
+- [x] En Tomasa con Home Assistant ficticio, comprobar que zona y pasadas comparten la altura de las pastillas de Inicio. Potencia y agua comparten los extremos de la pista. Los valores mínimo, máximo y el paso de agua provienen de Home Assistant.
+- [x] En Automatizaciones, comprobar una sección con una sola tarjeta. Su altura se ajusta al título, el estado y los controles.
+- [x] En un móvil emulado compatible, abrir Automatizaciones → Añadir disparador → Proximidad Bluetooth. Se pudo seleccionar una cerradura y volver al borrador conservando su nombre.
+- [ ] Verificar la calibración y el alcance del aviso junto a la cerradura real.

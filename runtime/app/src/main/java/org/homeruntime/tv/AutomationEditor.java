@@ -410,23 +410,14 @@ final class AutomationEditor {
         });
         action.setEnabled(false);
         var form = panel;
-        Button proximity = panel.action(R.string.door_proximity_title, view -> {
-            var lock = target.value;
-            if (lock != null && lock.canOpen()) {
-                activity.configureAutomationProximity(lock.id(), lock.label(), view, () -> {
-                    activity.setPanelBack(previous);
-                    form.showFullPage();
-                });
-            }
-        });
-        proximity.setVisibility(View.GONE);
+        if (activity.isPhoneClient() && DoorProximity.supported(activity)) {
+            triggers.setBluetoothProximity(() -> bluetoothProximity(target.value, form, previous));
+        }
         target.changed = () -> {
             List<String> services = actionsFor(target.value);
             service[0] = services.get(0);
             action.setEnabled(services.size() > 1);
             action.setText(actionLabel(service[0]));
-            proximity.setVisibility(activity.isPhoneClient() && DoorProximity.supported(activity)
-                    && HomeAssistant.isLock(target.value.id()) && target.value.canOpen() ? View.VISIBLE : View.GONE);
         };
         if (draft != null) {
             targets.stream().filter(entry -> entry.id().equals(draft.entity())).findFirst().ifPresent(target::select);
@@ -473,6 +464,22 @@ final class AutomationEditor {
 
     private static JSONObject serviceCall(String service, String entity) throws JSONException {
         return new JSONObject().put("action", service).put("target", new JSONObject().put("entity_id", entity));
+    }
+
+    private void bluetoothProximity(HomeAssistant.AutomationEntity selected, NordicPanel form, Runnable previous) {
+        java.util.function.Consumer<HomeAssistant.AutomationEntity> configure = lock ->
+                activity.configureAutomationProximity(lock.id(), lock.label(), form.content, () -> {
+                    activity.setPanelBack(previous);
+                    form.showFullPage();
+                });
+        if (selected != null && HomeAssistant.isLock(selected.id())) {
+            configure.accept(selected);
+            return;
+        }
+        var locks = catalog.stream().filter(entry -> HomeAssistant.isLock(entry.id()))
+                .collect(java.util.stream.Collectors.toList());
+        var labels = locks.stream().map(HomeAssistant.AutomationEntity::label).toArray(CharSequence[]::new);
+        chooseOption(R.string.door_proximity_title, labels, index -> configure.accept(locks.get(index)));
     }
 
     private static List<String> actionsFor(HomeAssistant.AutomationEntity entry) {

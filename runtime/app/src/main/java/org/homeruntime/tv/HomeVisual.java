@@ -28,6 +28,7 @@ final class HomeVisual {
     static final int TILE_RADIUS = 18;
     static final int SMALL_RADIUS = 10;
     static final int SHEET_RADIUS = 24;
+    static final int COMPACT_PILL_HEIGHT = 40;
     static final int PILL_RADIUS = 9999;
     static final int PAGE_INSET = 16;
     static final int SECTION_GAP = 12;

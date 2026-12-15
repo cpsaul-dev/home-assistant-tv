@@ -92,7 +92,7 @@ final class NordicPanel {
         button.setTextSize(14);
         button.setMinWidth(dp(96));
         button.setMinimumWidth(dp(96));
-        button.setMinHeight(dp(40));
+        button.setMinHeight(dp(HomeVisual.COMPACT_PILL_HEIGHT));
         button.setMinimumHeight(0);
         button.setPadding(dp(12), dp(3), dp(12), dp(3));
         button.setSingleLine(true);
@@ -109,7 +109,7 @@ final class NordicPanel {
         row.setGravity(Gravity.CENTER_VERTICAL);
         int size = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
         int width = dp(96);
-        int height = dp(40);
+        int height = dp(HomeVisual.COMPACT_PILL_HEIGHT);
         for (int i = 0; i < row.getChildCount(); i++) {
             var button = (Button) row.getChildAt(i);
             button.measure(size, size);
@@ -135,9 +135,29 @@ final class NordicPanel {
             super(activity);
             this.row = row;
             setClipToPadding(television);
+            row.setClipToPadding(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setHorizontalFadingEdgeEnabled(!television);
             setFadingEdgeLength(HomeVisual.dp(activity, HomeVisual.CONTROL_GAP));
+        }
+
+        @Override protected float getLeftFadingEdgeStrength() {
+            return fadesOverPill(false) ? super.getLeftFadingEdgeStrength() : 0f;
+        }
+
+        @Override protected float getRightFadingEdgeStrength() {
+            return fadesOverPill(true) ? super.getRightFadingEdgeStrength() : 0f;
+        }
+
+        private boolean fadesOverPill(boolean right) {
+            int edge = getScrollX() + (right ? getWidth() : 0);
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View pill = row.getChildAt(i);
+                if (pill.getVisibility() != VISIBLE) continue;
+                int boundary = row.getLeft() + (right ? pill.getRight() : pill.getLeft());
+                if (right ? boundary > edge : boundary < edge) return true;
+            }
+            return false;
         }
 
         final int contentViewportWidth() {
@@ -149,6 +169,55 @@ final class NordicPanel {
         private final int desiredWidth;
         private final int gap;
         private final boolean television;
+        private boolean dragging;
+        private boolean towardEnd;
+        private final Runnable finishAtLastCategory = () -> {
+            boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+            for (int i = row.getChildCount() - 1; i >= 0; i--) {
+                View last = row.getChildAt(i);
+                if (last.getVisibility() != VISIBLE) continue;
+                int left = row.getLeft() + last.getLeft() - getScrollX();
+                int right = row.getLeft() + last.getRight() - getScrollX();
+                if (rtl && left < 0 && right > 0) smoothScrollTo(0, 0);
+                if (!rtl && left < getWidth() && right > getWidth()) {
+                    smoothScrollTo(row.getRight() - getWidth(), 0);
+                }
+                return;
+            }
+        };
+
+        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN -> {
+                    dragging = true;
+                    towardEnd = false;
+                    removeCallbacks(finishAtLastCategory);
+                }
+                case android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                    dragging = false;
+                    scheduleLastCategory();
+                }
+            }
+            return super.dispatchTouchEvent(event);
+        }
+
+        @Override protected void onScrollChanged(int x, int y, int previousX, int previousY) {
+            super.onScrollChanged(x, y, previousX, previousY);
+            if (television || x == previousX) return;
+            towardEnd = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? x < previousX : x > previousX;
+            scheduleLastCategory();
+        }
+
+        private void scheduleLastCategory() {
+            removeCallbacks(finishAtLastCategory);
+            if (!television && !dragging && towardEnd) postDelayed(finishAtLastCategory, 90);
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            removeCallbacks(finishAtLastCategory);
+            super.onDetachedFromWindow();
+        }
+
         private void revealFocusedCategory() {
             View focus = row.getFocusedChild();
             if (focus == null) return;
@@ -1283,6 +1352,7 @@ final class NordicPanel {
                 var position = new LinearLayout.LayoutParams(0, -2, 1f);
                 if (column > 0) position.setMarginStart(dp(10));
                 if (index >= items.size()) {
+                    position.height = 0;
                     row.addView(new View(activity), position);
                     continue;
                 }

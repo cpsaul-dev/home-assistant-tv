@@ -34,6 +34,7 @@ final class AutomationTriggerEditor {
     private final java.util.Set<String> originalTags;
     private JSONObject descriptions;
     private boolean discovered;
+    private Runnable bluetoothProximity;
     private String previousTag = "";
     private final java.util.Set<String> rewriteTags = new java.util.HashSet<>();
 
@@ -63,6 +64,10 @@ final class AutomationTriggerEditor {
         if (activity.savedBackdrop() != 0) panel.foregroundText(confirm);
         panel.content.addView(confirm);
         refreshRows();
+    }
+
+    void setBluetoothProximity(Runnable configure) {
+        bluetoothProximity = configure;
     }
 
     JSONArray value() {
@@ -266,6 +271,12 @@ final class AutomationTriggerEditor {
             refreshRows();
             dialog.dismiss();
         });
+        if (bluetoothProximity != null) {
+            body.categoryRow(choices, activity.getString(R.string.automation_bluetooth_proximity), view -> {
+                dialog.dismiss();
+                bluetoothProximity.run();
+            });
+        }
         body.categoryRow(choices, typeLabel("tag"), view -> {
             try {
                 add(new JSONObject().put("trigger", "tag").put("tag_id", UUID.randomUUID().toString()));

@@ -65,9 +65,6 @@ final class RobotPanel {
     private final LinearLayout targetRow;
     private final SeekBar power;
     private final LinearLayout powerLabels;
-    private final LinearLayout.LayoutParams powerTrack;
-    private final LinearLayout.LayoutParams powerInsetStart;
-    private final LinearLayout.LayoutParams powerInsetEnd;
     private final EnumMap<RobotVacuum.Tank, TankTile> tanks = new EnumMap<>(RobotVacuum.Tank.class);
     private final EnumMap<RobotVacuum.Scope, Button> scopes = new EnumMap<>(RobotVacuum.Scope.class);
     private final Map<Integer, Button> passes = new LinkedHashMap<>();
@@ -77,6 +74,8 @@ final class RobotPanel {
     private final LinearLayout waterSection;
     private final SeekBar water;
     private final TextView waterValue;
+    private final TextView waterScaleStart;
+    private final TextView waterScaleEnd;
     private List<String> waterStops = List.of();
     private boolean waterTracking;
     private boolean waterCancelled;
@@ -210,7 +209,7 @@ final class RobotPanel {
         passesSection.addView(passRow, new LinearLayout.LayoutParams(0, -2, 1.25f));
         for (int count = 1; count <= 3; count++) {
             int selected = count;
-            var button = segmentButton(activity.getString(R.string.robot_passes_value, count), SEGMENT_HEIGHT);
+            var button = segmentButton(activity.getString(R.string.robot_passes_value, count), HomeVisual.COMPACT_PILL_HEIGHT);
             button.setOnClickListener(view -> {
                 repeat = selected;
                 render();
@@ -234,15 +233,7 @@ final class RobotPanel {
             }
         };
         power.setContentDescription(activity.getString(R.string.robot_fan));
-        power.setPadding(0, 0, 0, 0);
-        power.setTickMark(null);
-        power.setProgressTintList(ColorStateList.valueOf(primary));
-        power.setProgressBackgroundTintList(ColorStateList.valueOf(border));
-        var thumb = shape(primary, 12, surface);
-        thumb.setSize(dp(21), dp(21));
-        power.setThumb(thumb);
-        power.setThumbTintList(null);
-        power.setThumbOffset(dp(10));
+        styleSlider(power);
         power.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
                 powerTracking = true;
@@ -265,15 +256,7 @@ final class RobotPanel {
                 }
             }
         });
-        var trackRow = row();
-        trackRow.setClipChildren(false);
-        powerTrack = new LinearLayout.LayoutParams(0, dp(HomeVisual.TOUCH_TARGET), 1);
-        powerInsetStart = new LinearLayout.LayoutParams(0, 1, 0);
-        powerInsetEnd = new LinearLayout.LayoutParams(0, 1, 0);
-        trackRow.addView(new View(activity), powerInsetStart);
-        trackRow.addView(power, powerTrack);
-        trackRow.addView(new View(activity), powerInsetEnd);
-        powerSection.addView(trackRow, new LinearLayout.LayoutParams(-1, -2));
+        powerSection.addView(power, sliderPlacement());
         powerSection.addView(powerLabels, new LinearLayout.LayoutParams(-1, -2));
 
         waterSection = section(R.string.robot_mop_water, R.drawable.ic_robot_water);
@@ -290,14 +273,7 @@ final class RobotPanel {
                 return handled;
             }
         };
-        water.setProgressTintList(ColorStateList.valueOf(primary));
-        water.setProgressBackgroundTintList(ColorStateList.valueOf(border));
-        var waterThumb = shape(primary, 12, surface);
-        waterThumb.setSize(dp(21), dp(21));
-        water.setThumb(waterThumb);
-        water.setThumbTintList(null);
-        water.setThumbOffset(dp(10));
-        water.setTickMark(null);
+        styleSlider(water);
         water.setContentDescription(activity.getText(R.string.robot_mop_water));
         water.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
@@ -318,7 +294,16 @@ final class RobotPanel {
                 if (!waterCancelled) commitWater();
             }
         });
-        waterSection.addView(water, new LinearLayout.LayoutParams(-1, dp(HomeVisual.TOUCH_TARGET)));
+        waterSection.addView(water, sliderPlacement());
+        var waterScale = row();
+        waterScaleStart = text(12, false);
+        waterScaleEnd = text(12, false);
+        waterScaleEnd.setGravity(Gravity.END);
+        waterScaleStart.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        waterScaleEnd.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        waterScale.addView(waterScaleStart, slot());
+        waterScale.addView(waterScaleEnd, slot());
+        waterSection.addView(waterScale, new LinearLayout.LayoutParams(-1, -2));
         waterValue = text(13, true);
         waterValue.setGravity(Gravity.CENTER);
         View waterTitle = waterSection.getChildAt(0);
@@ -655,6 +640,8 @@ final class RobotPanel {
         waterStops = RobotVacuum.waterStops(setting);
         water.setMax(Math.max(0, waterStops.size() - 1));
         water.setKeyProgressIncrement(1);
+        NordicPanel.updateText(waterScaleStart, waterStops.isEmpty() ? "" : waterLabel(waterStops.get(0)));
+        NordicPanel.updateText(waterScaleEnd, waterStops.size() < 2 ? "" : waterLabel(waterStops.get(waterStops.size() - 1)));
         int position = requestedWater == null ? RobotVacuum.waterPosition(setting, waterStops)
                 : waterStops.indexOf(requestedWater);
         water.setProgress(Math.max(0, position));
@@ -663,18 +650,19 @@ final class RobotPanel {
     }
 
     private void updateWaterLabel(int progress) {
-        CharSequence value = activity.getText(R.string.home_tile_unavailable);
-        if (progress >= 0 && progress < waterStops.size()) {
-            String actual = waterStops.get(progress);
-            value = switch (actual) {
-                case "low", "slightly_dry" -> activity.getText(R.string.robot_water_low);
-                case "medium", "moist" -> activity.getText(R.string.robot_water_medium);
-                case "high", "wet" -> activity.getText(R.string.robot_water_high);
-                default -> actual.replace('_', ' ');
-            };
-        }
+        CharSequence value = progress >= 0 && progress < waterStops.size()
+                ? waterLabel(waterStops.get(progress)) : activity.getText(R.string.home_tile_unavailable);
         NordicPanel.updateText(waterValue, value);
         ViewCompat.setStateDescription(water, value);
+    }
+
+    private CharSequence waterLabel(String value) {
+        return switch (value) {
+            case "low", "slightly_dry" -> activity.getText(R.string.robot_water_low);
+            case "medium", "moist" -> activity.getText(R.string.robot_water_medium);
+            case "high", "wet" -> activity.getText(R.string.robot_water_high);
+            default -> value.replace('_', ' ');
+        };
     }
 
     private boolean confirmedWater() {
@@ -713,15 +701,12 @@ final class RobotPanel {
             highlightedPower = Integer.MIN_VALUE;
             power.setMax(Math.max(0, speeds.size() - 1));
             power.setKeyProgressIncrement(1);
-            // The first and last stops sit over the centers of the outer captions.
-            powerInsetStart.weight = speeds.size() > 1 ? 1 : 0;
-            powerInsetEnd.weight = powerInsetStart.weight;
-            powerTrack.weight = Math.max(1, (speeds.size() - 1) * 2);
             powerLabels.removeAllViews();
-            for (String speed : speeds) {
+            for (int i = 0; i < speeds.size(); i++) {
+                String speed = speeds.get(i);
                 var caption = text(12, false);
                 caption.setText(speedLabel(speed));
-                caption.setGravity(Gravity.CENTER);
+                caption.setGravity(i == 0 ? Gravity.START : i == speeds.size() - 1 ? Gravity.END : Gravity.CENTER);
                 caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                 powerLabels.addView(caption, slot());
             }
@@ -819,7 +804,7 @@ final class RobotPanel {
     }
 
     private void addScope(LinearLayout row, RobotVacuum.Scope option, int label) {
-        var button = segmentButton(activity.getText(label), SEGMENT_HEIGHT);
+        var button = segmentButton(activity.getText(label), HomeVisual.COMPACT_PILL_HEIGHT);
         button.setMaxLines(1);
         button.setPaddingRelative(dp(3), dp(5), dp(3), dp(5));
         button.setAutoSizeTextTypeUniformWithConfiguration(11, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
@@ -879,6 +864,22 @@ final class RobotPanel {
         view.setTag(caption);
     }
 
+    private LinearLayout.LayoutParams sliderPlacement() {
+        return new LinearLayout.LayoutParams(-1, dp(HomeVisual.TOUCH_TARGET));
+    }
+
+    private void styleSlider(SeekBar slider) {
+        slider.setProgressTintList(ColorStateList.valueOf(primary));
+        slider.setProgressBackgroundTintList(ColorStateList.valueOf(border));
+        var thumb = shape(primary, 12, surface);
+        thumb.setSize(dp(21), dp(21));
+        slider.setThumb(thumb);
+        slider.setThumbTintList(null);
+        slider.setThumbOffset(dp(10));
+        slider.setPaddingRelative(dp(HomeVisual.SECTION_GAP), 0, dp(HomeVisual.SECTION_GAP), 0);
+        slider.setTickMark(null);
+    }
+
     private LinearLayout segmented() {
         var row = row();
         int inset = dp(SEGMENT_INSET);
@@ -889,7 +890,9 @@ final class RobotPanel {
 
     private Button segmentButton(CharSequence label, int height) {
         var button = button(label, false);
-        button.setMinHeight(Math.max(dp(HomeVisual.TOUCH_TARGET), dp(height) - 2 * dp(SEGMENT_INSET)));
+        int visualHeight = dp(height) - 2 * dp(SEGMENT_INSET);
+        button.setMinHeight(height == HomeVisual.COMPACT_PILL_HEIGHT
+                ? visualHeight : Math.max(dp(HomeVisual.TOUCH_TARGET), visualHeight));
         return button;
     }
 

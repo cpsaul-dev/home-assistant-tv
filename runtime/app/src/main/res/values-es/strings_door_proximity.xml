@@ -23,4 +23,5 @@
     <string name="door_proximity_permissions">Permite los dispositivos cercanos, las notificaciones y la ubicación precisa con «Permitir siempre» en Ajustes de Android. Android requiere ese permiso para detectar proximidad Bluetooth en segundo plano. Hogar usa la señal de la cerradura para esta función.</string>
     <string name="door_proximity_settings">Abrir permisos de la app</string>
     <string name="door_proximity_retry">Reintentar</string>
+    <string name="automation_bluetooth_proximity">Proximidad Bluetooth · Aviso en el móvil</string>
 </resources>

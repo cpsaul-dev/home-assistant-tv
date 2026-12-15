@@ -23,4 +23,5 @@
     <string name="door_proximity_permissions">Allow nearby devices, notifications and precise location with “Allow all the time” in Android settings. Android requires location access to detect Bluetooth proximity in the background. Hogar uses the lock’s signal for this feature.</string>
     <string name="door_proximity_settings">Open app permissions</string>
     <string name="door_proximity_retry">Try again</string>
+    <string name="automation_bluetooth_proximity">Bluetooth proximity · Phone alert</string>
 </resources>
