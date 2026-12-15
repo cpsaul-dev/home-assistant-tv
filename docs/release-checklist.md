@@ -441,3 +441,11 @@ La compilación de depuración y producción, Lint y 20 pruebas unitarias pasaro
 - [x] Verificar el cálculo al cruzar la medianoche, un cambio de estación y un cambio de hora del hogar.
 
 Emulador con Home Assistant ficticio en Europe/Vienna. Se comprobaron los horarios registrados en Android al activar y al editar el aviso. Lint y 26 pruebas unitarias pasaron.
+
+## Hogar 0.3.53 · Pantalla de Ring
+
+- [x] En un móvil, la ficha de Ring ocupa toda la pantalla y Volver queda en el pie. Los horarios de actividad y la batería mantienen la alineación.
+- [x] En Ring Intercom Audio, mostrar Abrir Ring si la aplicación está instalada y respetar la ausencia de cámara.
+- [x] En una entidad Ring con cámara, mostrar Ver en directo. El audio de un telefonillo Ring Intercom se atiende en la app oficial.
+
+Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampliada y una app Ring de prueba para comprobar el lanzamiento. El audio real queda a cargo de Ring.
