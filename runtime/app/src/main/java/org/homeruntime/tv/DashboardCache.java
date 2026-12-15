@@ -14,7 +14,14 @@ final class DashboardCache {
             var devices = new JSONArray();
             for (var device : snapshot.devices()) {
                 var item = new JSONObject().put("id", device.id()).put("label", device.label())
-                        .put("state", device.state()).put("outlet", device.outlet());
+                        .put("state", device.state()).put("outlet", device.outlet())
+                        .put("device_class", device.deviceClass());
+                if (device.ring() != null) {
+                    var ring = device.ring();
+                    item.put("ring", new JSONObject().put("camera", ring.camera())
+                            .put("camera_available", ring.cameraAvailable()).put("doorbell", ring.doorbellAt())
+                            .put("motion", ring.motionAt()).put("battery", ring.battery()));
+                }
                 if (device.kettle() != null) {
                     var controls = new JSONObject();
                     for (var entry : device.kettle().entities().entrySet()) {
@@ -69,8 +76,11 @@ final class DashboardCache {
                         kettle = new Kettle(item.getString("device"), java.util.Map.copyOf(controls));
                     }
                 }
+                var ring = item.optJSONObject("ring");
                 devices.add(new HomeAssistant.Device(item.getString("id"), item.getString("label"),
-                        item.getString("state"), kettle, item.optBoolean("outlet")));
+                        item.getString("state"), kettle, item.optBoolean("outlet"), item.optString("device_class"),
+                        ring == null ? null : new RingDevice(ring.optString("camera"), ring.optBoolean("camera_available"),
+                                ring.optString("doorbell"), ring.optString("motion"), ring.optString("battery"))));
             }
             items = data.getJSONArray("sensors");
             for (int i = 0; i < items.length(); i++) {

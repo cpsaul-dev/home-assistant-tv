@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_ring">Ring</string>
+    <string name="home_ring_live">Live view</string>
+    <string name="home_ring_doorbell">Last ring · %1$s</string>
+    <string name="home_ring_motion">Last motion · %1$s</string>
+    <string name="home_ring_battery">Battery · %1$s</string>
+    <string name="home_ring_waiting">Waiting for device data from Home Assistant.</string>
+    <string name="home_smoke">Smoke detector</string>
+    <string name="home_smoke_detected">Smoke detected</string>
+    <string name="home_smoke_clear">No smoke</string>
+</resources>

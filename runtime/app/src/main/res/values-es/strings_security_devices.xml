@@ -1,0 +1,11 @@
+<resources>
+    <string name="home_ring">Ring</string>
+    <string name="home_ring_live">Ver en directo</string>
+    <string name="home_ring_doorbell">Último timbre · %1$s</string>
+    <string name="home_ring_motion">Último movimiento · %1$s</string>
+    <string name="home_ring_battery">Batería · %1$s</string>
+    <string name="home_ring_waiting">Esperando datos del dispositivo de Home Assistant.</string>
+    <string name="home_smoke">Detector de humo</string>
+    <string name="home_smoke_detected">Humo detectado</string>
+    <string name="home_smoke_clear">Sin humo</string>
+</resources>

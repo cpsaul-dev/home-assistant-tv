@@ -425,3 +425,10 @@ El hervidor y Tomasa pasan a pantalla completa en teléfono. La referencia de co
 - [ ] Revalidar en hardware Android TV el foco de mando con la nueva banda de cinco lecturas.
 
 La compilación de depuración y producción, Lint y 20 pruebas unitarias pasaron. Las lecturas y los controles se probaron con un servidor ficticio.
+
+## Hogar 0.3.51 · Ring y detección de humo
+
+- [x] En el emulador, Ring agrupó una cámara, timbre, movimiento y batería en una sola ficha. Las pruebas unitarias comprobaron entidades ocultas, caché y el caso de Intercom sin cámara antes del primer evento.
+- [x] En el emulador se comprobaron Sin humo, Humo detectado y No disponible con un sensor de prueba. La clasificación usa la clase de dispositivo publicada por Home Assistant.
+- [ ] Con hardware real, comprobar qué eventos y transmisiones expone el modelo Ring. La ficha abre la vista en directo de Home Assistant cuando existe.
+- [ ] Verificar el flujo de avisos de timbre y humo con el móvil bloqueado antes de considerarlo operativo en Hogar.

@@ -8,3 +8,5 @@
 - Usa márgenes de 8–12 dp entre secciones, iconos de 20–24 dp en acciones y áreas táctiles de al menos 48 dp. Ajusta las etiquetas antes de comprimir botones. Conserva el nombre completo en la descripción accesible si introduces un texto abreviado.
 - Comprueba que Atrás sigue accesible al desplazar. Verifica una pantalla estrecha, una tablet, tema claro y oscuro, y letra ampliada. Usa capturas con datos de prueba.
 - Muestra la lectura disponible del servidor y una ausencia explícita para los sensores no expuestos. Los controles dependen de la capacidad, el estado y la confirmación del dispositivo.
+
+Ring agrupa las entidades de una misma entrada del registro de Home Assistant. La ficha muestra batería, último timbre y movimiento solo cuando llegan esos datos. Ver en directo abre el visor existente cuando Home Assistant expone una cámara en directo. Los sensores binarios con clase humo usan icono propio y distinguen «Sin humo», «Humo detectado» y «No disponible».

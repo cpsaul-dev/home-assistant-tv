@@ -31,4 +31,10 @@ public final class DashboardEntitiesTest {
         assertFalse(DashboardEntities.auxiliary("binary_sensor.front_door", "", "door"));
         assertFalse(DashboardEntities.auxiliary("sensor.room_temperature", "", "temperature"));
     }
+    @Test public void keepsSmokeAlarmsButDoesNotGuessFromTheirNames() {
+        assertTrue(DashboardEntities.smoke("binary_sensor.detector", "smoke"));
+        assertFalse(DashboardEntities.smoke("binary_sensor.smoke_battery", "battery"));
+        assertFalse(DashboardEntities.smoke("binary_sensor.smoke", ""));
+        assertFalse(DashboardEntities.auxiliary("binary_sensor.detector", "diagnostic", "smoke"));
+    }
 }

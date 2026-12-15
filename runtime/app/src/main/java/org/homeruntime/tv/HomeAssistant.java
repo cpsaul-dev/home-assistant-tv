@@ -11,7 +11,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 final class HomeAssistant {
-    record Device(String id, String label, String state, Kettle kettle, boolean outlet) {
+    record Device(String id, String label, String state, Kettle kettle, boolean outlet,
+                  String deviceClass, RingDevice ring) {
+        Device(String id, String label, String state, Kettle kettle, boolean outlet) {
+            this(id, label, state, kettle, outlet, "", null);
+        }
+
+        boolean smoke() {
+            return DashboardEntities.smoke(id, deviceClass);
+        }
+
         boolean unavailable() {
             return "unavailable".equals(state) || "unknown".equals(state);
         }
@@ -621,6 +630,9 @@ final class HomeAssistant {
             entries.put(id, entry);
             if (kettleDeviceIds.contains(entry.optString("device_id"))) kettleSensors.add(id);
         }
+        var ring = RingDevice.collect(entries, roomRegistry.deviceNames(), roomRegistry.hidden(), values);
+        result.addAll(ring);
+        var ringCardIds = ring.stream().map(Device::id).collect(java.util.stream.Collectors.toSet());
         Weather homeWeather = null;
         Weather forecastHome = null;
         Weather firstWeather = null;
@@ -628,12 +640,17 @@ final class HomeAssistant {
         for (int i = 0; i < values.length(); i++) {
             JSONObject item = values.getJSONObject(i);
             String id = item.getString("entity_id");
-            if (kettleEntities.contains(id) || robotOwners.containsKey(id) || roomRegistry.hidden().contains(id)) continue;
+            if (kettleEntities.contains(id) || robotOwners.containsKey(id) || roomRegistry.hidden().contains(id)
+                    || ringCardIds.contains(id)) continue;
             String state = item.optString("state");
             var attributes = item.optJSONObject("attributes");
             var entry = entries.get(id);
             String label = attributes == null ? id : attributes.optString("friendly_name", id);
             String deviceClass = attributes == null ? "" : RoomRegistry.value(attributes, "device_class");
+            if (deviceClass.isBlank() && entry != null) {
+                deviceClass = RoomRegistry.value(entry, "device_class");
+                if (deviceClass.isBlank()) deviceClass = RoomRegistry.value(entry, "original_device_class");
+            }
             String category = entry == null ? "" : RoomRegistry.value(entry, "entity_category");
             if (category.isBlank() && attributes != null) category = RoomRegistry.value(attributes, "entity_category");
             String originalName = entry == null ? "" : RoomRegistry.value(entry, "original_name");
@@ -678,7 +695,7 @@ final class HomeAssistant {
                 }
             }
             result.add(new Device(id, label, state, null, id.startsWith("switch.")
-                    && attributes != null && "outlet".equals(attributes.optString("device_class"))));
+                    && "outlet".equals(deviceClass), deviceClass, null));
         }
         dashboardRobots = Map.copyOf(robots);
         result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));

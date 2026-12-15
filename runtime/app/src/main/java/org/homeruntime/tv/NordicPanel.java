@@ -730,10 +730,16 @@ final class NordicPanel {
         if (robot) type = R.string.robot_title;
         if (light) type = R.string.power_light;
         if (device.outlet()) type = R.string.power_outlet;
+        if (device.smoke()) type = R.string.home_smoke;
+        if (device.ring() != null) type = R.string.home_ring;
         int stateLabel = robot ? RobotVacuum.stateLabel(device.state()) : HomeActivity.deviceState(device.state());
         String detail;
         if (unavailable) {
             detail = activity.getString(R.string.home_tile_unavailable);
+        } else if (device.smoke()) {
+            detail = activity.getString(HomeActivity.smokeState(device.state()));
+        } else if (device.ring() != null) {
+            detail = activity.getString(R.string.home_device_available);
         } else if (kettle) {
             detail = KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE));
         } else {
@@ -744,7 +750,8 @@ final class NordicPanel {
                 activity.getString(type), device.label(), detail));
 
         var icon = (ImageView) tile.getChildAt(0);
-        int iconId = lock ? lockIcon(device.state())
+        int iconId = device.smoke() ? R.drawable.ic_home_smoke
+                : device.ring() != null ? R.drawable.ic_home_ring : lock ? lockIcon(device.state())
                 : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
                 : robot ? R.drawable.ic_home_robot : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
                 : R.drawable.ic_home_device;

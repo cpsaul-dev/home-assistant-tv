@@ -110,7 +110,7 @@ public class HomeActivity extends ComponentActivity {
     private static final String THREAD_SERVICE = "_meshcop._udp";
     private enum Category {
         ALL(R.string.home_category_all), CLIMATE(R.string.home_sensors),
-        SECURITY(R.string.home_category_locks), CAMERAS(R.string.home_cameras),
+        SECURITY(R.string.home_category_security), CAMERAS(R.string.home_cameras),
         PRESENCE(R.string.home_category_presence), ACCESSORIES(R.string.home_category_accessories);
 
         final int label;
@@ -935,7 +935,9 @@ public class HomeActivity extends ComponentActivity {
 
     private Category defaultDeviceCategory(HomeAssistant.Device device) {
         String id = device.id();
-        if (HomeAssistant.isLock(id) || id.startsWith("alarm_control_panel.")) return Category.SECURITY;
+        if (device.ring() != null && !device.ring().camera().isEmpty()) return Category.CAMERAS;
+        if (device.ring() != null || device.smoke() || HomeAssistant.isLock(id)
+                || id.startsWith("alarm_control_panel.")) return Category.SECURITY;
         if (id.startsWith("device_tracker.") || id.startsWith("person.")) return Category.PRESENCE;
         if (id.startsWith("binary_sensor.")) return Category.CLIMATE;
         return Category.ACCESSORIES;
@@ -1838,6 +1840,40 @@ public class HomeActivity extends ComponentActivity {
     private boolean usesLocalRuntime() {
         return settings.getBoolean("local_ready", false) && settings.getString("url", "")
                 .equals("http://127.0.0.1:" + settings.getInt("local_port", 18127));
+    }
+
+    private void showRing(HomeAssistant.Device device) {
+        var ring = device.ring();
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.home_ring, true);
+        panel.heading.setText(device.label());
+        if (!ring.camera().isEmpty()) {
+            var live = panel.action(R.string.home_ring_live, view -> openCamera(
+                    new HomeAssistant.Camera(ring.camera(), device.label(), ring.cameraAvailable())));
+            live.setEnabled(ring.cameraAvailable());
+        }
+        ringEvent(panel, R.string.home_ring_doorbell, ring.doorbellAt());
+        ringEvent(panel, R.string.home_ring_motion, ring.motionAt());
+        if (!ring.battery().isBlank()) {
+            panel.status().setText(getString(R.string.home_ring_battery, ring.battery()));
+        }
+        if (ring.camera().isEmpty() && ring.doorbellAt().isEmpty() && ring.motionAt().isEmpty()
+                && ring.battery().isBlank()) {
+            panel.status().setText(R.string.home_ring_waiting);
+        }
+        panel.action(R.string.setup_guide_back, view -> dialog.dismiss());
+        panel.showDialog(dialog);
+    }
+
+    private void ringEvent(NordicPanel panel, int label, String timestamp) {
+        if (timestamp.isEmpty()) return;
+        try {
+            var date = java.util.Date.from(java.time.Instant.parse(timestamp));
+            var format = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+            panel.status().setText(getString(label, format.format(date)));
+        } catch (java.time.format.DateTimeParseException ignored) {
+            // A cached value may come from an older client.
+        }
     }
 
     private void openCamera(HomeAssistant.Camera camera) {
@@ -2852,6 +2888,14 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void selectDevice(HomeAssistant.Device device) {
+        if (device.ring() != null) {
+            showRing(device);
+            return;
+        }
+        if (device.smoke()) {
+            showInformation(device.label(), getText(smokeState(device.state())));
+            return;
+        }
         if (RobotVacuum.supports(device.id())) {
             var connection = assistant;
             if (connection != null) {
@@ -3248,6 +3292,14 @@ public class HomeActivity extends ComponentActivity {
             return false;
         }
         return true;
+    }
+
+    static int smokeState(String state) {
+        return switch (state) {
+            case "on" -> R.string.home_smoke_detected;
+            case "off" -> R.string.home_smoke_clear;
+            default -> R.string.home_tile_unavailable;
+        };
     }
 
     static int deviceState(String state) {

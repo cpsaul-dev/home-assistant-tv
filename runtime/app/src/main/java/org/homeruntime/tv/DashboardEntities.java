@@ -13,7 +13,12 @@ final class DashboardEntities {
 
     private DashboardEntities() {}
 
+    static boolean smoke(String id, String deviceClass) {
+        return id.startsWith("binary_sensor.") && "smoke".equals(deviceClass);
+    }
+
     static boolean auxiliary(String id, String category, String deviceClass, String... names) {
+        if (smoke(id, deviceClass)) return false;
         if (AUXILIARY_CATEGORIES.contains(category)) return true;
         if (id.startsWith("binary_sensor.") && BATTERY_CLASSES.contains(deviceClass)) return true;
         if (!id.startsWith("light.") && !id.startsWith("switch.")) return false;

@@ -295,7 +295,7 @@
     <string name="home_guide_skip">Saltar guía</string>
     <string name="home_guide_next">Siguiente</string>
     <string name="home_guide_done">Listo</string>
-    <string name="home_category_locks">Cerraduras</string>
+    <string name="home_category_security">Seguridad</string>
     <string name="home_assistant_name">Home Assistant</string>
     <string name="home_room_icon">Icono de la habitación</string>
     <string name="home_room_living">Salón</string>

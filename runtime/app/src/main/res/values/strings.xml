@@ -300,7 +300,7 @@
     <string name="home_guide_skip">Skip guide</string>
     <string name="home_guide_next">Next</string>
     <string name="home_guide_done">Done</string>
-    <string name="home_category_locks">Locks</string>
+    <string name="home_category_security">Security</string>
     <string name="home_assistant_name">Home Assistant</string>
     <string name="home_room_icon">Room icon</string>
     <string name="home_room_living">Living room</string>
