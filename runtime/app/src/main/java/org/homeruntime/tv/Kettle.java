@@ -68,8 +68,7 @@ record Kettle(String deviceId, Map<Control, JSONObject> entities) {
         POWDERED_MILK(40, R.string.kettle_use_powdered_milk, R.drawable.ic_kettle_milk),
         INFUSION(60, R.string.kettle_use_infusion, R.drawable.ic_kettle_tea),
         GREEN_TEA(75, R.string.kettle_use_green_tea, R.drawable.ic_kettle_green_tea),
-        COFFEE(85, R.string.kettle_use_coffee, R.drawable.ic_kettle_coffee),
-        BOIL(100, R.string.kettle_use_boil, R.drawable.ic_home_kettle);
+        COFFEE(85, R.string.kettle_use_coffee, R.drawable.ic_kettle_coffee);
 
         final int degrees;
         final int label;

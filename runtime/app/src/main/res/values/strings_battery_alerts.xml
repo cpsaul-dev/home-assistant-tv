@@ -1,0 +1,9 @@
+<resources>
+    <string name="battery_alerts_title">Battery alerts</string>
+    <string name="battery_alerts_description">Hogar alerts you when a visible accessory reaches 20%. It checks when you open the app and periodically in the background.</string>
+    <string name="battery_alerts_enable">Enable alerts</string>
+    <string name="battery_alerts_disable">Disable alerts</string>
+    <string name="battery_alerts_permission">Allow Hogar notifications in Android Settings.</string>
+    <string name="battery_alerts_low">Low battery</string>
+    <string name="battery_alerts_level">%1$s · %2$d %%</string>
+</resources>

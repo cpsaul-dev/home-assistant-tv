@@ -160,14 +160,14 @@
     <string name="device_history_row">%1$s · %2$s</string>
     <string name="home_tile_favorite">Add to favorites</string>
     <string name="home_tile_unfavorite">Remove from favorites</string>
-    <string name="home_tile_hide">Hide from Home</string>
+    <string name="home_tile_hide">Hide on all installations</string>
     <string name="home_tile_earlier">Move earlier</string>
     <string name="home_tile_later">Move later</string>
     <string name="home_hidden_tiles">Hidden tiles</string>
     <string name="home_hidden_tiles_empty">There are no hidden tiles.</string>
-    <string name="home_tile_restore">Show on Home</string>
     <string name="home_tile_restore_named">Show %1$s on Home</string>
     <string name="home_finish_editing">Finish editing</string>
+    <string name="home_edit_order">Edit order</string>
     <string name="home_edit_drag_hint">Hold and drag a tile to move it.</string>
     <string name="casa_credits">Designed by Saúl Castellano Pacheco\nBuilt with Codex by OpenAI\n\nCasa source code is licensed under the European Union Public Licence (EUPL-1.2).\nCasa is an independent, unofficial project for Home Assistant.</string>
     <string name="third_party_notices">Casa Server component licenses</string>
@@ -338,7 +338,6 @@
     <string name="automation_no_device_triggers">Home Assistant reported no triggers for this device.</string>
     <string name="automation_trigger_group">Trigger group</string>
     <string name="home_unlock_and_open">Unlock and open</string>
-    <string name="automation_refresh">Refresh automations</string>
     <string name="automation_saved">Automation saved in Home Assistant.</string>
     <string name="automation_saved_pending">Home Assistant saved the configuration. Refresh the list if the automation is still loading.</string>
     <string name="automation_duration_hours">Hours</string>

@@ -90,4 +90,8 @@
     <string name="robot_mode_card_mop">Solo\nfregar</string>
     <string name="robot_mode_card_sequence">Aspira,\nluego friega</string>
     <string name="robot_status_inline">%1$s %2$s</string>
+    <string name="robot_wetness_dry">Un poco seco</string>
+    <string name="robot_wetness_moist">Húmedo</string>
+    <string name="robot_wetness_wet">Mojado</string>
+    <string name="robot_cleaning_options">Opciones de limpieza</string>
 </resources>

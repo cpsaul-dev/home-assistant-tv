@@ -465,3 +465,19 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [x] En Automatizaciones, comprobar una sección con una sola tarjeta. Su altura se ajusta al título, el estado y los controles.
 - [x] En un móvil emulado compatible, abrir Automatizaciones → Añadir disparador → Proximidad Bluetooth. Se pudo seleccionar una cerradura y volver al borrador conservando su nombre.
 - [ ] Verificar la calibración y el alcance del aviso junto a la cerradura real.
+
+## Hogar 0.3.56 · Luces, visibilidad y Tomasa
+
+- [x] Mostrar una luz principal con nombre parecido al de un indicador. El indicador auxiliar registrado sigue oculto.
+- [x] En una luz blanca regulable, ajustar el brillo desde la propia ficha y verificar el valor enviado.
+- [x] Crear un grupo con dos luces desde Añadir, confirmar el alta del grupo en Home Assistant y que las dos luces siguen disponibles por separado.
+- [x] Ocultar una tarjeta, volver a abrir Hogar y restaurarla desde Tarjetas ocultas. Verificar los dos cambios en el registro del servidor, además de una entidad que ya se había ocultado desde Home Assistant.
+- [x] En el móvil, abrir Tomasa y comprobar el mapa publicado por el robot. Entrar a Opciones de limpieza, verificar que Pasadas y habitaciones tienen menor altura que Zona y que el valor de humedad se envía al soltar. Volver y comprobar que la habitación elegida sigue seleccionada.
+- [ ] Verificar mapa, detección de lámparas y visibilidad sincronizada con los dispositivos físicos de la casa.
+
+- [x] En el hervidor, los deslizadores comparten el margen horizontal. El extremo del selector envía 85 °C con el modelo simulado, y el texto de mantenimiento desaparece al seleccionar una pastilla.
+- [x] Smart Lock e Interfono abren fichas compactas con el nivel de batería. Atrás de Android cierra las fichas móviles. En Tomasa cierra primero las opciones y vuelve al mapa.
+- [x] Verificar actualización de Automatizaciones sin botón manual y un botón Ejecutar contenido en una fila con una sola tarjeta.
+- [x] En el móvil, abrir Editar orden desde los tres puntos, arrastrar dos tarjetas y salir con Atrás.
+- [x] En el emulador, activar Avisos de batería, notificar al bajar al 20 % o menos, omitir un accesorio oculto y retirar el aviso cuando el nivel se recupera al volver al primer plano.
+- [ ] Verificar la comprobación periódica de batería en reposo en un teléfono físico.

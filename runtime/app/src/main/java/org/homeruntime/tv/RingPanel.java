@@ -33,7 +33,7 @@ final class RingPanel {
         this.device = device;
         ring = device.ring();
         visual = HomeVisual.cream(activity);
-        fullPage = !activity.isTvClient() && !activity.isQuickHome();
+        fullPage = !ring.camera().isBlank() && !activity.isTvClient() && !activity.isQuickHome();
         panel = new NordicPanel(activity, R.string.home_ring, !fullPage);
         panel.heading.setText(device.label());
         panel.heading.setTypeface(HomeVisual.DISPLAY);
@@ -45,6 +45,7 @@ final class RingPanel {
 
     void show(Consumer<HomeAssistant.Camera> openCamera, Runnable configureCard) {
         var dialog = fullPage ? MobileDevicePage.dialog(activity) : new Dialog(activity);
+        panel.showDeviceBattery(ring.battery());
         if (ring.camera().isEmpty()) {
             showAudioAccess();
         } else {
@@ -56,13 +57,12 @@ final class RingPanel {
 
         String doorbell = formattedEvent(ring.doorbellAt());
         String motion = formattedEvent(ring.motionAt());
-        if (!doorbell.isEmpty() || !motion.isEmpty() || !ring.battery().isBlank()) {
+        if (!doorbell.isEmpty() || !motion.isEmpty()) {
             var details = column();
             details.setBackground(visual.shape(visual.tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
             details.setPadding(dp(HomeVisual.PAGE_INSET), dp(4), dp(HomeVisual.PAGE_INSET), dp(4));
             if (!doorbell.isEmpty()) metric(details, R.string.home_ring_doorbell, doorbell);
             if (!motion.isEmpty()) metric(details, R.string.home_ring_motion, motion);
-            if (!ring.battery().isBlank()) metric(details, R.string.home_ring_battery, ring.battery());
             var heading = label(activity.getText(R.string.home_ring_activity), true);
             ViewCompat.setAccessibilityHeading(heading, true);
             add(panel.content, heading, HomeVisual.SECTION_GAP);
@@ -80,8 +80,8 @@ final class RingPanel {
         if (fullPage) {
             showPage(dialog);
         } else {
-            panel.action(R.string.setup_guide_back, view -> dialog.dismiss());
-            panel.showDialog(dialog);
+            if (!activity.isPhoneClient()) panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
+            panel.showCompactDialog(dialog);
         }
     }
 
@@ -124,7 +124,9 @@ final class RingPanel {
         scroll.addView(frame);
         var page = column();
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        MobileDevicePage.addFooter(page, NordicPanel.backButton(activity, visual, view -> dialog.dismiss()), visual);
+        if (!activity.isPhoneClient()) {
+            MobileDevicePage.addFooter(page, NordicPanel.backButton(activity, visual, view -> dialog.dismiss()), visual);
+        }
         dialog.setContentView(page);
         MobileDevicePage.show(dialog, page, visual);
     }

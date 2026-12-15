@@ -107,6 +107,7 @@ final class KettleSheet {
         addPresets(heating);
         heatingTemperature = new Slider(heating, Kettle.Control.KEEP_WARM_TEMPERATURE,
                 R.string.kettle_sheet_maintenance_temperature);
+        heatingTemperature.readout.setVisibility(View.GONE);
         add(heating, heatingTemperature.readout, 4);
 
         LinearLayout keepWarm = card(body, R.string.kettle_short_temperature);
@@ -119,9 +120,8 @@ final class KettleSheet {
         status.setPadding(0, dp(3), 0, dp(3));
         add(body, status, 6);
 
-        Button back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
-        if (fullPage) MobileDevicePage.addFooter(sheet, back, visual);
-        else {
+        if (!fullPage) {
+            var back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
             var footer = new LinearLayout.LayoutParams(-1, -2);
             footer.setMargins(inset, 0, inset, dp(6));
             sheet.addView(back, footer);
@@ -339,7 +339,6 @@ final class KettleSheet {
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Runnable commit = this::commitDraft;
         private double[] stops = {};
-        private boolean[] selectable = {};
         private String unit = "";
         private double confirmed = Double.NaN;
         private JSONObject entity;
@@ -392,10 +391,7 @@ final class KettleSheet {
                 }
             };
             bar.setContentDescription(activity.getString(label));
-            int columns = presetColumns(activity.getResources().getConfiguration());
-            boolean alignPresets = control == Kettle.Control.KEEP_WARM_TEMPERATURE
-                    && columns == HeatingPreset.values().length;
-            int inset = alignPresets ? 0 : dp(10);
+            int inset = dp(HomeVisual.CONTROL_GAP);
             bar.setPaddingRelative(inset, 0, inset, 0);
             bar.setTickMark(null);
             bar.setProgressDrawable(null);
@@ -405,16 +401,7 @@ final class KettleSheet {
             bar.setThumbTintList(null);
             bar.setThumbOffset(dp(9));
             bar.setOnSeekBarChangeListener(this);
-            if (alignPresets) {
-                var trackRow = new LinearLayout(activity);
-                trackRow.setClipChildren(false);
-                trackRow.addView(new Space(activity), new LinearLayout.LayoutParams(0, 1, 1));
-                trackRow.addView(bar, new LinearLayout.LayoutParams(0, dp(44), (columns - 1) * 2));
-                trackRow.addView(new Space(activity), new LinearLayout.LayoutParams(0, 1, 1));
-                card.addView(trackRow, new LinearLayout.LayoutParams(-1, dp(44)));
-            } else {
-                card.addView(bar, new LinearLayout.LayoutParams(-1, dp(44)));
-            }
+            card.addView(bar, new LinearLayout.LayoutParams(-1, dp(HomeVisual.TOUCH_TARGET)));
             if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) {
                 TextView continuous = text(R.string.kettle_sheet_continuous, 12, false);
                 continuous.setGravity(Gravity.END);
@@ -436,30 +423,17 @@ final class KettleSheet {
             unit = attributes.optString("unit_of_measurement");
             confirmed = desired instanceof Double number ? number
                     : entity != null && Kettle.available(entity) ? entity.optDouble("state") : Double.NaN;
-            var allowed = Kettle.numberSettings(control, entity);
-            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && "°C".equals(unit)) {
-                var ordered = HeatingPreset.values();
-                stops = new double[ordered.length];
-                selectable = new boolean[ordered.length];
-                for (int i = 0; i < ordered.length; i++) {
-                    stops[i] = ordered[i].degrees;
-                    selectable[i] = ordered[i].supported(entity);
-                }
-            } else {
-                stops = allowed;
-                selectable = new boolean[stops.length];
-                java.util.Arrays.fill(selectable, true);
-            }
+            stops = Kettle.numberSettings(control, entity);
             bar.setMax(Math.max(0, stops.length - 1));
             bar.setKeyProgressIncrement(1);
-            bar.setEnabled(responding && Double.isFinite(confirmed) && allowed.length > 1);
+            bar.setEnabled(responding && Double.isFinite(confirmed) && stops.length > 1);
             showConfirmed();
         }
 
         private int nearestAllowed(double reading) {
             int nearest = -1;
             for (int i = 0; i < stops.length; i++) {
-                if (selectable[i] && (nearest == -1 || Math.abs(stops[i] - reading) < Math.abs(stops[nearest] - reading))) {
+                if (nearest == -1 || Math.abs(stops[i] - reading) < Math.abs(stops[nearest] - reading)) {
                     nearest = i;
                 }
             }
@@ -473,7 +447,10 @@ final class KettleSheet {
         }
 
         private void showValue(double reading, boolean onScale) {
-            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE) highlightPreset(entity, online, reading);
+            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE) {
+                highlightPreset(entity, online, reading);
+                readout.setVisibility(Double.isFinite(reading) && !onScale ? View.VISIBLE : View.GONE);
+            }
             String label = Double.isFinite(reading) ? KettlePanel.number(reading, unit)
                     : activity.getString(R.string.home_tile_unavailable);
             NordicPanel.updateText(value, label);
@@ -490,11 +467,8 @@ final class KettleSheet {
 
         @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
             if (!fromUser || !bar.isEnabled() || progress >= stops.length) return;
-            int nearest = selectable[progress] ? progress : nearestAllowed(stops[progress]);
-            if (nearest < 0) return;
-            if (nearest != progress) bar.setProgress(nearest);
             dirty = true;
-            showValue(stops[nearest], true);
+            showValue(stops[progress], true);
             handler.removeCallbacks(commit);
             if (!tracking) handler.postDelayed(commit, 160);
         }

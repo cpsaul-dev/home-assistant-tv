@@ -29,6 +29,9 @@ final class AutomationEditor {
     private NordicPanel panel;
     private TextView status;
     private TextView listAnchor;
+    private TextView loadingList;
+    private final android.os.Handler listUpdates = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final long LIST_REFRESH_MS = 20_000;
     private boolean loaded;
     private String lastSavedId = "";
 
@@ -57,8 +60,7 @@ final class AutomationEditor {
     }
 
     void showCached() {
-        if (loaded) showList();
-        else show();
+        show();
     }
 
     android.os.Bundle saveVisibleList() {
@@ -122,50 +124,93 @@ final class AutomationEditor {
     }
 
     void show() {
-        screen(R.string.home_automations, back);
-        if (assistant == null) {
-            status.setText(R.string.setup_required);
+        if (loaded) showList();
+        else {
+            screen(R.string.home_automations, back);
+            status.setText(assistant == null ? R.string.setup_required : R.string.checking);
             finish(back);
-            return;
+            listAnchor = status;
         }
-        status.setText(R.string.checking);
-        finish(back);
+        refreshList(listAnchor);
+    }
+
+    private void scheduleListRefresh(TextView anchor) {
+        listUpdates.removeCallbacksAndMessages(null);
+        listUpdates.postDelayed(() -> {
+            if (activity.isDestroyed() || status != anchor || !anchor.isAttachedToWindow()) return;
+            if (activity.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                refreshList(anchor);
+            } else scheduleListRefresh(anchor);
+        }, LIST_REFRESH_MS);
+    }
+
+    private void refreshList(TextView anchor) {
+        if (assistant == null || loadingList == anchor) return;
+        loadingList = anchor;
         String saved = lastSavedId;
-        task(status, () -> {
-            var entries = assistant.automationCatalog();
-            for (int attempt = 0; !saved.isEmpty() && attempt < 3
-                    && entries.stream().noneMatch(entry -> HomeAssistant.isAutomation(entry.id())
-                            && saved.equals(entry.configId())); attempt++) {
-                Thread.sleep(350L * (attempt + 1));
-                entries = assistant.automationCatalog();
-            }
-            var catalogEntries = entries;
+        var lastManual = manual.stream().map(HomeAssistant.AutomationEntity::id).collect(java.util.stream.Collectors.toSet());
+        var lastAutomatic = automatic.stream().map(HomeAssistant.AutomationEntity::id).collect(java.util.stream.Collectors.toSet());
+        worker.execute(() -> {
+            List<HomeAssistant.AutomationEntity> entries = null;
             var manualEntries = new ArrayList<HomeAssistant.AutomationEntity>();
             var automaticEntries = new ArrayList<HomeAssistant.AutomationEntity>();
             var unclassifiedEntries = new ArrayList<HomeAssistant.AutomationEntity>();
-            for (var entry : entries) {
-                if (!HomeAssistant.isAutomation(entry.id())) continue;
-                try {
-                    if (entry.configId().isEmpty()) {
-                        unclassifiedEntries.add(entry);
-                        continue;
-                    }
-                    var triggers = configuredTriggers(assistant.automationConfig(entry.configId()));
-                    if (triggers == null) unclassifiedEntries.add(entry);
-                    else (triggers.length() == 0 ? manualEntries : automaticEntries).add(entry);
-                } catch (java.io.IOException | org.json.JSONException error) {
-                    unclassifiedEntries.add(entry);
+            try {
+                entries = assistant.automationCatalog();
+                for (int attempt = 0; !saved.isEmpty() && attempt < 3
+                        && entries.stream().noneMatch(entry -> HomeAssistant.isAutomation(entry.id())
+                                && saved.equals(entry.configId())); attempt++) {
+                    Thread.sleep(350L * (attempt + 1));
+                    entries = assistant.automationCatalog();
                 }
+                for (var entry : entries) {
+                    if (!HomeAssistant.isAutomation(entry.id())) continue;
+                    try {
+                        var triggers = entry.configId().isEmpty() ? null : configuredTriggers(assistant.automationConfig(entry.configId()));
+                        if (triggers == null) unclassifiedEntries.add(entry);
+                        else (triggers.length() == 0 ? manualEntries : automaticEntries).add(entry);
+                    } catch (java.io.IOException | JSONException error) {
+                        if (lastManual.contains(entry.id())) manualEntries.add(entry);
+                        else if (lastAutomatic.contains(entry.id())) automaticEntries.add(entry);
+                        else unclassifiedEntries.add(entry);
+                    }
+                }
+            } catch (java.io.IOException | JSONException ignored) {
+                entries = null;
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                entries = null;
             }
-            return () -> {
-                catalog = catalogEntries;
+            var latest = entries;
+            activity.runOnUiThread(() -> {
+                if (loadingList == anchor) loadingList = null;
+                if (activity.isDestroyed() || anchor != listAnchor || status != anchor || !anchor.isAttachedToWindow()) return;
+                if (latest == null) {
+                    if (!loaded) updateListStatus(anchor, R.string.entity_error);
+                    scheduleListRefresh(anchor);
+                    return;
+                }
+                boolean changed = !loaded || !manual.equals(manualEntries) || !automatic.equals(automaticEntries)
+                        || !unclassified.equals(unclassifiedEntries) || !saved.isEmpty();
+                catalog = latest;
                 manual = manualEntries;
                 automatic = automaticEntries;
                 unclassified = unclassifiedEntries;
                 loaded = true;
-                showList();
-            };
-        }, R.string.entity_error);
+                if (changed) {
+                    var previous = listScroll();
+                    int y = previous == null ? 0 : previous.getScrollY();
+                    showList();
+                    var current = listScroll();
+                    if (current != null) current.post(() -> current.scrollTo(0, y));
+                } else scheduleListRefresh(anchor);
+            });
+        });
+    }
+
+    private static void updateListStatus(TextView view, int message) {
+        if (message != 0) view.setText(message);
+        view.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
     }
 
     private void showList() {
@@ -173,19 +218,20 @@ final class AutomationEditor {
         listAnchor = status;
         var create = panel.headerAction(R.string.automation_create, R.drawable.ic_home_add,
                 view -> controlForm(UUID.randomUUID().toString(), new JSONObject(), null, this::showList));
+        updateListStatus(status, 0);
         if (!lastSavedId.isEmpty()) {
             boolean available = catalog.stream().anyMatch(entry -> HomeAssistant.isAutomation(entry.id())
                     && lastSavedId.equals(entry.configId()));
-            status.setText(available ? R.string.automation_saved : R.string.automation_saved_pending);
+            updateListStatus(status, available ? R.string.automation_saved : R.string.automation_saved_pending);
             if (available) lastSavedId = "";
         } else if (manual.isEmpty() && automatic.isEmpty() && unclassified.isEmpty()) {
-            status.setText(R.string.home_automations_empty);
+            updateListStatus(status, R.string.home_automations_empty);
         }
         showGroup(R.string.automation_manual_controls, manual);
         showGroup(R.string.automation_automatic_controls, automatic);
         showGroup(manual.isEmpty() && automatic.isEmpty() ? 0 : R.string.automation_other_controls, unclassified);
-        panel.action(R.string.automation_refresh, view -> show());
         finish(back);
+        scheduleListRefresh(listAnchor);
         if (activity.isTvClient()) {
             create.setFocusableInTouchMode(true);
             create.post(create::requestFocus);
@@ -194,7 +240,11 @@ final class AutomationEditor {
 
     private void showGroup(int heading, List<HomeAssistant.AutomationEntity> items) {
         if (items.isEmpty()) return;
-        if (heading != 0) section(heading);
+        if (heading != 0) {
+            var label = panel.section(heading);
+            label.setPadding(0, 0, 0, 0);
+            if (activity.savedBackdrop() != 0) panel.foregroundText(label);
+        }
         var grid = new android.widget.LinearLayout(activity);
         grid.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(grid);
@@ -252,7 +302,7 @@ final class AutomationEditor {
             dialog.dismiss();
             task(status, () -> {
                 assistant.triggerAutomation(entry.id());
-                return () -> status.setText(R.string.nfc_action_sent);
+                return () -> updateListStatus(status, R.string.nfc_action_sent);
             }, R.string.nfc_action_failed);
         }).setFilterTouchesWhenObscured(true);
         var cancel = confirmation.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
@@ -560,7 +610,7 @@ final class AutomationEditor {
     }
 
     private void finish(Runnable previous) {
-        panel.navigationAction(R.string.setup_guide_back, view -> previous.run());
+        if (!activity.isPhoneClient()) panel.navigationAction(R.string.setup_guide_back, view -> previous.run());
         panel.showFullPage();
     }
 
@@ -632,7 +682,7 @@ final class AutomationEditor {
                 update = operation.execute();
             } catch (Exception error) {
                 update = () -> {
-                    anchor.setText(failure);
+                    updateListStatus(anchor, failure);
                     anchor.announceForAccessibility(anchor.getText());
                 };
             }

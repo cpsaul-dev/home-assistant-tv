@@ -1,0 +1,10 @@
+<resources>
+    <string name="light_group_create">Create light group</string>
+    <string name="light_group_name">Group name</string>
+    <string name="light_group_members">Choose the lights</string>
+    <string name="light_group_need_members">You need at least two lights to create a group.</string>
+    <string name="light_group_save">Save group</string>
+    <string name="light_group_saved">Group saved in Home Assistant</string>
+    <string name="light_group_error">Home Assistant could not save the light group.</string>
+    <string name="home_visibility_error">Home Assistant could not sync visibility.</string>
+</resources>

@@ -4,8 +4,13 @@ import android.app.Dialog;
 import android.content.Context;
 import android.widget.ScrollView;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
@@ -20,6 +25,7 @@ import android.view.View;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
 import android.widget.TextView;
@@ -56,6 +62,14 @@ final class RobotPanel {
     private final Dialog dialog;
     private final boolean fullPage;
     private final LinearLayout content;
+    private LinearLayout overview;
+    private LinearLayout cleaningOptions;
+    private ScrollView pageScroll;
+    private ImageView mapPreview;
+    private Button showCleaningOptions;
+    private String previewSource = "";
+    private long nextPreview;
+    private boolean previewLoading;
     private final TextView state;
     private final TextView battery;
     private final TextView filter;
@@ -75,7 +89,10 @@ final class RobotPanel {
     private final SeekBar water;
     private final TextView waterValue;
     private final TextView waterScaleStart;
+    private final TextView waterScaleMiddle;
     private final TextView waterScaleEnd;
+    private final WaterThumb waterThumb;
+    private boolean numericWater;
     private List<String> waterStops = List.of();
     private boolean waterTracking;
     private boolean waterCancelled;
@@ -189,7 +206,9 @@ final class RobotPanel {
         targetScroll.setHorizontalFadingEdgeEnabled(false);
         targetRow = row();
         targetScroll.addView(targetRow);
-        area.addView(targetScroll, new LinearLayout.LayoutParams(-1, -2));
+        var targetPlacement = new LinearLayout.LayoutParams(-1, -2);
+        targetPlacement.topMargin = dp(SEGMENT_INSET * 2);
+        area.addView(targetScroll, targetPlacement);
         noTargets = text(13, false);
         noTargets.setTextColor(muted);
         area.addView(noTargets, new LinearLayout.LayoutParams(-1, -2));
@@ -209,7 +228,7 @@ final class RobotPanel {
         passesSection.addView(passRow, new LinearLayout.LayoutParams(0, -2, 1.25f));
         for (int count = 1; count <= 3; count++) {
             int selected = count;
-            var button = segmentButton(activity.getString(R.string.robot_passes_value, count), HomeVisual.COMPACT_PILL_HEIGHT);
+            var button = segmentButton(activity.getString(R.string.robot_passes_value, count), HomeVisual.SECONDARY_PILL_HEIGHT);
             button.setOnClickListener(view -> {
                 repeat = selected;
                 render();
@@ -217,7 +236,7 @@ final class RobotPanel {
             passes.put(count, button);
             passRow.addView(button, slot());
         }
-        add(passesSection, HomeVisual.SECTION_GAP);
+        add(passesSection, sectionGap());
 
         powerSection = section(R.string.robot_fan, R.drawable.ic_home_wind);
         powerLabels = row();
@@ -274,6 +293,9 @@ final class RobotPanel {
             }
         };
         styleSlider(water);
+        waterThumb = new WaterThumb();
+        water.setThumb(waterThumb);
+        water.setThumbOffset(waterThumb.getIntrinsicWidth() / 2);
         water.setContentDescription(activity.getText(R.string.robot_mop_water));
         water.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
@@ -296,13 +318,9 @@ final class RobotPanel {
         });
         waterSection.addView(water, sliderPlacement());
         var waterScale = row();
-        waterScaleStart = text(12, false);
-        waterScaleEnd = text(12, false);
-        waterScaleEnd.setGravity(Gravity.END);
-        waterScaleStart.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        waterScaleEnd.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        waterScale.addView(waterScaleStart, slot());
-        waterScale.addView(waterScaleEnd, slot());
+        waterScaleStart = scaleLabel(waterScale, Gravity.START);
+        waterScaleMiddle = scaleLabel(waterScale, Gravity.CENTER);
+        waterScaleEnd = scaleLabel(waterScale, Gravity.END);
         waterSection.addView(waterScale, new LinearLayout.LayoutParams(-1, -2));
         waterValue = text(13, true);
         waterValue.setGravity(Gravity.CENTER);
@@ -316,7 +334,7 @@ final class RobotPanel {
 
         start = button(activity.getText(R.string.robot_start), true);
         start.setOnClickListener(view -> startCleaning());
-        add(start, 10);
+        add(start, HomeVisual.CONTROL_GAP);
         var actions = new NordicPanel.EqualHeightRow(themed);
         dock = action(actions, R.string.robot_to_base, RobotVacuum.Command.DOCK);
         locate = action(actions, R.string.robot_locate, RobotVacuum.Command.LOCATE);
@@ -330,6 +348,10 @@ final class RobotPanel {
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         feedback.setVisibility(View.GONE);
         add(feedback, 6);
+        if (fullPage) {
+            arrangeMobileOverview(area, modesSection, passesSection, toolsRow, actions,
+                    () -> openTool(tools::openMaps));
+        }
         dialog.setOnDismissListener(ignored -> {
             handler.removeCallbacks(poll);
             clearPowerEdit();
@@ -345,7 +367,11 @@ final class RobotPanel {
                 dialog.dismiss();
                 configureCard.run();
             });
-            add(action, HomeVisual.CONTROL_GAP);
+            if (overview != null) {
+                var placement = new LinearLayout.LayoutParams(-1, -2);
+                placement.topMargin = dp(HomeVisual.CONTROL_GAP);
+                overview.addView(action, placement);
+            } else add(action, HomeVisual.CONTROL_GAP);
         }
         render();
         var scroll = new ScrollView(themed);
@@ -355,9 +381,18 @@ final class RobotPanel {
         scroll.addView(content);
         var shell = column();
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        var back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
         if (fullPage) {
-            MobileDevicePage.addFooter(shell, back, visual);
+            pageScroll = scroll;
+            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
+            } else {
+                dialog.setOnKeyListener((ignored, code, event) -> {
+                    if (code != android.view.KeyEvent.KEYCODE_BACK || !optionsVisible()) return false;
+                    if (event.getAction() == android.view.KeyEvent.ACTION_UP) goBack();
+                    return true;
+                });
+            }
             dialog.setContentView(shell);
             MobileDevicePage.show(dialog, shell, visual);
             load(null);
@@ -365,6 +400,7 @@ final class RobotPanel {
         }
         shell.setBackground(shape(surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
         shell.setClipToOutline(true);
+        var back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
         var footer = new LinearLayout.LayoutParams(-1, -2);
         footer.setMargins(dp(10), 0, dp(10), dp(6));
         shell.addView(back, footer);
@@ -386,6 +422,101 @@ final class RobotPanel {
         }
         dialog.show();
         load(null);
+    }
+
+    private void arrangeMobileOverview(View area, View modes, View passes, View tools, View actions,
+                                       Runnable openMap) {
+        overview = column();
+        cleaningOptions = column();
+        var title = text(HomeVisual.LABEL_SP, true);
+        title.setText(R.string.robot_cleaning_options);
+        ViewCompat.setAccessibilityHeading(title, true);
+        cleaningOptions.addView(title);
+        mapPreview = new ImageView(themed);
+        mapPreview.setAdjustViewBounds(true);
+        mapPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        mapPreview.setMaxHeight(dp(285));
+        mapPreview.setPadding(dp(8), dp(8), dp(8), dp(8));
+        mapPreview.setBackground(shape(tonal, HomeVisual.SHEET_RADIUS, border));
+        mapPreview.setContentDescription(activity.getText(R.string.robot_current_map));
+        mapPreview.setOnClickListener(view -> openMap.run());
+        mapPreview.setVisibility(View.GONE);
+        var previewPlacement = new LinearLayout.LayoutParams(-1, -2);
+        previewPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
+        overview.addView(mapPreview, previewPlacement);
+        showCleaningOptions = button(activity.getText(R.string.robot_cleaning_options), false);
+        showCleaningOptions.setBackground(buttonBackground(false, true));
+        showCleaningOptions.setOnClickListener(view -> displayOptions(true));
+        var optionPlacement = new LinearLayout.LayoutParams(-1, -2);
+        optionPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
+        overview.addView(showCleaningOptions, optionPlacement);
+        for (View part : List.of(area, start, tools, actions)) {
+            content.removeView(part);
+            overview.addView(part);
+        }
+        for (View option : List.of(modes, passes, powerSection, waterSection)) {
+            content.removeView(option);
+            cleaningOptions.addView(option);
+        }
+        content.addView(overview, content.indexOfChild(feedback), new LinearLayout.LayoutParams(-1, -2));
+        content.addView(cleaningOptions, content.indexOfChild(feedback), new LinearLayout.LayoutParams(-1, -2));
+        cleaningOptions.setVisibility(View.GONE);
+    }
+
+    private boolean optionsVisible() {
+        return cleaningOptions != null && cleaningOptions.getVisibility() == View.VISIBLE;
+    }
+
+    private void goBack() {
+        if (optionsVisible()) displayOptions(false);
+        else dialog.dismiss();
+    }
+
+    private void displayOptions(boolean show) {
+        cleaningOptions.setVisibility(show ? View.VISIBLE : View.GONE);
+        overview.setVisibility(show ? View.GONE : View.VISIBLE);
+        pageScroll.scrollTo(0, 0);
+        if (!show) {
+            showCleaningOptions.requestFocus();
+            loadMapPreview();
+        }
+    }
+
+    private void loadMapPreview() {
+        if (mapPreview == null || optionsVisible() || observation == null || !dialog.isShowing()) return;
+        var camera = observation.dreame() ? observation.settings().get("map") : null;
+        if (camera == null) {
+            previewSource = "";
+            mapPreview.setVisibility(View.GONE);
+            return;
+        }
+        String source = camera.optString("entity_id") + "\n" + observation.mapKey();
+        if (!source.equals(previewSource)) {
+            previewSource = source;
+            nextPreview = 0;
+            mapPreview.setImageDrawable(null);
+            mapPreview.setVisibility(View.GONE);
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (previewLoading || now < nextPreview) return;
+        previewLoading = true;
+        nextPreview = now + 30_000;
+        worker.execute(() -> {
+            android.graphics.Bitmap image = null;
+            try {
+                image = RobotToolsPanel.decodeMap(connection.robotMap(camera, null));
+            } catch (IOException | JSONException ignored) {
+                // Keep the last map for this floor while the camera reconnects.
+            }
+            var bitmap = image;
+            activity.runOnUiThread(() -> {
+                previewLoading = false;
+                if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()
+                        || !source.equals(previewSource) || bitmap == null) return;
+                mapPreview.setImageBitmap(bitmap);
+                mapPreview.setVisibility(View.VISIBLE);
+            });
+        });
     }
 
     private void startCleaning() {
@@ -551,6 +682,7 @@ final class RobotPanel {
         locate.setEnabled(ready && RobotVacuum.Command.LOCATE.supported(current));
         iconLabel(dock, activity.getString(R.string.robot_to_base), R.drawable.ic_room_home, 20);
         iconLabel(locate, activity.getString(R.string.robot_locate), R.drawable.ic_robot_speaker, 20);
+        loadMapPreview();
     }
 
     private void renderModes(boolean ready) {
@@ -597,7 +729,9 @@ final class RobotPanel {
             targetRow.removeAllViews();
             available.forEach((id, label) -> {
                 var chip = button(label, false);
-                chip.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
+                chip.setMinHeight(dp(HomeVisual.SECONDARY_PILL_HEIGHT));
+                chip.setTextSize(12);
+                chip.setPaddingRelative(dp(HomeVisual.CONTROL_GAP), dp(2), dp(HomeVisual.CONTROL_GAP), dp(2));
                 chip.setBackground(buttonBackground(false, true));
                 chip.setOnClickListener(view -> {
                     if (!selectedTargets.remove(id)) {
@@ -640,8 +774,15 @@ final class RobotPanel {
         waterStops = RobotVacuum.waterStops(setting);
         water.setMax(Math.max(0, waterStops.size() - 1));
         water.setKeyProgressIncrement(1);
-        NordicPanel.updateText(waterScaleStart, waterStops.isEmpty() ? "" : waterLabel(waterStops.get(0)));
-        NordicPanel.updateText(waterScaleEnd, waterStops.size() < 2 ? "" : waterLabel(waterStops.get(waterStops.size() - 1)));
+        numericWater = setting.optString("entity_id").startsWith("number.");
+        boolean humidityScale = numericWater && waterStops.size() > 3;
+        NordicPanel.updateText(waterScaleStart, humidityScale ? activity.getText(R.string.robot_wetness_dry)
+                : waterStops.isEmpty() ? "" : waterLabel(waterStops.get(0)));
+        NordicPanel.updateText(waterScaleMiddle, humidityScale ? activity.getText(R.string.robot_wetness_moist)
+                : waterStops.size() == 3 ? waterLabel(waterStops.get(1)) : "");
+        NordicPanel.updateText(waterScaleEnd, humidityScale ? activity.getText(R.string.robot_wetness_wet)
+                : waterStops.size() < 2 ? "" : waterLabel(waterStops.get(waterStops.size() - 1)));
+        waterValue.setVisibility(numericWater ? View.GONE : View.VISIBLE);
         int position = requestedWater == null ? RobotVacuum.waterPosition(setting, waterStops)
                 : waterStops.indexOf(requestedWater);
         water.setProgress(Math.max(0, position));
@@ -652,7 +793,11 @@ final class RobotPanel {
     private void updateWaterLabel(int progress) {
         CharSequence value = progress >= 0 && progress < waterStops.size()
                 ? waterLabel(waterStops.get(progress)) : activity.getText(R.string.home_tile_unavailable);
-        NordicPanel.updateText(waterValue, value);
+        if (numericWater) waterThumb.setReading(progress >= 0 && progress < waterStops.size() ? value.toString() : "");
+        else {
+            waterThumb.setReading("");
+            NordicPanel.updateText(waterValue, value);
+        }
         ViewCompat.setStateDescription(water, value);
     }
 
@@ -864,6 +1009,63 @@ final class RobotPanel {
         view.setTag(caption);
     }
 
+    private TextView scaleLabel(LinearLayout row, int gravity) {
+        var label = text(12, false);
+        label.setGravity(gravity);
+        label.setTextColor(muted);
+        label.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(label, slot());
+        return label;
+    }
+
+    private final class WaterThumb extends Drawable {
+        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private String reading = "";
+
+        WaterThumb() {
+            fill.setColor(primary);
+            text.setColor(visual.onPrimary);
+            text.setTypeface(Typeface.DEFAULT_BOLD);
+            text.setTextAlign(Paint.Align.CENTER);
+        }
+
+        void setReading(String value) {
+            if (value.equals(reading)) return;
+            reading = value;
+            invalidateSelf();
+        }
+
+        @Override public int getIntrinsicWidth() { return dp(21); }
+        @Override public int getIntrinsicHeight() { return dp(21); }
+
+        @Override public void draw(Canvas canvas) {
+            var bounds = getBounds();
+            float x = bounds.exactCenterX();
+            float y = bounds.exactCenterY();
+            float radius = Math.min(bounds.width(), bounds.height()) / 2f;
+            canvas.drawCircle(x, y, radius, fill);
+            if (reading.isEmpty()) return;
+            text.setTextSize(dp(10));
+            float width = text.measureText(reading);
+            if (width > radius * 1.65f) text.setTextSize(text.getTextSize() * radius * 1.65f / width);
+            canvas.drawText(reading, x, y - (text.ascent() + text.descent()) / 2f, text);
+        }
+
+        @Override public void setAlpha(int alpha) {
+            fill.setAlpha(alpha);
+            text.setAlpha(alpha);
+        }
+
+        @Override public void setColorFilter(ColorFilter filter) {
+            fill.setColorFilter(filter);
+            text.setColorFilter(filter);
+        }
+
+        @SuppressWarnings("deprecation")
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
     private LinearLayout.LayoutParams sliderPlacement() {
         return new LinearLayout.LayoutParams(-1, dp(HomeVisual.TOUCH_TARGET));
     }
@@ -891,8 +1093,10 @@ final class RobotPanel {
     private Button segmentButton(CharSequence label, int height) {
         var button = button(label, false);
         int visualHeight = dp(height) - 2 * dp(SEGMENT_INSET);
-        button.setMinHeight(height == HomeVisual.COMPACT_PILL_HEIGHT
-                ? visualHeight : Math.max(dp(HomeVisual.TOUCH_TARGET), visualHeight));
+        if (height <= HomeVisual.COMPACT_PILL_HEIGHT) {
+            button.setMinHeight(visualHeight);
+            button.setPaddingRelative(dp(7), dp(2), dp(7), dp(2));
+        } else button.setMinHeight(Math.max(dp(HomeVisual.TOUCH_TARGET), visualHeight));
         return button;
     }
 
@@ -910,8 +1114,12 @@ final class RobotPanel {
         var titlePlacement = new LinearLayout.LayoutParams(-1, -2);
         titlePlacement.bottomMargin = dp(4);
         section.addView(sectionTitle(title, icon), titlePlacement);
-        add(section, HomeVisual.SECTION_GAP);
+        add(section, sectionGap());
         return section;
+    }
+
+    private int sectionGap() {
+        return fullPage ? HomeVisual.CONTROL_GAP : HomeVisual.SECTION_GAP;
     }
 
     private void decorateSection(LinearLayout section) {

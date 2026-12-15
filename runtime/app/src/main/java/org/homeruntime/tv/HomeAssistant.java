@@ -26,6 +26,8 @@ final class HomeAssistant {
         }
     }
     record LockDetails(String state, boolean canOpen) {}
+    record LockCard(LockDetails details, String battery) {}
+    record DeviceBattery(String id, String label, int percent) {}
     record Weather(double temperature, String unit, String condition) {}
     record Sensor(String id, String label, double value, String unit, boolean environmental, String deviceClass) {}
     record Camera(String id, String label, boolean available) {}
@@ -223,6 +225,46 @@ final class HomeAssistant {
         else registryEntityCommand("update", target.entityId(), new JSONObject().put("name", name));
     }
 
+    record HiddenTile(String id, String label) {}
+
+    java.util.List<HiddenTile> hiddenDashboardTiles() throws IOException, org.json.JSONException {
+        refreshRooms();
+        var hidden = new java.util.ArrayList<HiddenTile>();
+        var entities = registryEntities;
+        for (int i = 0; i < entities.length(); i++) {
+            var entry = entities.optJSONObject(i);
+            if (entry == null || !"user".equals(entry.optString("hidden_by"))
+                    || !entry.isNull("disabled_by")) continue;
+            String id = RoomRegistry.value(entry, "entity_id");
+            int dot = id.indexOf('.');
+            if (dot <= 0 || !id.matches("[a-z0-9_]+\\.[a-z0-9_]+")
+                    || (!DASHBOARD_DOMAINS.contains(id.substring(0, dot)) && !id.startsWith("camera.")
+                    && !id.startsWith("sensor.") && !id.startsWith("device_tracker.") && !id.startsWith("event."))) continue;
+            String label = RoomRegistry.value(entry, "name");
+            String original = RoomRegistry.value(entry, "original_name");
+            String device = roomRegistry.deviceNames().getOrDefault(RoomRegistry.value(entry, "device_id"), "");
+            if (label.isBlank()) label = original.isBlank() ? device : original;
+            if (label.isBlank()) label = id;
+            hidden.add(new HiddenTile(id, label));
+        }
+        hidden.sort(java.util.Comparator.comparing(HiddenTile::label, String.CASE_INSENSITIVE_ORDER));
+        return java.util.List.copyOf(hidden);
+    }
+
+    synchronized void setEntityHidden(String id, boolean hidden) throws IOException, org.json.JSONException {
+        if (!id.matches("[a-z0-9_]+\\.[a-z0-9_]+")) throw new IllegalArgumentException("Invalid entity ID");
+        var entry = registryEntityCommand("get", id, new JSONObject()).getJSONObject("result");
+        String owner = RoomRegistry.value(entry, "hidden_by");
+        if (!owner.isEmpty() && !"user".equals(owner)) throw new IOException("Visibility is managed by the integration");
+        if (hidden != "user".equals(owner)) {
+            registryEntityCommand("update", id, new JSONObject().put("hidden_by", hidden ? "user" : JSONObject.NULL));
+        }
+        // Reload authoritative visibility before rendering the next snapshot, even if the
+        // existing registry cache has not expired.
+        registryNextCheck = 0;
+        if (hidden) roomRegistry = roomRegistry.withAdditionalHidden(java.util.Set.of(id));
+    }
+
     private JSONObject registryEntityCommand(String action, String entityId, JSONObject command)
             throws IOException, org.json.JSONException {
         String token = credential.access();
@@ -267,6 +309,43 @@ final class HomeAssistant {
 
     JSONObject continueIntegration(String flow, JSONObject input) throws IOException, org.json.JSONException {
         return new JSONObject(request(integrationFlowPath(flow), input == null ? null : input.toString()));
+    }
+
+    void createLightGroup(String name, java.util.List<String> members) throws IOException, org.json.JSONException {
+        if (name.isBlank() || new java.util.HashSet<>(members).size() < 2
+                || members.stream().anyMatch(id -> !id.matches("light\\.[a-z0-9_]+"))) {
+            throw new IllegalArgumentException("Invalid light group");
+        }
+        JSONObject start = beginIntegration("group");
+        String flow = start.optString("flow_id");
+        if (!flow.matches("[a-zA-Z0-9_-]+")) throw new IOException("Group setup unavailable");
+        boolean created = false;
+        try {
+            JSONObject form = "menu".equals(start.optString("type"))
+                    ? continueIntegration(flow, new JSONObject().put("next_step_id", "light")) : start;
+            if (!"form".equals(form.optString("type")) || !"light".equals(form.optString("step_id"))) {
+                throw new IOException("Light group setup unavailable");
+            }
+            var input = new JSONObject().put("name", name).put("entities", new JSONArray(members));
+            var schema = form.optJSONArray("data_schema");
+            if (schema != null) for (int i = 0; i < schema.length(); i++) {
+                var field = schema.optJSONObject(i);
+                if (field == null) continue;
+                String key = field.optString("name");
+                if ("all".equals(key) || "hide_members".equals(key)) input.put(key, false);
+            }
+            if (!"create_entry".equals(continueIntegration(flow, input).optString("type"))) {
+                throw new IOException("Light group was not created");
+            }
+            created = true;
+            synchronized (this) { registryNextCheck = 0; }
+        } finally {
+            if (!created) try {
+                cancelIntegration(flow);
+            } catch (IOException ignored) {
+                // The server may already have expired this draft.
+            }
+        }
     }
 
     record BluetoothDiscovery(String id, String label) {}
@@ -365,6 +444,116 @@ final class HomeAssistant {
         var attributes = entity.optJSONObject("attributes");
         return new LockDetails(entity.getString("state"),
                 hasOpenFeature(attributes));
+    }
+
+    LockCard lockCard(String id) throws IOException, org.json.JSONException {
+        var details = lockDetails(id);
+        String battery = "";
+        try {
+            Map<String, DeviceBattery> readings = collectBatteries(java.util.Set.of());
+            var reading = readings.get(id);
+            if (reading != null) battery = reading.percent() + " %";
+        } catch (IOException | org.json.JSONException ignored) {
+            // Managing the lock remains available when the battery data is missing.
+        }
+        return new LockCard(details, battery);
+    }
+
+    java.util.List<DeviceBattery> deviceBatteries(java.util.Set<String> locallyHidden)
+            throws IOException, org.json.JSONException {
+        var unique = new java.util.LinkedHashMap<String, DeviceBattery>();
+        for (var reading : collectBatteries(locallyHidden).values()) {
+            unique.merge(reading.id(), reading, (left, right) -> left.percent() <= right.percent() ? left : right);
+        }
+        return java.util.List.copyOf(unique.values());
+    }
+
+    private Map<String, DeviceBattery> collectBatteries(java.util.Set<String> locallyHidden)
+            throws IOException, org.json.JSONException {
+        var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        // Visibility is authoritative for alerts, so a failed registry read never sends an alert.
+        var registry = refreshRooms();
+        var hidden = new java.util.HashSet<>(registry.hidden());
+        hidden.addAll(locallyHidden);
+        var metadata = new java.util.HashMap<String, JSONObject>();
+        var entities = registryEntities;
+        for (int i = 0; i < entities.length(); i++) {
+            var item = entities.optJSONObject(i);
+            if (item != null) metadata.put(RoomRegistry.value(item, "entity_id"), item);
+        }
+        var measured = new java.util.HashMap<String, Integer>();
+        var attached = new java.util.HashSet<String>();
+        var result = new java.util.LinkedHashMap<String, DeviceBattery>();
+        for (int i = 0; i < states.length(); i++) {
+            var item = states.getJSONObject(i);
+            String id = item.optString("entity_id");
+            var entry = metadata.get(id);
+            String owner = entry == null ? "" : RoomRegistry.value(entry, "device_id");
+            var attributes = Kettle.attributes(item);
+            String deviceClass = RoomRegistry.value(attributes, "device_class");
+            if (deviceClass.isBlank() && entry != null) {
+                deviceClass = RoomRegistry.value(entry, "device_class");
+                if (deviceClass.isBlank()) deviceClass = RoomRegistry.value(entry, "original_device_class");
+            }
+            if (id.startsWith("sensor.") && "battery".equals(deviceClass) && Kettle.available(item)) {
+                int level = batteryPercent(item.optDouble("state"));
+                if (level >= 0) measured.merge(owner.isBlank() ? id : owner, level, Math::min);
+            } else if (!owner.isBlank() && (batteryAccessory(id, deviceClass, entry, attributes)
+                    || entry != null && "ring".equals(entry.optString("platform")) && !id.startsWith("sensor."))) {
+                attached.add(owner);
+            }
+        }
+        for (int i = 0; i < states.length(); i++) {
+            var item = states.getJSONObject(i);
+            String id = item.optString("entity_id");
+            if (hidden.contains(id)) continue;
+            var attributes = Kettle.attributes(item);
+            var entry = metadata.get(id);
+            String owner = entry == null ? "" : RoomRegistry.value(entry, "device_id");
+            String deviceClass = RoomRegistry.value(attributes, "device_class");
+            if (deviceClass.isBlank() && entry != null) {
+                deviceClass = RoomRegistry.value(entry, "device_class");
+                if (deviceClass.isBlank()) deviceClass = RoomRegistry.value(entry, "original_device_class");
+            }
+            boolean standaloneBattery = id.startsWith("sensor.") && "battery".equals(deviceClass)
+                    && (owner.isBlank() || !attached.contains(owner));
+            if (!standaloneBattery && !batteryAccessory(id, deviceClass, entry, attributes)) continue;
+            int percent = batteryPercent(attributes.optDouble("battery_level"));
+            if (percent < 0) percent = measured.getOrDefault(owner.isBlank() ? id : owner, -1);
+            if (percent < 0) continue;
+            String label = registry.deviceNames().getOrDefault(owner, attributes.optString("friendly_name", id));
+            result.put(id, new DeviceBattery(owner.isBlank() ? id : owner, label, percent));
+        }
+        for (var device : RingDevice.collect(metadata, registry.deviceNames(), hidden, states)) {
+            if (device.ring().battery().isBlank()) continue;
+            try {
+                double reading = Double.parseDouble(device.ring().battery().replace("%", "").strip());
+                int percent = batteryPercent(reading);
+                var entry = metadata.get(device.id());
+                String owner = entry == null ? "" : RoomRegistry.value(entry, "device_id");
+                if (percent >= 0) result.put(device.id(), new DeviceBattery(
+                        owner.isBlank() ? device.id() : owner, device.label(), percent));
+            } catch (NumberFormatException ignored) { }
+        }
+        return result;
+    }
+
+    private static boolean batteryAccessory(String id, String deviceClass, JSONObject entry, JSONObject attrs) {
+        int dot = id.indexOf('.');
+        if (dot <= 0) return false;
+        String domain = id.substring(0, dot);
+        if (!DASHBOARD_DOMAINS.contains(domain) && !"camera".equals(domain)
+                && !("sensor".equals(domain) && !deviceClass.isBlank() && !"battery".equals(deviceClass))) return false;
+        if (entry != null && "ring".equals(entry.optString("platform"))) return false;
+        String category = entry == null ? "" : RoomRegistry.value(entry, "entity_category");
+        if (category.isBlank()) category = RoomRegistry.value(attrs, "entity_category");
+        return !DashboardEntities.auxiliary(id, category, deviceClass, attrs.optString("friendly_name", id),
+                entry == null ? "" : RoomRegistry.value(entry, "original_name"),
+                entry == null ? "" : RoomRegistry.value(entry, "translation_key"));
+    }
+
+    private static int batteryPercent(double reading) {
+        return Double.isFinite(reading) && reading >= 0 && reading <= 100 ? (int) Math.round(reading) : -1;
     }
 
     private static boolean hasOpenFeature(JSONObject attributes) {

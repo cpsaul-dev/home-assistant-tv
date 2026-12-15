@@ -23,12 +23,14 @@ final class HomeVisual {
     static final int MUTED = 0xff625a56;
     static final int SENSOR_SURFACE = 0xff28303d;
     static final int SENSOR_INK = Color.WHITE;
+    static final int LIGHT_WARM = 0xffe6a438;
     static final int SUCCESS_TEXT = 0xff267346;
     static final int SUCCESS_SURFACE = 0xffe1f1e0;
     static final int TILE_RADIUS = 18;
     static final int SMALL_RADIUS = 10;
     static final int SHEET_RADIUS = 24;
     static final int COMPACT_PILL_HEIGHT = 40;
+    static final int SECONDARY_PILL_HEIGHT = 32;
     static final int PILL_RADIUS = 9999;
     static final int PAGE_INSET = 16;
     static final int SECTION_GAP = 12;

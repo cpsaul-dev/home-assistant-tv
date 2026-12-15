@@ -29,6 +29,17 @@ final class DashboardEntities {
         return false;
     }
 
+    static boolean auxiliary(String id, String category, String deviceClass,
+                             String label, String originalName, String translationKey) {
+        if (id.startsWith("light.") && (!originalName.isBlank() || !translationKey.isBlank())) {
+            // Registered light metadata describes the function. The user's name and the
+            // entity ID may refer to a room, a product, or an earlier alias.
+            if (AUXILIARY_CATEGORIES.contains(category)) return true;
+            return indicator(originalName) || indicator(translationKey);
+        }
+        return auxiliary(id, category, deviceClass, new String[]{label, originalName, translationKey});
+    }
+
     private static boolean indicator(String name) {
         return INDICATOR.matcher(name.toLowerCase(Locale.ROOT).replaceAll("[_.\\s-]+", " ").strip()).find();
     }

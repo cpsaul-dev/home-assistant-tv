@@ -549,7 +549,7 @@ final class RobotToolsPanel {
         }
     }
 
-    private static Bitmap decodeMap(byte[] bytes) {
+    static Bitmap decodeMap(byte[] bytes) {
         var options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);

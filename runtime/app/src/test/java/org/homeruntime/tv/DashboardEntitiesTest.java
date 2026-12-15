@@ -31,6 +31,15 @@ public final class DashboardEntitiesTest {
         assertFalse(DashboardEntities.auxiliary("binary_sensor.front_door", "", "door"));
         assertFalse(DashboardEntities.auxiliary("sensor.room_temperature", "", "temperature"));
     }
+    @Test public void usesRegisteredLightFunctionInsteadOfTheDisplayName() {
+        assertFalse(DashboardEntities.auxiliary("light.status_light", "", "",
+                "Status Light", "Light", "light"));
+        assertTrue(DashboardEntities.auxiliary("light.module_2", "", "",
+                "Lámpara", "Indicator light", "indicator_light"));
+        assertTrue(DashboardEntities.auxiliary("light.module_3", "config", "",
+                "Luz piloto", "Light", "light"));
+    }
+
     @Test public void keepsSmokeAlarmsButDoesNotGuessFromTheirNames() {
         assertTrue(DashboardEntities.smoke("binary_sensor.detector", "smoke"));
         assertFalse(DashboardEntities.smoke("binary_sensor.smoke_battery", "battery"));

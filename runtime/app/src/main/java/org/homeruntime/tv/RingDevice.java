@@ -30,7 +30,7 @@ record RingDevice(String camera, boolean cameraAvailable, String doorbellAt, Str
             if (!HomeAssistant.isCamera(id) && !id.startsWith("event.") && !id.startsWith("button.")
                     && !id.startsWith("sensor.") && !id.startsWith("select.")) continue;
             var entry = registry.get(id);
-            if (entry == null || hidden.contains(id) || !"ring".equals(entry.optString("platform"))) continue;
+            if (entry == null || !"ring".equals(entry.optString("platform"))) continue;
             String device = RoomRegistry.value(entry, "device_id");
             if (device.isBlank()) continue;
             var attributes = state.optJSONObject("attributes");
@@ -45,6 +45,8 @@ record RingDevice(String camera, boolean cameraAvailable, String doorbellAt, Str
             var camera = entities.stream().filter(entity -> HomeAssistant.isCamera(entity.id())
                     && !entity.id().endsWith("_last_recording")).findFirst().orElse(null);
             var representative = camera == null ? entities.get(0) : camera;
+            if (hidden.contains(representative.id())) return;
+            entities.removeIf(entity -> hidden.contains(entity.id()));
             String label = names.getOrDefault(id, representative.attributes().optString("friendly_name", representative.id()));
             String battery = entities.stream()
                     .filter(entity -> entity.available() && entity.id().startsWith("sensor.")

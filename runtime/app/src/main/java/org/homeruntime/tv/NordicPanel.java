@@ -17,6 +17,7 @@ import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.FrameLayout;
 import android.widget.ScrollView;
+import android.widget.Space;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
@@ -894,6 +895,24 @@ final class NordicPanel {
                 ? R.drawable.ic_home_lock_open : R.drawable.ic_home_lock;
     }
 
+    void showDeviceBattery(String battery) {
+        var metric = new TextView(activity);
+        var reading = battery.isBlank() ? activity.getString(R.string.home_tile_unavailable) : battery;
+        metric.setText(activity.getString(R.string.power_label_detail,
+                activity.getString(R.string.home_ring_battery), reading));
+        metric.setTextSize(HomeVisual.LABEL_SP);
+        metric.setTextColor(quickHome ? Color.WHITE : HomeVisual.INK);
+        metric.setGravity(Gravity.CENTER);
+        var icon = actionIcon(R.drawable.ic_robot_battery, 18);
+        icon.setTint(quickHome ? Color.WHITE : HomeVisual.INK);
+        metric.setCompoundDrawablesRelative(icon, null, null, null);
+        metric.setCompoundDrawablePadding(dp(HomeVisual.CONTROL_GAP));
+        var position = new LinearLayout.LayoutParams(-2, -2);
+        position.gravity = Gravity.CENTER_HORIZONTAL;
+        position.topMargin = dp(HomeVisual.CONTROL_GAP);
+        content.addView(metric, position);
+    }
+
     void showLockStatus(String state) {
         var label = status();
         label.setText(HomeActivity.deviceState(state));
@@ -1343,7 +1362,7 @@ final class NordicPanel {
         var visual = HomeVisual.cream(activity);
         var screen = activity.getResources().getConfiguration();
         int screenWidth = screen.screenWidthDp;
-        int columns = screenWidth >= 720 ? 3 : screenWidth >= 320 && screen.fontScale <= 1.3f ? 2 : 1;
+        int columns = screenWidth >= 720 ? 3 : screenWidth >= 350 && screen.fontScale <= 1.3f ? 2 : 1;
         for (int first = 0; first < items.size(); first += columns) {
             var row = new EqualHeightRow(activity);
             add(grid, row);
@@ -1367,7 +1386,6 @@ final class NordicPanel {
                 var title = deviceTileText(item.label(), 16, 2);
                 title.setTextColor(visual.ink);
                 title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-                title.setMinLines(2);
                 card.addView(title);
                 var state = deviceTileText(activity.getString(switch (item.state()) {
                     case "on" -> R.string.automation_enabled;
@@ -1375,7 +1393,10 @@ final class NordicPanel {
                     default -> R.string.automation_unavailable;
                 }), 13, 1);
                 state.setTextColor(visual.muted);
-                add(card, state);
+                var statePlacement = new LinearLayout.LayoutParams(-1, -2);
+                statePlacement.topMargin = dp(4);
+                card.addView(state, statePlacement);
+                card.addView(new Space(activity), new LinearLayout.LayoutParams(0, 0, 1));
 
                 var controls = new LinearLayout(activity);
                 controls.setGravity(Gravity.CENTER_VERTICAL);
@@ -1388,15 +1409,23 @@ final class NordicPanel {
                 options.setContentDescription(activity.getString(R.string.home_settings) + " · " + item.label());
                 options.setOnClickListener(view -> manage.accept(item));
                 controls.addView(options, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
-                var execute = compactAction(controls, R.string.automation_run_short, view -> run.accept(item));
+                controls.addView(new Space(activity), new LinearLayout.LayoutParams(0, 0, 1));
+                var execute = control(R.string.automation_run_short, view -> run.accept(item));
                 execute.setTextColor(visual.controlText(true));
-                execute.setBackground(visual.controlBackground(true, false, HomeVisual.SHEET_RADIUS));
+                execute.setBackground(new android.graphics.drawable.InsetDrawable(
+                        visual.controlBackground(true, false, HomeVisual.PILL_RADIUS), 0, dp(4), 0, dp(4)));
+                execute.setMinHeight(0);
+                execute.setMinimumHeight(0);
+                execute.setGravity(Gravity.CENTER);
+                execute.setPaddingRelative(dp(HomeVisual.CONTROL_GAP), 0, dp(HomeVisual.CONTROL_GAP), 0);
                 execute.setMinWidth(0);
                 execute.setMinimumWidth(0);
                 execute.setMaxLines(1);
-                execute.setTextSize(13);
+                execute.setAutoSizeTextTypeUniformWithConfiguration(11, 13, 1,
+                        android.util.TypedValue.COMPLEX_UNIT_SP);
                 execute.setContentDescription(activity.getString(R.string.home_automation_run) + " · " + item.label());
                 execute.setEnabled("on".equals(item.state()));
+                controls.addView(execute, new LinearLayout.LayoutParams(-2, dp(HomeVisual.TOUCH_TARGET)));
             }
         }
     }

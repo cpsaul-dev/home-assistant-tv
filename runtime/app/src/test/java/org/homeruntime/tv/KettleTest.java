@@ -7,9 +7,9 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class KettleTest {
-    @Test public void europeanProfilesShareTheNumericTemperatureSetting() throws Exception {
+    @Test public void maintenanceProfilesDoNotExposeBoiling() throws Exception {
         var entity = number(40, 100, 1, "°C");
-        assertArrayEquals(new double[]{40, 60, 75, 85, 100},
+        assertArrayEquals(new double[]{40, 60, 75, 85},
                 Kettle.numberSettings(Kettle.Control.KEEP_WARM_TEMPERATURE, entity), 1e-8);
     }
 
@@ -17,7 +17,6 @@ public class KettleTest {
         var entity = number(40, 95, 10, "°C");
         assertArrayEquals(new double[]{40, 60},
                 Kettle.numberSettings(Kettle.Control.KEEP_WARM_TEMPERATURE, entity), 1e-8);
-        org.junit.Assert.assertFalse(Kettle.HeatingPreset.BOIL.supported(entity));
     }
 
     @Test public void durationEndsAtTheEntityMaximumAndRetainsHalfHourSteps() throws Exception {

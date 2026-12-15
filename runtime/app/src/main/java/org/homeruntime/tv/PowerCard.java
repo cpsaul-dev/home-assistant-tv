@@ -1,9 +1,16 @@
 package org.homeruntime.tv;
 
 import android.app.Dialog;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.EnumMap;
 import java.util.concurrent.Executor;
@@ -92,6 +99,13 @@ final class PowerCard {
     private final TextView stateLabel;
     private final TextView message;
     private final EnumMap<Setting, Button> controls = new EnumMap<>(Setting.class);
+    private LinearLayout brightnessSection;
+    private SeekBar brightness;
+    private TextView brightnessValue;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private boolean adjustingBrightness;
+    private String paintedSingleColorState;
+    private final Runnable commitBrightness = this::commitInlineBrightness;
     private JSONObject observation;
     private boolean busy;
 
@@ -109,7 +123,7 @@ final class PowerCard {
                 : device.outlet() ? R.string.power_outlet : R.string.power_switch, true, quickHome);
         panel.heading.setText(device.label());
         stateLabel = panel.status();
-        stateLabel.setTextSize(25);
+        stateLabel.setTextSize(light ? 17 : 25);
         stateLabel.setText(HomeActivity.deviceState(device.state()));
         message = panel.status();
         message.setText(R.string.power_loading);
@@ -119,6 +133,7 @@ final class PowerCard {
                     setting == Setting.POWER ? R.string.power_on : setting.label, view -> choose(setting));
             button.setVisibility(View.GONE);
             controls.put(setting, button);
+            if (light && !quickHome && setting == Setting.BRIGHTNESS) addInlineBrightness();
         }
         panel.compactAction(panel.content, R.string.power_refresh, view -> load(null, null));
         if (automate != null) panel.compactAction(panel.content, R.string.automation_create, view -> {
@@ -129,7 +144,10 @@ final class PowerCard {
             dialog.dismiss();
             manage.run();
         });
-        panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
+        if (!activity.isPhoneClient()) {
+            panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
+        }
+        dialog.setOnDismissListener(ignored -> ui.removeCallbacks(commitBrightness));
     }
 
     void show() {
@@ -137,9 +155,99 @@ final class PowerCard {
         load(null, null);
     }
 
+    private void commitInlineBrightness() {
+        if (dialog.isShowing() && brightness != null && brightness.isEnabled() && observation != null
+                && "on".equals(observation.optString("state"))
+                && brightness.getProgress() != brightnessPercent(observation)) {
+            load(Setting.BRIGHTNESS, brightness.getProgress());
+        }
+    }
+
+    private static int brightnessPercent(JSONObject state) {
+        return Math.max(1, Math.min(100,
+                Math.round(Kettle.attributes(state).optInt("brightness", 128) * 100f / 255)));
+    }
+
+    private void addInlineBrightness() {
+        var visuals = HomeVisual.cream(activity);
+        brightnessSection = new LinearLayout(activity);
+        brightnessSection.setOrientation(LinearLayout.VERTICAL);
+        int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
+        brightnessSection.setPadding(inset, inset, inset, inset);
+        brightnessSection.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
+        var position = new LinearLayout.LayoutParams(-1, -2);
+        position.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
+        panel.content.addView(brightnessSection, position);
+        brightnessSection.setVisibility(View.GONE);
+        var heading = new LinearLayout(activity);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        brightnessSection.addView(heading);
+        var label = new TextView(activity);
+        label.setText(R.string.power_brightness);
+        label.setTextSize(HomeVisual.LABEL_SP);
+        label.setTextColor(visuals.ink);
+        heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        brightnessValue = new TextView(activity);
+        brightnessValue.setTextSize(HomeVisual.LABEL_SP);
+        brightnessValue.setTextColor(visuals.ink);
+        brightnessValue.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        heading.addView(brightnessValue);
+        brightness = new androidx.appcompat.widget.AppCompatSeekBar(activity) {
+            @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                    adjustingBrightness = false;
+                    ui.removeCallbacks(commitBrightness);
+                    if (observation != null) renderInlineBrightness(observation, true);
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        brightness.setMin(1);
+        brightness.setMax(100);
+        brightness.setKeyProgressIncrement(5);
+        brightness.setProgressTintList(ColorStateList.valueOf(HomeVisual.LIGHT_WARM));
+        brightness.setThumbTintList(ColorStateList.valueOf(visuals.primary));
+        brightness.setContentDescription(activity.getText(R.string.power_brightness));
+        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) {
+                adjustingBrightness = true;
+                ui.removeCallbacks(commitBrightness);
+            }
+
+            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                if (!fromUser) return;
+                brightnessValue.setText(activity.getString(R.string.power_brightness_percent, value));
+                if (!adjustingBrightness) {
+                    ui.removeCallbacks(commitBrightness);
+                    ui.postDelayed(commitBrightness, 260);
+                }
+            }
+
+            @Override public void onStopTrackingTouch(SeekBar bar) {
+                if (!adjustingBrightness) return;
+                adjustingBrightness = false;
+                commitBrightness.run();
+            }
+        });
+        brightnessSection.addView(brightness, new LinearLayout.LayoutParams(-1,
+                HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET)));
+    }
+
+    private void renderInlineBrightness(JSONObject state, boolean visible) {
+        brightnessSection.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (!visible || adjustingBrightness) return;
+        boolean on = "on".equals(state.optString("state"));
+        int value = brightnessPercent(state);
+        brightness.setProgress(value);
+        brightness.setEnabled(on && !busy);
+        brightnessValue.setText(on && Kettle.attributes(state).optInt("brightness", -1) >= 0
+                ? activity.getString(R.string.power_brightness_percent, value) : "—");
+    }
+
     private void load(Setting setting, Object value) {
         if (busy || !connected.getAsBoolean()) return;
         busy = true;
+        if (brightness != null) brightness.setEnabled(false);
         if (observation == null) {
             NordicPanel.updateText(message, activity.getText(R.string.power_loading));
             if (message.getVisibility() != View.VISIBLE) {
@@ -180,8 +288,25 @@ final class PowerCard {
         var state = observation;
         var attributes = Kettle.attributes(state);
         stateLabel.setText(HomeActivity.deviceState(state.optString("state")));
+        boolean singleColor = brightness != null && !Setting.COLOR.supported(state, light);
+        if (brightness != null) renderInlineBrightness(state, singleColor && Setting.BRIGHTNESS.supported(state, light));
+        String powerState = state.optString("state");
+        if (singleColor && !powerState.equals(paintedSingleColorState)) {
+            paintedSingleColorState = powerState;
+            var visuals = HomeVisual.cream(activity);
+            var power = controls.get(Setting.POWER);
+            power.setTextColor(visuals.controlText(true));
+            power.setBackground(visuals.controlBackground(true, false, HomeVisual.PILL_RADIUS));
+            var bulb = androidx.appcompat.content.res.AppCompatResources.getDrawable(activity, R.drawable.ic_home_bulb);
+            if (bulb != null) {
+                bulb = bulb.mutate();
+                bulb.setTint("on".equals(state.optString("state")) ? HomeVisual.LIGHT_WARM : visuals.muted);
+                stateLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(bulb, null, null, null);
+                stateLabel.setCompoundDrawablePadding(HomeVisual.dp(activity, HomeVisual.CONTROL_GAP));
+            }
+        }
         controls.forEach((setting, button) -> {
-            boolean supported = setting.supported(state, light);
+            boolean supported = setting.supported(state, light) && !(singleColor && setting == Setting.BRIGHTNESS);
             button.setVisibility(supported ? View.VISIBLE : View.GONE);
             button.setEnabled(supported && available(state));
             if (setting == Setting.POWER) {
