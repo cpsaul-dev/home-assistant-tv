@@ -792,9 +792,16 @@ final class HomeAssistant {
         request("/api/services/" + control.domain + "/" + service, data.toString());
     }
 
+    private volatile Map<String, JSONObject> dashboardPower = Map.of();
+
+    JSONObject cachedPowerDevice(String id) {
+        return dashboardPower.get(id);
+    }
+
     HomeSnapshot snapshot() throws Exception {
         JSONArray values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
         var result = new java.util.ArrayList<Device>();
+        var power = new java.util.HashMap<String, JSONObject>();
         var sensors = new java.util.ArrayList<Sensor>();
         var cameras = new java.util.ArrayList<Camera>();
         var kettleDevices = kettles(values);
@@ -883,9 +890,11 @@ final class HomeAssistant {
                     label = assignment.label();
                 }
             }
+            if (PowerCard.supports(id)) power.put(id, item);
             result.add(new Device(id, label, state, null, id.startsWith("switch.")
                     && "outlet".equals(deviceClass), deviceClass, null));
         }
+        dashboardPower = Map.copyOf(power);
         dashboardRobots = Map.copyOf(robots);
         result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
         sensors.sort(java.util.Comparator.comparing(Sensor::label, String.CASE_INSENSITIVE_ORDER));

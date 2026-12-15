@@ -55,7 +55,12 @@ final class AutomationTriggerEditor {
         rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(rows);
-        panel.action(R.string.automation_add_trigger, view -> chooseTrigger());
+        var add = panel.compactAction(panel.content, R.string.automation_add_trigger, view -> chooseTrigger());
+        var visual = HomeVisual.cream(activity);
+        add.setTextColor(visual.controlText(false));
+        add.setBackground(visual.controlBackground(false, true, HomeVisual.PILL_RADIUS));
+        add.setText(activity.getString(R.string.automation_add_trigger_action, activity.getString(R.string.automation_add_trigger)));
+        add.setContentDescription(activity.getString(R.string.automation_add_trigger));
         confirm = new CheckBox(activity);
         confirm.setText(R.string.nfc_confirm_scan);
         confirm.setButtonTintList(android.content.res.ColorStateList.valueOf(

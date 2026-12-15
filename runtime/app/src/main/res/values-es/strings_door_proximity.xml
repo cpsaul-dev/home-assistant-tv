@@ -24,4 +24,6 @@
     <string name="door_proximity_settings">Abrir permisos de la app</string>
     <string name="door_proximity_retry">Reintentar</string>
     <string name="automation_bluetooth_proximity">Proximidad Bluetooth · Aviso en el móvil</string>
+    <string name="door_confirm_unlock">Confirmar desbloqueo</string>
+    <string name="door_confirm_open">Confirmar apertura</string>
 </resources>

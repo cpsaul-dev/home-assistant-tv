@@ -794,7 +794,11 @@ final class NordicPanel {
         boolean robot = RobotVacuum.supports(device.id());
         boolean light = device.id().startsWith("light.");
         boolean unavailable = device.unavailable();
-        tile.setBackground(deviceTileBackground(unavailable));
+        Object unavailableStyle = tile.getTag(R.id.home_tile_unavailable_style);
+        if (!Boolean.valueOf(unavailable).equals(unavailableStyle)) {
+            tile.setBackground(deviceTileBackground(unavailable));
+            tile.setTag(R.id.home_tile_unavailable_style, unavailable);
+        }
         tile.setActivated((light || device.outlet()) && "on".equals(device.state()));
         if (kettle) type = R.string.kettle_title;
         if (robot) type = R.string.robot_title;
@@ -816,8 +820,10 @@ final class NordicPanel {
             detail = activity.getString(stateLabel == R.string.home_status_unavailable
                     ? R.string.home_device_available : stateLabel);
         }
-        tile.setContentDescription(activity.getString(R.string.home_tile_description,
-                activity.getString(type), device.label(), detail));
+        String descriptionText = activity.getString(R.string.home_tile_description, activity.getString(type), device.label(), detail);
+        if (!descriptionText.contentEquals(tile.getContentDescription() == null ? "" : tile.getContentDescription())) {
+            tile.setContentDescription(descriptionText);
+        }
 
         var icon = (ImageView) tile.getChildAt(0);
         int iconId = device.smoke() ? R.drawable.ic_home_smoke

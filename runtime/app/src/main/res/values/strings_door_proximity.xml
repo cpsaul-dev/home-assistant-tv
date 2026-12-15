@@ -24,4 +24,6 @@
     <string name="door_proximity_settings">Open app permissions</string>
     <string name="door_proximity_retry">Try again</string>
     <string name="automation_bluetooth_proximity">Bluetooth proximity · Phone alert</string>
+    <string name="door_confirm_unlock">Confirm unlock</string>
+    <string name="door_confirm_open">Confirm opening</string>
 </resources>

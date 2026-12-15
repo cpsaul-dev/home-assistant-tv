@@ -1,26 +1,37 @@
 package org.homeruntime.tv;
 
-/** Debounces the signal used to offer an action. It never authorizes an unlock. */
-record DoorApproach(long lastReading, int strongReadings, boolean near, long lastNotice) {
-    static final DoorApproach EMPTY = new DoorApproach(0, 0, false, 0);
+/** Debounces the signal used to offer an action. Biometric verification is separate. */
+record DoorApproach(long lastReading, int strongReadings, int weakReadings,
+                    long lastStrong, boolean near, long lastNotice) {
+    static final DoorApproach EMPTY = new DoorApproach(0, 0, 0, 0, false, 0);
+    static final long FRESH_MS = 15_000;
     private static final long SAMPLE_GAP_MS = 8_000;
-    private static final long LONG_ABSENCE_MS = 120_000;
     private static final long NOTICE_INTERVAL_MS = 60_000;
+
+    boolean fresh(long now) {
+        return near && lastStrong > 0 && now >= lastStrong && now - lastStrong <= FRESH_MS;
+    }
 
     DoorApproach sample(long now, int rssi, int threshold) {
         if (now <= lastReading) return this;
-        boolean stillNear = near && now - lastReading < LONG_ABSENCE_MS;
-        long notice = lastNotice;
+        boolean continuous = now - lastReading <= SAMPLE_GAP_MS;
+        boolean stillNear = fresh(now);
         int strong = 0;
+        int weak = 0;
+        long confirmed = lastStrong;
+        long notice = lastNotice;
+
         if (rssi >= threshold) {
-            strong = now - lastReading <= SAMPLE_GAP_MS ? Math.min(strongReadings + 1, 2) : 1;
-            if (strong == 2 && !stillNear && (notice == 0 || now - notice >= NOTICE_INTERVAL_MS)) {
+            strong = continuous ? Math.min(strongReadings + 1, 2) : 1;
+            if (strong == 2) {
+                if (!stillNear && (notice == 0 || now - notice >= NOTICE_INTERVAL_MS)) notice = now;
                 stillNear = true;
-                notice = now;
-            }
+                confirmed = now;
+            } else if (stillNear) confirmed = now;
         } else if (rssi < threshold - 8) {
-            stillNear = false;
+            weak = continuous ? Math.min(weakReadings + 1, 2) : 1;
+            if (weak == 2) stillNear = false;
         }
-        return new DoorApproach(now, strong, stillNear, notice);
+        return new DoorApproach(now, strong, weak, confirmed, stillNear, notice);
     }
 }

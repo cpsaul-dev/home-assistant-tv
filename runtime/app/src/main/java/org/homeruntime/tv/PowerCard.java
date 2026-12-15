@@ -1,7 +1,6 @@
 package org.homeruntime.tv;
 
 import android.app.Dialog;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
@@ -122,11 +121,17 @@ final class PowerCard {
         panel = new NordicPanel(activity, light ? R.string.power_light
                 : device.outlet() ? R.string.power_outlet : R.string.power_switch, true, quickHome);
         panel.heading.setText(device.label());
-        stateLabel = panel.status();
+        stateLabel = new TextView(activity);
+        stateLabel.setGravity(Gravity.CENTER_VERTICAL);
+        stateLabel.setTextColor(quickHome ? Color.WHITE : HomeVisual.INK);
+        var statePosition = new LinearLayout.LayoutParams(-2, -2);
+        statePosition.gravity = Gravity.CENTER_HORIZONTAL;
+        statePosition.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
+        panel.content.addView(stateLabel, statePosition);
         stateLabel.setTextSize(light ? 17 : 25);
         stateLabel.setText(HomeActivity.deviceState(device.state()));
         message = panel.status();
-        message.setText(R.string.power_loading);
+        message.setVisibility(View.GONE);
         for (var setting : Setting.values()) {
             if (!light && setting != Setting.POWER) continue;
             var button = panel.compactAction(panel.content,
@@ -151,8 +156,31 @@ final class PowerCard {
     }
 
     void show() {
-        panel.showCompactDialog(dialog);
-        load(null, null);
+        observation = connection.cachedPowerDevice(device.id());
+        if (observation != null) {
+            render();
+            panel.showCompactDialog(dialog);
+            load(null, null);
+            return;
+        }
+        // Resolve capabilities before measuring the dialog on a cold open.
+        worker.execute(() -> {
+            JSONObject latest = null;
+            try {
+                latest = connection.powerDevice(device.id());
+            } catch (java.io.IOException | org.json.JSONException ignored) { }
+            var result = latest;
+            activity.runOnUiThread(() -> {
+                if (activity.isDestroyed() || !connected.getAsBoolean()) return;
+                observation = result;
+                if (result != null) render();
+                else {
+                    message.setText(R.string.power_error);
+                    message.setVisibility(View.VISIBLE);
+                }
+                panel.showCompactDialog(dialog);
+            });
+        });
     }
 
     private void commitInlineBrightness() {
@@ -205,8 +233,24 @@ final class PowerCard {
         brightness.setMin(1);
         brightness.setMax(100);
         brightness.setKeyProgressIncrement(5);
-        brightness.setProgressTintList(ColorStateList.valueOf(HomeVisual.LIGHT_WARM));
-        brightness.setThumbTintList(ColorStateList.valueOf(visuals.primary));
+        var track = visuals.shape(visuals.border, 3, Color.TRANSPARENT);
+        var level = new android.graphics.drawable.ClipDrawable(
+                visuals.shape(HomeVisual.LIGHT_WARM, 3, Color.TRANSPARENT),
+                Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        var progress = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{track, level});
+        progress.setId(0, android.R.id.background);
+        progress.setId(1, android.R.id.progress);
+        for (int i = 0; i < progress.getNumberOfLayers(); i++) {
+            progress.setLayerHeight(i, HomeVisual.dp(activity, 4));
+            progress.setLayerGravity(i, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
+        }
+        brightness.setProgressDrawable(progress);
+        var thumb = visuals.shape(visuals.primary, HomeVisual.PILL_RADIUS, visuals.surface);
+        int diameter = HomeVisual.dp(activity, 18);
+        thumb.setSize(diameter, diameter);
+        brightness.setThumb(thumb);
+        brightness.setThumbOffset(diameter / 2);
+        brightness.setPaddingRelative(inset, 0, inset, 0);
         brightness.setContentDescription(activity.getText(R.string.power_brightness));
         brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {
@@ -271,8 +315,7 @@ final class PowerCard {
                 render();
                 boolean unconfirmedPower = setting == Setting.POWER && result != null
                         && !(Boolean.TRUE.equals(value) ? "on" : "off").equals(result.optString("state"));
-                boolean sent = setting != null && (setting != Setting.POWER || unconfirmedPower);
-                if (result == null || sent) {
+                if (result == null || unconfirmedPower) {
                     message.setText(result == null ? R.string.power_error : R.string.kettle_sent);
                     message.setVisibility(View.VISIBLE);
                 } else {

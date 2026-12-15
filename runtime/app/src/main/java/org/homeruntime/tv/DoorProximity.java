@@ -33,7 +33,7 @@ public final class DoorProximity extends BroadcastReceiver {
     private static final String CHANNEL = "casa_door_proximity";
     private static final int NOTICE = 42;
     private static final int SCANNER = 43;
-    private static final long MAX_SAMPLE_AGE_MS = 15_000;
+    private static volatile boolean scanRegistered;
     private static final long NOTICE_TIMEOUT_MS = 60_000;
     private static final int REGISTERED = 0;
 
@@ -96,11 +96,13 @@ public final class DoorProximity extends BroadcastReceiver {
         var configured = binding(context);
         var scanner = backgroundPermission(context) ? scanner(context) : null;
         if (configured == null || scanner == null) return false;
+        if (scanRegistered) return true;
         try {
             var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
             var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build();
             int result = scanner.startScan(List.of(filter), options, scanIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
-            return result == REGISTERED || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED;
+            scanRegistered = result == REGISTERED || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED;
+            return scanRegistered;
         } catch (IllegalStateException | SecurityException unavailable) {
             return false;
         }
@@ -108,6 +110,7 @@ public final class DoorProximity extends BroadcastReceiver {
 
     @SuppressLint("MissingPermission")
     static void disable(Context context) {
+        scanRegistered = false;
         preferences(context).edit().clear().apply();
         var pending = scanIntent(context, PendingIntent.FLAG_NO_CREATE);
         if (pending != null) {
@@ -126,19 +129,24 @@ public final class DoorProximity extends BroadcastReceiver {
         if (!supported(context) || binding(context) == null) return;
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
+            scanRegistered = false;
             clearPresence(context);
             ensureScan(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+            scanRegistered = false;
+            clearPresence(context);
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)
                     && intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
                     != BluetoothAdapter.STATE_ON) {
-                clearPresence(context);
                 return;
             }
             ensureScan(context);
         } else if (SCAN.equals(action) && backgroundPermission(context)) {
-            receiveReadings(context, intent);
+            if (intent.hasExtra(BluetoothLeScanner.EXTRA_ERROR_CODE)) {
+                scanRegistered = false;
+                clearPresence(context);
+            } else receiveReadings(context, intent);
         }
     }
 
@@ -149,19 +157,19 @@ public final class DoorProximity extends BroadcastReceiver {
         if (binding == null || readings == null) return;
         var settings = preferences(context);
         long now = SystemClock.elapsedRealtime();
-        var prior = new DoorApproach(settings.getLong("reading", 0), settings.getInt("strong", 0),
-                settings.getBoolean("near", false), settings.getLong("notice", 0));
+        var prior = approach(settings);
         var approach = prior;
         readings.sort(java.util.Comparator.comparingLong(ScanResult::getTimestampNanos));
         for (var reading : readings) {
             var device = reading.getDevice();
             if (device == null || !binding.address().equals(device.getAddress())) continue;
             long time = reading.getTimestampNanos() / 1_000_000;
-            if (time > now || now - time > MAX_SAMPLE_AGE_MS) continue;
+            if (time > now || now - time > DoorApproach.FRESH_MS) continue;
             approach = approach.sample(time, reading.getRssi(), binding.threshold());
         }
         if (approach.equals(prior)) return;
         settings.edit().putLong("reading", approach.lastReading()).putInt("strong", approach.strongReadings())
+                .putInt("weak", approach.weakReadings()).putLong("last_strong", approach.lastStrong())
                 .putBoolean("near", approach.near()).putLong("notice", approach.lastNotice()).apply();
         if (!approach.near() && prior.near()) cancelNotice(context);
         if (approach.near() && approach.lastNotice() != prior.lastNotice()) notifyNear(context, binding);
@@ -219,8 +227,22 @@ public final class DoorProximity extends BroadcastReceiver {
         return binding;
     }
 
+    static boolean hasFreshPresence(Context context, String scope, String id) {
+        var current = binding(context);
+        return current != null && current.scope().equals(scope) && current.id().equals(id)
+                && backgroundPermission(context) && scanner(context) != null
+                && approach(preferences(context)).fresh(SystemClock.elapsedRealtime());
+    }
+
+    private static DoorApproach approach(SharedPreferences settings) {
+        return new DoorApproach(settings.getLong("reading", 0), settings.getInt("strong", 0),
+                settings.getInt("weak", 0), settings.getLong("last_strong", 0),
+                settings.getBoolean("near", false), settings.getLong("notice", 0));
+    }
+
     private static void clearPresence(Context context) {
-        preferences(context).edit().remove("reading").remove("strong").remove("near").remove("notice").apply();
+        preferences(context).edit().remove("reading").remove("strong").remove("weak")
+                .remove("last_strong").remove("near").remove("notice").apply();
         cancelNotice(context);
     }
 

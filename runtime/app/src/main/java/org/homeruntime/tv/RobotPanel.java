@@ -64,7 +64,8 @@ final class RobotPanel {
     private final LinearLayout content;
     private LinearLayout overview;
     private LinearLayout cleaningOptions;
-    private ScrollView pageScroll;
+    private com.google.android.material.bottomsheet.BottomSheetDialog optionsDialog;
+    private Button mapButton;
     private ImageView mapPreview;
     private Button showCleaningOptions;
     private String previewSource = "";
@@ -74,6 +75,7 @@ final class RobotPanel {
     private final TextView battery;
     private final TextView filter;
     private final TextView feedback;
+    private TextView optionsFeedback;
     private final TextView noTargets;
     private final HorizontalScrollView targetScroll;
     private final LinearLayout targetRow;
@@ -333,6 +335,7 @@ final class RobotPanel {
         waterSection.addView(waterHeading, 0, new LinearLayout.LayoutParams(-1, -2));
 
         start = button(activity.getText(R.string.robot_start), true);
+        start.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         start.setOnClickListener(view -> startCleaning());
         add(start, HomeVisual.CONTROL_GAP);
         var actions = new NordicPanel.EqualHeightRow(themed);
@@ -341,7 +344,7 @@ final class RobotPanel {
         var tools = new RobotToolsPanel(activity, connection, device, worker, connected);
         var toolsRow = new NordicPanel.EqualHeightRow(themed);
         tool(toolsRow, R.string.robot_schedule_action, R.drawable.ic_robot_calendar, tools::openSchedule);
-        tool(toolsRow, R.string.robot_map_action, R.drawable.ic_robot_map, tools::openMaps);
+        mapButton = tool(toolsRow, R.string.robot_map_action, R.drawable.ic_robot_map, tools::openMaps);
         add(toolsRow, 8);
         add(actions, 8);
         feedback = text(13, false);
@@ -353,6 +356,7 @@ final class RobotPanel {
                     () -> openTool(tools::openMaps));
         }
         dialog.setOnDismissListener(ignored -> {
+            if (optionsDialog != null) optionsDialog.dismiss();
             handler.removeCallbacks(poll);
             clearPowerEdit();
             handler.removeCallbacks(commitWater);
@@ -382,17 +386,6 @@ final class RobotPanel {
         var shell = column();
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         if (fullPage) {
-            pageScroll = scroll;
-            if (android.os.Build.VERSION.SDK_INT >= 33) {
-                dialog.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                        android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
-            } else {
-                dialog.setOnKeyListener((ignored, code, event) -> {
-                    if (code != android.view.KeyEvent.KEYCODE_BACK || !optionsVisible()) return false;
-                    if (event.getAction() == android.view.KeyEvent.ACTION_UP) goBack();
-                    return true;
-                });
-            }
             dialog.setContentView(shell);
             MobileDevicePage.show(dialog, shell, visual);
             load(null);
@@ -446,7 +439,9 @@ final class RobotPanel {
         overview.addView(mapPreview, previewPlacement);
         showCleaningOptions = button(activity.getText(R.string.robot_cleaning_options), false);
         showCleaningOptions.setBackground(buttonBackground(false, true));
-        showCleaningOptions.setOnClickListener(view -> displayOptions(true));
+        iconLabel(showCleaningOptions, activity.getString(R.string.robot_cleaning_options),
+                android.R.drawable.arrow_down_float, 16);
+        showCleaningOptions.setOnClickListener(view -> openCleaningOptions());
         var optionPlacement = new LinearLayout.LayoutParams(-1, -2);
         optionPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
         overview.addView(showCleaningOptions, optionPlacement);
@@ -458,28 +453,47 @@ final class RobotPanel {
             content.removeView(option);
             cleaningOptions.addView(option);
         }
+        optionsFeedback = text(13, false);
+        optionsFeedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        optionsFeedback.setVisibility(View.GONE);
+        cleaningOptions.addView(optionsFeedback);
         content.addView(overview, content.indexOfChild(feedback), new LinearLayout.LayoutParams(-1, -2));
-        content.addView(cleaningOptions, content.indexOfChild(feedback), new LinearLayout.LayoutParams(-1, -2));
-        cleaningOptions.setVisibility(View.GONE);
     }
 
     private boolean optionsVisible() {
-        return cleaningOptions != null && cleaningOptions.getVisibility() == View.VISIBLE;
+        return optionsDialog != null && optionsDialog.isShowing();
     }
 
-    private void goBack() {
-        if (optionsVisible()) displayOptions(false);
-        else dialog.dismiss();
-    }
-
-    private void displayOptions(boolean show) {
-        cleaningOptions.setVisibility(show ? View.VISIBLE : View.GONE);
-        overview.setVisibility(show ? View.GONE : View.VISIBLE);
-        pageScroll.scrollTo(0, 0);
-        if (!show) {
-            showCleaningOptions.requestFocus();
-            loadMapPreview();
+    private void openCleaningOptions() {
+        if (optionsVisible()) return;
+        var sheet = new com.google.android.material.bottomsheet.BottomSheetDialog(themed);
+        optionsDialog = sheet;
+        var scroll = new androidx.core.widget.NestedScrollView(themed);
+        int inset = dp(HomeVisual.PAGE_INSET);
+        cleaningOptions.setPadding(inset, inset, inset, inset);
+        cleaningOptions.setBackgroundColor(surface);
+        var previousParent = cleaningOptions.getParent();
+        if (previousParent instanceof android.view.ViewGroup group) group.removeView(cleaningOptions);
+        scroll.addView(cleaningOptions, new android.widget.FrameLayout.LayoutParams(-1, -2));
+        sheet.setContentView(scroll);
+        sheet.setOnDismissListener(ignored -> {
+            optionsDialog = null;
+            if (dialog.isShowing()) {
+                showCleaningOptions.requestFocus();
+                loadMapPreview();
+            }
+        });
+        sheet.show();
+        var container = sheet.findViewById(com.google.android.material.R.id.design_bottom_sheet);
+        if (container != null) {
+            var height = container.getLayoutParams();
+            int screenHeight = Math.round(activity.getResources().getConfiguration().screenHeightDp * .78f);
+            sheet.getBehavior().setMaxHeight(dp(screenHeight));
+            height.height = -2;
+            container.setLayoutParams(height);
+            container.setBackgroundTintList(ColorStateList.valueOf(surface));
         }
+        sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
     }
 
     private void loadMapPreview() {
@@ -488,6 +502,7 @@ final class RobotPanel {
         if (camera == null) {
             previewSource = "";
             mapPreview.setVisibility(View.GONE);
+            mapButton.setVisibility(View.VISIBLE);
             return;
         }
         String source = camera.optString("entity_id") + "\n" + observation.mapKey();
@@ -496,6 +511,7 @@ final class RobotPanel {
             nextPreview = 0;
             mapPreview.setImageDrawable(null);
             mapPreview.setVisibility(View.GONE);
+            mapButton.setVisibility(View.VISIBLE);
         }
         long now = SystemClock.elapsedRealtime();
         if (previewLoading || now < nextPreview) return;
@@ -515,6 +531,7 @@ final class RobotPanel {
                         || !source.equals(previewSource) || bitmap == null) return;
                 mapPreview.setImageBitmap(bitmap);
                 mapPreview.setVisibility(View.VISIBLE);
+                mapButton.setVisibility(View.GONE);
             });
         });
     }
@@ -628,6 +645,11 @@ final class RobotPanel {
         feedbackMessage = message;
         if (message != 0) NordicPanel.updateText(feedback, activity.getText(message));
         feedback.setVisibility(message == 0 ? View.GONE : View.VISIBLE);
+        if (optionsFeedback != null) {
+            boolean show = message != 0 && !hasSelectionHint();
+            if (show) NordicPanel.updateText(optionsFeedback, activity.getText(message));
+            optionsFeedback.setVisibility(show ? View.VISIBLE : View.GONE);
+        }
     }
 
     private void clearSelectionHint() {
@@ -921,7 +943,7 @@ final class RobotPanel {
         return button;
     }
 
-    private void tool(LinearLayout row, int label, int icon, Consumer<Runnable> open) {
+    private Button tool(LinearLayout row, int label, int icon, Consumer<Runnable> open) {
         var control = button(activity.getText(label), false);
         control.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         control.setBackground(buttonBackground(false, true));
@@ -931,6 +953,7 @@ final class RobotPanel {
         if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
         placement.height = -2;
         row.addView(control, placement);
+        return control;
     }
 
     private void openTool(Consumer<Runnable> open) {

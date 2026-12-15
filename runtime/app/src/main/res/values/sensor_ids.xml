@@ -1,3 +1,4 @@
 <resources>
     <item type="id" name="home_sensor_icon" />
+    <item name="home_tile_unavailable_style" type="id" />
 </resources>

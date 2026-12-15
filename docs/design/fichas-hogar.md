@@ -11,4 +11,4 @@
 
 Ring agrupa las entidades de una misma entrada del registro de Home Assistant. La ficha muestra batería, último timbre y movimiento solo cuando llegan esos datos. Ver en directo abre el visor existente cuando Home Assistant expone una cámara en directo. En el modelo de solo audio, Abrir Ring aparece si la app oficial está instalada. La conversación se atiende en Ring. Los sensores binarios con clase humo usan icono propio y distinguen «Sin humo», «Humo detectado» y «No disponible».
 
-En las luces sin RGB, la ficha da prioridad al encendido y muestra el brillo directamente si la entidad lo admite. El ajuste se envía al soltar. Las luces con capacidad de temperatura pueden ajustarla desde la misma ficha.
+En las luces sin RGB, la ficha da prioridad al encendido y muestra el brillo directamente si la entidad lo admite. El icono de estado va junto a su texto. La pista y el tirador aparecen desde el primer fotograma de la ficha. El ajuste se envía al soltar. Las luces con capacidad de temperatura pueden ajustarla desde la misma ficha.

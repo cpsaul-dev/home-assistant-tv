@@ -50,6 +50,10 @@ final class DoorProximitySetup {
         panel.status().setText(R.string.door_proximity_setup);
         var binding = DoorProximity.binding(activity);
         if (binding != null && binding.scope().equals(scope) && binding.id().equals(device.id())) {
+            int state = !DoorProximity.backgroundPermission(activity) ? R.string.door_proximity_permissions
+                    : DoorProximity.scanner(activity) == null ? R.string.door_proximity_bluetooth_needed
+                    : DoorProximity.ensureScan(activity) ? R.string.door_proximity_enabled : R.string.door_proximity_unavailable;
+            panel.status().setText(state);
             panel.action(R.string.door_proximity_disable, view -> {
                 DoorProximity.disable(activity);
                 show(device, scope, back);

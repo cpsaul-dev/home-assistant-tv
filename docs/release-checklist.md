@@ -481,3 +481,14 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [x] En el móvil, abrir Editar orden desde los tres puntos, arrastrar dos tarjetas y salir con Atrás.
 - [x] En el emulador, activar Avisos de batería, notificar al bajar al 20 % o menos, omitir un accesorio oculto y retirar el aviso cuando el nivel se recupera al volver al primer plano.
 - [ ] Verificar la comprobación periódica de batería en reposo en un teléfono físico.
+
+## Hogar 0.3.57 · Fichas, primer plano y proximidad
+
+- [x] Con una luz blanca regulable simulada, mantener pulsada la tarjeta y comprobar el icono junto al estado y el deslizador visible al abrir. Verificar una sola llamada de servicio al soltar.
+- [x] Con Tomasa en un móvil emulado, abrir el visor desde la vista previa y comprobar que el botón Mapa se oculta. Sin cámara registrada, comprobar que el botón sigue disponible.
+- [x] Abrir Opciones de limpieza con un Dreame simulado y comprobar el modo seleccionado, las pasadas y que las pistas de potencia y agua comparten los extremos. Atrás cierra la hoja y regresa al mapa.
+- [x] Abrir el editor desde una ficha y comprobar que «Añadir disparador» tiene icono, borde y menor altura.
+- [x] En el emulador, volver a primer plano con Seguridad seleccionada y comprobar que se conserva la categoría. Pulsar Desbloquear sin biometría inscrita y verificar que no llega ninguna orden al servidor simulado.
+- [x] Verificar con pruebas unitarias que la proximidad requiere dos muestras fuertes, tolera una lectura débil aislada y caduca a los 15 segundos sin señal fuerte.
+- [ ] En un móvil físico, calibrar en la puerta, confirmar que no hay aviso a distancia y comprobar la vuelta tras alejarse. Probar confirmación biométrica con señal reciente, antigua y ausente, y cancelar al salir de Hogar.
+- [ ] Comprobar la continuidad visual y los avisos al cambiar de Wi-Fi a datos mientras Hogar está en segundo plano en el móvil físico.

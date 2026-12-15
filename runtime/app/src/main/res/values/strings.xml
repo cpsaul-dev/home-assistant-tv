@@ -330,6 +330,7 @@
     <string name="home_room_custom">Custom room</string>
     <string name="nfc_confirm_scan">Ask before running this automation</string>
     <string name="home_guide_add_device_phone">Tap + to add a device or manage integrations.</string>
+    <string name="automation_add_trigger_action" translatable="false">+ %1$s</string>
     <string name="automation_add_trigger">Add trigger</string>
     <string name="automation_device_trigger">Device trigger</string>
     <string name="automation_edit_trigger">Edit trigger</string>

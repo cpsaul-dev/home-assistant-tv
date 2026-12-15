@@ -59,6 +59,9 @@ public class HomeActivity extends ComponentActivity {
     private int roomSwipeDirection;
     private boolean watchingRoomSwipe;
     private boolean roomSwipeCaptured;
+    private long roomSwipeStarted;
+    private boolean roomSwipeFromEdge;
+    private android.app.Dialog remoteOpening;
     private Runnable swipeToCloseRooms;
     private boolean guideRequested;
     private boolean guideShowing;
@@ -247,7 +250,7 @@ public class HomeActivity extends ComponentActivity {
         if (nfcActions != null) nfcActions.resume();
         homeResumed = true;
         if (isPhoneClient() && !isQuickHome()) BatteryAlerts.foreground(this);
-        if (entityGrid != null && entityGrid.isAttachedToWindow()) refreshDevices();
+        scheduleVisibleRefresh();
     }
 
     @Override protected void onPostResume() {
@@ -282,10 +285,14 @@ public class HomeActivity extends ComponentActivity {
         dashboardNetwork = network;
         dashboardNetworkGeneration++;
         if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
-        if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.INVISIBLE);
         connectionRetryMs = 2_000;
+        scheduleVisibleRefresh();
+    }
+
+    private void scheduleVisibleRefresh() {
+        if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
         refreshHandler.removeCallbacks(refreshVisibleHome);
-        refreshHandler.postDelayed(refreshVisibleHome, 500);
+        refreshHandler.postDelayed(refreshVisibleHome, 350);
     }
 
     @Override protected void onStop() {
@@ -304,6 +311,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onPause() {
         homeResumed = false;
+        if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         if (nfcActions != null) nfcActions.pause();
         super.onPause();
@@ -1279,9 +1287,11 @@ public class HomeActivity extends ComponentActivity {
                 roomSwipeCaptured = false;
                 roomSwipeX = event.getX();
                 roomSwipeY = event.getY();
+                roomSwipeStarted = event.getEventTime();
                 boolean phone = isPhoneClient();
                 boolean fromLeft = phone || getWindow().getDecorView().getLayoutDirection() != View.LAYOUT_DIRECTION_RTL;
                 swipeToCloseRooms = closeRoomDrawer;
+                roomSwipeFromEdge = devicePanel != null && devicePanel.isRoomSwipeAtEdge(event.getRawX(), fromLeft);
                 roomSwipeDirection = (fromLeft ? 1 : -1) * (swipeToCloseRooms == null ? 1 : -1);
                 watchingRoomSwipe = !isTvClient() && !isQuickHome() && !guideShowing
                         && entityGrid != null && entityGrid.isAttachedToWindow() && devicePanel != null
@@ -1296,8 +1306,12 @@ public class HomeActivity extends ComponentActivity {
                     int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
                     float dx = (event.getX() - roomSwipeX) * roomSwipeDirection;
                     float dy = Math.abs(event.getY() - roomSwipeY);
-                    if (dx < -slop || (dy > slop && dy >= dx)) watchingRoomSwipe = false;
-                    else if (dx >= slop * 2 && dx >= 1.5f * dy) {
+                    boolean hardSwipe = roomSwipeFromEdge || swipeToCloseRooms != null;
+                    int distance = hardSwipe ? slop * 2 : Math.max(slop * 3, HomeVisual.dp(this, 32));
+                    if (dx < -slop || (dy > slop && dy >= dx)
+                            || (!hardSwipe && event.getEventTime() - roomSwipeStarted
+                            >= android.view.ViewConfiguration.getLongPressTimeout())) watchingRoomSwipe = false;
+                    else if (dx >= distance && dx >= (hardSwipe ? 1.5f : 2f) * dy) {
                         watchingRoomSwipe = false;
                         roomSwipeCaptured = true;
                         var cancel = MotionEvent.obtain(event);
@@ -2747,7 +2761,9 @@ public class HomeActivity extends ComponentActivity {
         var connection = assistant;
         if (connection == null) return;
         Runnable automate = isQuickHome() ? null : () -> automationEditor().createForDevice(device);
-        new PowerCard(this, connection, device, worker, () -> assistant == connection, isQuickHome(),
+        var grid = entityGrid;
+        new PowerCard(this, connection, device, worker,
+                () -> assistant == connection && grid != null && grid.isAttachedToWindow(), isQuickHome(),
                 automate, manage).show();
     }
 
@@ -3261,7 +3277,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     @androidx.annotation.RequiresApi(30)
-    private void verifyDoor(HomeAssistant.Device device, CardQuickAction action, Runnable accepted) {
+    private void verifyDoor(HomeAssistant.Device device, int title, Runnable accepted) {
         if (doorAuthentication != null || !homeResumed) return;
         if (!strongDoorBiometricAvailable()) {
             android.widget.Toast.makeText(this, R.string.door_biometric_needed, android.widget.Toast.LENGTH_LONG).show();
@@ -3270,7 +3286,7 @@ public class HomeActivity extends ComponentActivity {
         var cancel = new android.os.CancellationSignal();
         doorAuthentication = cancel;
         var prompt = new android.hardware.biometrics.BiometricPrompt.Builder(this)
-                .setTitle(getString(action.label))
+                .setTitle(getString(title))
                 .setSubtitle(device.label())
                 .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
                 .setConfirmationRequired(true)
@@ -3293,24 +3309,22 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void quickDoor(HomeAssistant.Device device, CardQuickAction action) {
-        var connection = assistant;
-        if (connection == null || lockCommandRunning) return;
-        if (action == CardQuickAction.LOCK && HomeAssistant.isLock(device.id())) {
-            changeLock(device, LockAction.LOCK);
-            return;
-        }
-        if (android.os.Build.VERSION.SDK_INT < 30) return;
-        var scope = dashboardScope();
-        verifyDoor(device, action, () -> {
-            if (assistant != connection || !scope.equals(dashboardScope())) return;
-            switch (action) {
-                case UNLOCK -> changeLock(device, LockAction.UNLOCK);
-                case OPEN -> changeLock(device, LockAction.OPEN);
-                case UNLOCK_AND_OPEN -> changeLock(device, LockAction.UNLOCK_AND_OPEN);
-                case RING_OPEN -> quickRing(connection, device);
-                default -> { }
+        switch (action) {
+            case LOCK -> requestLockChange(device, LockAction.LOCK);
+            case UNLOCK -> requestLockChange(device, LockAction.UNLOCK);
+            case OPEN -> requestLockChange(device, LockAction.OPEN);
+            case UNLOCK_AND_OPEN -> requestLockChange(device, LockAction.UNLOCK_AND_OPEN);
+            case RING_OPEN -> {
+                var connection = assistant;
+                if (connection != null && !lockCommandRunning && Build.VERSION.SDK_INT >= 30) {
+                    var scope = dashboardScope();
+                    verifyDoor(device, action.label, () -> {
+                        if (assistant == connection && scope.equals(dashboardScope())) quickRing(connection, device);
+                    });
+                }
             }
-        });
+            default -> { }
+        }
     }
 
     private void quickRing(HomeAssistant connection, HomeAssistant.Device device) {
@@ -3679,16 +3693,61 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void requestLockChange(HomeAssistant.Device device, LockAction action) {
-        if (action == LockAction.LOCK || usesLocalRuntime()) {
+        if (!HomeAssistant.isLock(device.id()) || lockCommandRunning || remoteOpening != null) return;
+        if (action == LockAction.LOCK || (isTvClient() && usesLocalRuntime())) {
             changeLock(device, action);
             return;
         }
         HomeAssistant connection = assistant;
+        if (connection == null) return;
+        if (!isTvClient()) {
+            if (Build.VERSION.SDK_INT < 30) {
+                quickFeedback(R.string.door_biometric_needed);
+                return;
+            }
+            String scope = dashboardScope();
+            verifyDoor(device, action.label, () -> {
+                if (!sameOpening(connection, scope)) return;
+                if (DoorProximity.hasFreshPresence(this, scope, device.id())) changeLock(device, action);
+                else confirmAuthenticatedOpening(connection, scope, device, action);
+            });
+            return;
+        }
         checkNearHome(connection, near -> {
             if (!homeResumed || isDestroyed() || assistant != connection) return;
             if (near) changeLock(device, action);
             else confirmRemoteLockChange(connection, device, action);
         });
+    }
+
+    private boolean sameOpening(HomeAssistant connection, String scope) {
+        return !isDestroyed() && homeResumed && assistant == connection && scope.equals(dashboardScope());
+    }
+
+    private void confirmAuthenticatedOpening(HomeAssistant connection, String scope,
+                                             HomeAssistant.Device device, LockAction action) {
+        var dialog = new android.app.Dialog(this);
+        remoteOpening = dialog;
+        var panel = new NordicPanel(this, action.label, true);
+        panel.status().setText(getString(R.string.home_lock_confirm_remote, device.label()));
+        int confirm = action == LockAction.UNLOCK ? R.string.door_confirm_unlock : R.string.door_confirm_open;
+        long expiresAt = android.os.SystemClock.elapsedRealtime() + 30_000;
+        var cancel = panel.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
+        panel.primaryAction(confirm, view -> {
+            if (remoteOpening != dialog || android.os.SystemClock.elapsedRealtime() >= expiresAt
+                    || !sameOpening(connection, scope)) return;
+            view.setEnabled(false);
+            dialog.dismiss();
+            changeLock(device, action);
+        }).setFilterTouchesWhenObscured(true);
+        var expire = (Runnable) dialog::dismiss;
+        dialog.setOnDismissListener(ignored -> {
+            if (remoteOpening == dialog) remoteOpening = null;
+            refreshHandler.removeCallbacks(expire);
+        });
+        panel.showCompactDialog(dialog);
+        cancel.requestFocus();
+        refreshHandler.postDelayed(expire, 30_000);
     }
 
     private void confirmRemoteLockChange(HomeAssistant connection, HomeAssistant.Device device, LockAction action) {
