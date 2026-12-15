@@ -81,7 +81,6 @@
     <string name="robot_water_short">Agua</string>
     <string name="robot_filter">Filtro</string>
     <string name="robot_bin">Depósito</string>
-    <string name="robot_more">Más opciones</string>
     <string name="robot_schedule_action">Programar</string>
     <string name="robot_map_action">Mapa</string>
     <string name="robot_consumables">Consumibles</string>
@@ -92,6 +91,6 @@
     <string name="robot_mode_card_vacuum">Solo\naspirar</string>
     <string name="robot_mode_card_combo">Aspirar y\nfregar</string>
     <string name="robot_mode_card_mop">Solo\nfregar</string>
-    <string name="robot_mode_card_sequence">Aspirar y\nluego fregar</string>
+    <string name="robot_mode_card_sequence">Aspira,\nluego friega</string>
     <string name="robot_status_inline">%1$s %2$s</string>
 </resources>

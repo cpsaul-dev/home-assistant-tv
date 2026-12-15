@@ -54,7 +54,7 @@ final class KettleSheet {
 
     KettleSheet(HomeActivity activity, Dialog dialog, BiConsumer<Kettle.Control, Object> change) {
         this.activity = activity;
-        visual = new HomeVisual(activity);
+        visual = HomeVisual.cream(activity);
         this.dialog = dialog;
         this.change = change;
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -202,7 +202,7 @@ final class KettleSheet {
         Button button = heatingModeControl();
         var screen = activity.getResources().getConfiguration();
         boolean inline = screen.fontScale <= 1.3f && screen.screenWidthDp >= 420;
-        button.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
+        button.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
         button.setMaxLines(2);
         button.setText(choice.label());
         var icon = AppCompatResources.getDrawable(activity, choice.icon()).mutate();

@@ -58,3 +58,7 @@ El Streamer confirmó 16 px entre cada título y su primera fila. El fondo de la
 En móvil emulado, con datos ficticios, se comprobaron cuatro pastillas de sensores enteras en el primer ancho y nuevas pastillas completas después de deslizar. Las categorías conservaron una fila y mostraron controles nuevos completos al desplazarse. La prueba también confirmó que «Dormitorio uno» aparece en «No disponibles» y que el LED auxiliar queda fuera de Inicio. El hervidor y Tomasa se abrieron con el mando del Streamer y Atrás devolvió el foco a su tarjeta.
 
 La revisión también añadió `AutomationEditor.java` al inventario. Al cargar la lista en TV, el botón de crear recibe el foco inicial del mando.
+
+## Revisión integral posterior
+
+La [auditoría de Hogar 0.3.49](auditoria-hogar-0349.md) registra el inventario actualizado, los problemas de color y tamaño de las fichas, y la restauración del desplazamiento libre de las pastillas.

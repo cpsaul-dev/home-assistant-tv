@@ -95,6 +95,8 @@ final class IntegrationSetup {
         if (matches.isEmpty()) {
             var empty = new TextView(activity);
             empty.setText(R.string.integration_no_matches);
+            empty.setTextColor(HomeVisual.INK);
+            empty.setTextSize(HomeVisual.LABEL_SP);
             rows.addView(empty);
         }
     }

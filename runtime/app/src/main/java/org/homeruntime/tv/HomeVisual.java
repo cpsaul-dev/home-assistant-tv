@@ -12,7 +12,6 @@ import android.view.ContextThemeWrapper;
 
 import androidx.core.graphics.ColorUtils;
 
-import com.google.android.material.color.DynamicColors;
 import com.google.android.material.color.MaterialColors;
 
 /** Shared visual roles for Hogar's panels and device controls. */
@@ -49,38 +48,25 @@ final class HomeVisual {
     final int successText;
     final int errorText;
 
-    HomeVisual(Context host) {
-        this(host, false);
-    }
-
     static HomeVisual cream(Context host) {
-        return new HomeVisual(host, true);
+        return new HomeVisual(host);
     }
 
-    private HomeVisual(Context host, boolean cream) {
-        boolean night = !cream && (host.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
-                == Configuration.UI_MODE_NIGHT_YES;
-        var themed = new ContextThemeWrapper(host,
-                night ? com.google.android.material.R.style.Theme_Material3_Dark_NoActionBar
-                        : com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
-        if (cream) {
-            var configuration = new Configuration();
-            configuration.uiMode = Configuration.UI_MODE_NIGHT_NO;
-            themed.applyOverrideConfiguration(configuration);
-        }
-        context = cream ? themed : DynamicColors.wrapContextIfAvailable(themed);
-        int themeSurface = color(com.google.android.material.R.attr.colorSurface);
-        int themeTonal = color(com.google.android.material.R.attr.colorSurfaceContainerLow);
-        int themePrimary = color(androidx.appcompat.R.attr.colorPrimary);
-        surface = cream ? PAPER : night ? themeSurface : ColorUtils.blendARGB(PAPER, themeSurface, .30f);
-        tonal = cream ? LIGHT_CONTROL_SURFACE : night ? themeTonal : ColorUtils.blendARGB(themeSurface, PAPER, .32f);
-        ink = night ? color(com.google.android.material.R.attr.colorOnSurface) : INK;
-        muted = night ? color(com.google.android.material.R.attr.colorOnSurfaceVariant) : MUTED;
+    private HomeVisual(Context host) {
+        var themed = new ContextThemeWrapper(host, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        var configuration = new Configuration();
+        configuration.uiMode = Configuration.UI_MODE_NIGHT_NO;
+        themed.applyOverrideConfiguration(configuration);
+        context = themed;
+        surface = PAPER;
+        tonal = LIGHT_CONTROL_SURFACE;
+        ink = INK;
+        muted = MUTED;
         border = ColorUtils.blendARGB(tonal, color(com.google.android.material.R.attr.colorOutlineVariant), .7f);
-        primary = cream ? NAVY : night ? themePrimary : ColorUtils.blendARGB(NAVY, themePrimary, .25f);
-        onPrimary = night ? color(com.google.android.material.R.attr.colorOnPrimary) : Color.WHITE;
-        successSurface = night ? color(com.google.android.material.R.attr.colorSecondaryContainer) : SUCCESS_SURFACE;
-        successText = night ? color(com.google.android.material.R.attr.colorOnSecondaryContainer) : SUCCESS_TEXT;
+        primary = NAVY;
+        onPrimary = Color.WHITE;
+        successSurface = SUCCESS_SURFACE;
+        successText = SUCCESS_TEXT;
         errorText = color(androidx.appcompat.R.attr.colorError);
     }
 

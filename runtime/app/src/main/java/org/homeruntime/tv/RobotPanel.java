@@ -2,7 +2,6 @@ package org.homeruntime.tv;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.widget.PopupMenu;
 import android.widget.ScrollView;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -55,7 +54,6 @@ final class RobotPanel {
     private final BooleanSupplier connected;
     private final Runnable changed;
     private final Dialog dialog;
-    private final LinearLayout toolbar;
     private final LinearLayout content;
     private final TextView state;
     private final TextView battery;
@@ -148,20 +146,12 @@ final class RobotPanel {
         dialog = new Dialog(themed);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         content = column();
-        content.setPadding(dp(10), 0, dp(10), dp(10));
-        toolbar = row();
-        toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(10), dp(5), dp(10), 0);
-        var back = iconButton(R.drawable.ic_robot_back, R.string.setup_guide_back);
-        back.setOnClickListener(view -> dialog.dismiss());
-        toolbar.addView(back, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
+        content.setPadding(dp(10), dp(HomeVisual.SECTION_GAP), dp(10), dp(HomeVisual.CONTROL_GAP));
         var heading = text(HomeVisual.TITLE_SP, true);
         heading.setText(device.label().isBlank() ? activity.getString(R.string.robot_title) : device.label());
         heading.setGravity(Gravity.CENTER);
         ViewCompat.setAccessibilityHeading(heading, true);
-        toolbar.addView(heading, new LinearLayout.LayoutParams(0, -2, 1));
-        var more = iconButton(R.drawable.ic_home_more, R.string.robot_more);
-        toolbar.addView(more, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
+        add(heading, 0);
         state = text(14, true);
         state.setPaddingRelative(dp(12), dp(4), dp(12), dp(4));
         state.setGravity(Gravity.CENTER);
@@ -169,23 +159,20 @@ final class RobotPanel {
         state.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         var badge = new LinearLayout.LayoutParams(-2, -2);
         badge.gravity = Gravity.CENTER_HORIZONTAL;
+        badge.topMargin = dp(HomeVisual.CONTROL_GAP);
         content.addView(state, badge);
 
-        var telemetry = new HorizontalScrollView(themed);
-        telemetry.setHorizontalScrollBarEnabled(false);
-        telemetry.setFillViewport(true);
-        telemetry.setBackground(shape(tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
         var stats = row();
-        stats.setGravity(Gravity.CENTER);
+        stats.setGravity(Gravity.CENTER_VERTICAL);
         stats.setPadding(dp(2), dp(2), dp(2), dp(2));
-        telemetry.addView(stats);
+        stats.setBackground(shape(tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
         battery = stat(stats);
         tanks.put(RobotVacuum.Tank.WATER,
                 new TankTile(stat(stats), R.string.robot_water_short, R.drawable.ic_robot_water));
         filter = stat(stats);
         tanks.put(RobotVacuum.Tank.WASTE,
                 new TankTile(stat(stats), R.string.robot_bin, R.drawable.ic_robot_waste));
-        add(telemetry, 8);
+        add(stats, HomeVisual.CONTROL_GAP);
 
         var area = section(R.string.robot_cleaning_area, R.drawable.ic_robot_pin);
         var scopeRow = segmented();
@@ -338,7 +325,6 @@ final class RobotPanel {
         waterSection.addView(waterHeading, 0, new LinearLayout.LayoutParams(-1, -2));
 
         start = button(activity.getText(R.string.robot_start), true);
-        start.setMinHeight(dp(54));
         start.setOnClickListener(view -> startCleaning());
         add(start, 10);
         var actions = row();
@@ -350,15 +336,9 @@ final class RobotPanel {
         tool(toolsRow, R.string.robot_map_action, R.drawable.ic_robot_map, tools::openMaps);
         add(toolsRow, 8);
         add(actions, 8);
-        more.setOnClickListener(view -> {
-            var menu = new PopupMenu(themed, more);
-            menu.getMenu().add(R.string.robot_consumables);
-            menu.setOnMenuItemClickListener(item -> {
-                showConsumables();
-                return true;
-            });
-            menu.show();
-        });
+        var consumables = button(activity.getText(R.string.robot_consumables), false);
+        consumables.setOnClickListener(view -> showConsumables());
+        add(consumables, HomeVisual.CONTROL_GAP);
         feedback = text(13, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         feedback.setVisibility(View.GONE);
@@ -375,12 +355,16 @@ final class RobotPanel {
         render();
         var scroll = new ScrollView(themed);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(HomeVisual.SECTION_GAP));
         scroll.addView(content);
         var shell = column();
         shell.setBackground(shape(surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
         shell.setClipToOutline(true);
-        shell.addView(toolbar, new LinearLayout.LayoutParams(-1, -2));
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        var footer = new LinearLayout.LayoutParams(-1, -2);
+        footer.setMargins(dp(10), 0, dp(10), dp(6));
+        shell.addView(NordicPanel.backButton(activity, visual, view -> dialog.dismiss()), footer);
         dialog.setContentView(shell);
         var window = dialog.getWindow();
         if (window != null) {
@@ -832,9 +816,8 @@ final class RobotPanel {
     private void addMode(LinearLayout row, RobotVacuum.CleaningMode mode) {
         var button = segmentButton(activity.getText(mode.label), SEGMENT_HEIGHT);
         button.setTextSize(12);
-        button.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-        button.setPadding(dp(3), dp(7), dp(3), dp(6));
-        button.setMinHeight(dp(80));
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(dp(3), dp(4), dp(3), dp(4));
         int display = switch (mode) {
             case SWEEP -> R.string.robot_mode_card_vacuum;
             case SWEEP_AND_MOP -> R.string.robot_mode_card_combo;
@@ -844,7 +827,7 @@ final class RobotPanel {
         button.setText(display);
         button.setContentDescription(activity.getText(mode.label));
         button.setCompoundDrawablePadding(dp(4));
-        var glyph = drawable(mode.icon, 20);
+        var glyph = drawable(mode.icon, 18);
         button.setCompoundDrawablesRelative(null, glyph, null, null);
         androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(button, button.getTextColors());
         button.setBackground(buttonBackground(false, true, 14));
@@ -924,15 +907,18 @@ final class RobotPanel {
             row.addView(line, new LinearLayout.LayoutParams(dp(1), dp(13)));
         }
         var view = text(10, false);
-        view.setSingleLine(true);
         view.setGravity(Gravity.CENTER);
-        view.setPaddingRelative(dp(5), dp(7), dp(5), dp(7));
-        row.addView(view, new LinearLayout.LayoutParams(-2, -2, 1));
+        view.setPaddingRelative(dp(3), dp(7), dp(3), dp(7));
+        row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
         return view;
     }
 
     private void updateStat(TextView view, int title, int icon, String value) {
-        iconLabel(view, activity.getString(R.string.robot_status_inline, activity.getString(title), value), icon, 12);
+        iconLabel(view, value, icon, 12);
+        var description = activity.getString(R.string.robot_status_inline, activity.getString(title), value);
+        if (!android.text.TextUtils.equals(view.getContentDescription(), description)) {
+            view.setContentDescription(description);
+        }
     }
 
     private android.graphics.drawable.Drawable drawable(int resource, int size) {
@@ -955,15 +941,6 @@ final class RobotPanel {
                 reading.isEmpty() ? "—" : reading));
         panel.compactAction(panel.content, R.string.setup_guide_back, ignored -> details.dismiss());
         panel.showCompactDialog(details);
-    }
-
-    private Button iconButton(int resource, int label) {
-        var control = button("", false);
-        var glyph = drawable(resource, 22);
-        glyph.setTint(ink);
-        control.setCompoundDrawablesRelative(null, glyph, null, null);
-        control.setContentDescription(activity.getText(label));
-        return control;
     }
 
     private Button button(CharSequence label, boolean primary) {

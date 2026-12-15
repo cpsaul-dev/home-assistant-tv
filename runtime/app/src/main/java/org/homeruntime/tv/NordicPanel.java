@@ -128,123 +128,35 @@ final class NordicPanel {
         return configureStrip(strip, row);
     }
 
-    private static class WholePillStrip extends HorizontalScrollView {
+    private static class PillStrip extends HorizontalScrollView {
         final LinearLayout row;
-        private final boolean television;
-        private final android.graphics.Rect visiblePills = new android.graphics.Rect();
-        private boolean scrolling;
-        private boolean gestureInGap;
-        private final Runnable settlePills = () -> {
-            scrolling = false;
-            invalidate();
-        };
 
-        WholePillStrip(Activity activity, LinearLayout row, boolean television) {
+        PillStrip(Activity activity, LinearLayout row, boolean television) {
             super(activity);
             this.row = row;
-            this.television = television;
-            setClipToPadding(true);
+            setClipToPadding(television);
             setOverScrollMode(OVER_SCROLL_NEVER);
             setHorizontalFadingEdgeEnabled(!television);
-            setFadingEdgeLength(HomeVisual.dp(activity, HomeVisual.SECTION_GAP));
+            setFadingEdgeLength(HomeVisual.dp(activity, HomeVisual.CONTROL_GAP));
         }
 
         final int contentViewportWidth() {
             return getWidth() - getPaddingLeft() - getPaddingRight();
         }
-
-        private void findWholePills() {
-            int start = getScrollX() + getPaddingLeft();
-            int end = start + contentViewportWidth();
-            int first = end;
-            int last = start;
-            for (int i = 0; i < row.getChildCount(); i++) {
-                View pill = row.getChildAt(i);
-                if (pill.getVisibility() != View.VISIBLE) continue;
-                int left = row.getLeft() + pill.getLeft();
-                int right = row.getLeft() + pill.getRight();
-                if (left >= start && right <= end) {
-                    first = Math.min(first, left);
-                    last = Math.max(last, right);
-                }
-            }
-            visiblePills.set(first, 0, last, getHeight());
-        }
-
-        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
-            if (scrolling) {
-                super.dispatchDraw(canvas);
-                return;
-            }
-            findWholePills();
-            int saved = canvas.save();
-            canvas.clipRect(visiblePills);
-            super.dispatchDraw(canvas);
-            canvas.restoreToCount(saved);
-        }
-
-        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-            int action = event.getActionMasked();
-            if (action == android.view.MotionEvent.ACTION_DOWN) {
-                findWholePills();
-                int x = Math.round(event.getX()) + getScrollX();
-                gestureInGap = !scrolling && (x < visiblePills.left || x >= visiblePills.right);
-            }
-            boolean handled = gestureInGap ? onTouchEvent(event) : super.dispatchTouchEvent(event);
-            if (action == android.view.MotionEvent.ACTION_UP || action == android.view.MotionEvent.ACTION_CANCEL) {
-                gestureInGap = false;
-            }
-            return handled;
-        }
-
-        @Override protected float getLeftFadingEdgeStrength() {
-            return scrolling ? super.getLeftFadingEdgeStrength() : 0f;
-        }
-
-        @Override protected float getRightFadingEdgeStrength() {
-            return scrolling ? super.getRightFadingEdgeStrength() : 0f;
-        }
-
-        @Override protected void onScrollChanged(int x, int y, int previousX, int previousY) {
-            super.onScrollChanged(x, y, previousX, previousY);
-            if (television || x == previousX) return;
-            scrolling = true;
-            removeCallbacks(settlePills);
-            postDelayed(settlePills, 160);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            removeCallbacks(settlePills);
-            scrolling = false;
-            super.onDetachedFromWindow();
-        }
     }
 
-    private static final class CategoryScroller extends WholePillStrip {
+    private static final class CategoryScroller extends PillStrip {
         private final int desiredWidth;
         private final int gap;
         private final boolean television;
-        private int slot;
-        private boolean dragging;
-
-        private final Runnable align = this::alignToCategory;
-
-        private void alignToCategory() {
-            if (dragging || slot == 0) return;
+        private void revealFocusedCategory() {
+            View focus = row.getFocusedChild();
+            if (focus == null) return;
             int viewport = contentViewportWidth();
-            int edge = Math.max(0, row.getWidth() - viewport);
-            int current = getScrollX();
-            int aligned = Math.min(edge, Math.round((float) current / slot) * slot);
-            if (edge - current < Math.abs(aligned - current)) aligned = edge;
-            if (television) {
-                View focus = row.getFocusedChild();
-                if (focus != null && focus.getLeft() < aligned) {
-                    aligned = Math.min(edge, focus.getLeft());
-                } else if (focus != null && focus.getRight() > aligned + viewport) {
-                    aligned = Math.min(edge, gap + focus.getRight() - viewport);
-                }
-                scrollTo(Math.max(0, aligned), 0);
-            } else if (aligned != current) smoothScrollTo(aligned, 0);
+            int left = getScrollX();
+            int right = left + viewport;
+            if (focus.getLeft() < left) scrollTo(focus.getLeft(), 0);
+            else if (focus.getRight() > right) scrollTo(focus.getRight() - viewport, 0);
         }
 
         CategoryScroller(Activity activity, LinearLayout row, int width, int gap, boolean television) {
@@ -259,7 +171,7 @@ final class NordicPanel {
                     - getPaddingLeft() - getPaddingRight();
             if (width > gap) {
                 int count = Math.max(1, (width + gap) / (desiredWidth + gap));
-                slot = Math.max(1, (width + gap) / count);
+                int slot = Math.max(1, (width + gap) / count);
                 boolean first = true;
                 for (int i = 0; i < row.getChildCount(); i++) {
                     View child = row.getChildAt(i);
@@ -274,33 +186,7 @@ final class NordicPanel {
 
         @Override public void requestChildFocus(View child, View focused) {
             super.requestChildFocus(child, focused);
-            if (television && isLaidOut()) alignToCategory();
-        }
-
-        @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-            switch (event.getActionMasked()) {
-                case android.view.MotionEvent.ACTION_DOWN -> {
-                    dragging = true;
-                    removeCallbacks(align);
-                }
-                case android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                    dragging = false;
-                    postDelayed(align, 100);
-                }
-                default -> { }
-            }
-            return super.dispatchTouchEvent(event);
-        }
-
-        @Override protected void onScrollChanged(int x, int y, int oldX, int oldY) {
-            super.onScrollChanged(x, y, oldX, oldY);
-            removeCallbacks(align);
-            if (!dragging) postDelayed(align, 100);
-        }
-
-        @Override protected void onDetachedFromWindow() {
-            removeCallbacks(align);
-            super.onDetachedFromWindow();
+            if (television && isLaidOut()) revealFocusedCategory();
         }
     }
 
@@ -893,10 +779,11 @@ final class NordicPanel {
         });
     }
 
-    private static final class DeviceTileRow extends LinearLayout {
-        DeviceTileRow(Activity activity) {
-            super(activity);
+    static final class EqualHeightRow extends LinearLayout {
+        EqualHeightRow(android.content.Context context) {
+            super(context);
             setOrientation(HORIZONTAL);
+            setBaselineAligned(false);
         }
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
@@ -904,7 +791,7 @@ final class NordicPanel {
             int height = getMeasuredHeight() - getPaddingTop() - getPaddingBottom();
             for (int i = 0; i < getChildCount(); i++) {
                 View child = getChildAt(i);
-                if (child.isShown() && child.getLayoutParams().height == LayoutParams.WRAP_CONTENT
+                if (child.getVisibility() == View.VISIBLE && child.getLayoutParams().height == LayoutParams.WRAP_CONTENT
                         && child.getMeasuredHeight() < height) {
                     child.measure(MeasureSpec.makeMeasureSpec(child.getMeasuredWidth(), MeasureSpec.EXACTLY),
                             MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
@@ -970,62 +857,14 @@ final class NordicPanel {
     }
 
     HorizontalScrollView sensorStrip(LinearLayout row) {
-        var strip = new WholePillStrip(activity, row, isTelevision()) {
-            private boolean touching;
-            private boolean reordering;
-            private final Runnable align = this::alignToReading;
-
-            private void alignToReading() {
-                if (touching || reordering || !isInTouchMode()) return;
-                int current = getScrollX();
-                int limit = Math.max(0, row.getWidth() - contentViewportWidth());
-                int best = current <= limit - current ? 0 : limit;
-                for (int i = 0; i < row.getChildCount(); i++) {
-                    int start = Math.min(row.getChildAt(i).getLeft() - row.getPaddingLeft(), limit);
-                    if (Math.abs(start - current) < Math.abs(best - current)) best = start;
-                }
-                if (best != current) smoothScrollTo(best, 0);
-            }
-
-            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
-                switch (event.getActionMasked()) {
-                    case android.view.MotionEvent.ACTION_DOWN -> {
-                        touching = true;
-                        removeCallbacks(align);
-                    }
-                    case android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
-                        touching = false;
-                        postDelayed(align, 110);
-                    }
-                    default -> { }
-                }
-                return super.dispatchTouchEvent(event);
-            }
-
-            @Override protected void onScrollChanged(int x, int y, int previousX, int previousY) {
-                super.onScrollChanged(x, y, previousX, previousY);
-                removeCallbacks(align);
-                if (!touching && !reordering) postDelayed(align, 110);
-            }
-
+        var strip = new PillStrip(activity, row, isTelevision()) {
             @Override public boolean dispatchDragEvent(android.view.DragEvent event) {
-                if (event.getLocalState() instanceof HomeAssistant.Sensor) {
-                    switch (event.getAction()) {
-                        case android.view.DragEvent.ACTION_DRAG_STARTED -> reordering = true;
-                        case android.view.DragEvent.ACTION_DRAG_LOCATION -> {
-                            if (event.getX() < dp(24)) scrollBy(-dp(12), 0);
-                            else if (event.getX() > getWidth() - dp(24)) scrollBy(dp(12), 0);
-                        }
-                        case android.view.DragEvent.ACTION_DRAG_ENDED -> reordering = false;
-                        default -> { }
-                    }
+                if (event.getAction() == android.view.DragEvent.ACTION_DRAG_LOCATION
+                        && event.getLocalState() instanceof HomeAssistant.Sensor) {
+                    if (event.getX() < dp(24)) scrollBy(-dp(12), 0);
+                    else if (event.getX() > getWidth() - dp(24)) scrollBy(dp(12), 0);
                 }
                 return super.dispatchDragEvent(event);
-            }
-
-            @Override protected void onDetachedFromWindow() {
-                removeCallbacks(align);
-                super.onDetachedFromWindow();
             }
         };
         row.setBaselineAligned(false);
@@ -1139,7 +978,7 @@ final class NordicPanel {
             if (column == 0) {
                 if (reuse) row = (LinearLayout) grid.getChildAt(i / columns);
                 else {
-                    row = new DeviceTileRow(activity);
+                    row = new EqualHeightRow(activity);
                     add(grid, row);
                 }
             }
@@ -1398,10 +1237,10 @@ final class NordicPanel {
                                   java.util.function.Function<T, String> label,
                                   java.util.function.Consumer<T> select) {
         grid.removeAllViews();
-        int columns = activity.getResources().getConfiguration().screenWidthDp >= 720 ? 3 : 2;
+        var screen = activity.getResources().getConfiguration();
+        int columns = screen.screenWidthDp >= 720 ? 3 : screen.screenWidthDp >= 320 && screen.fontScale <= 1.3f ? 2 : 1;
         for (int first = 0; first < items.size(); first += columns) {
-            var row = new LinearLayout(activity);
-            row.setBaselineAligned(false);
+            var row = new EqualHeightRow(activity);
             var position = new LinearLayout.LayoutParams(-1, -2);
             position.topMargin = dp(8);
             grid.addView(row, position);
@@ -1430,8 +1269,7 @@ final class NordicPanel {
         int screenWidth = screen.screenWidthDp;
         int columns = screenWidth >= 720 ? 3 : screenWidth >= 320 && screen.fontScale <= 1.3f ? 2 : 1;
         for (int first = 0; first < items.size(); first += columns) {
-            var row = new LinearLayout(activity);
-            row.setBaselineAligned(false);
+            var row = new EqualHeightRow(activity);
             add(grid, row);
             for (int column = 0; column < columns; column++) {
                 int index = first + column;
@@ -1611,7 +1449,7 @@ final class NordicPanel {
             var childPlacement = (LinearLayout.LayoutParams) child.getLayoutParams();
             content.removeViewAt(0);
             if (child instanceof HorizontalScrollView strip) {
-                View inset = strip instanceof WholePillStrip ? strip : strip.getChildAt(0);
+                View inset = isTelevision() && strip instanceof PillStrip ? strip : strip.getChildAt(0);
                 inset.setPaddingRelative(start, 0, end, 0);
                 stripContents.add(inset);
                 childPlacement.width = LinearLayout.LayoutParams.MATCH_PARENT;

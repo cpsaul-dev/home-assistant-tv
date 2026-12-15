@@ -121,8 +121,7 @@ final class KettlePanel {
     }
 
     private LinearLayout controlRow() {
-        var row = new LinearLayout(activity);
-        row.setBaselineAligned(false);
+        var row = new NordicPanel.EqualHeightRow(activity);
         var placement = new LinearLayout.LayoutParams(-1, -2);
         placement.bottomMargin = Math.round(6 * activity.getResources().getDisplayMetrics().density);
         panel.content.addView(row, placement);

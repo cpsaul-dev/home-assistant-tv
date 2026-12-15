@@ -81,7 +81,6 @@
     <string name="robot_water_short">Water</string>
     <string name="robot_filter">Filter</string>
     <string name="robot_bin">Dustbin</string>
-    <string name="robot_more">More options</string>
     <string name="robot_schedule_action">Schedule</string>
     <string name="robot_map_action">Map</string>
     <string name="robot_consumables">Consumables</string>

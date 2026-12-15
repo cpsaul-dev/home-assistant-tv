@@ -28,7 +28,7 @@ Marca cada control aplicable como **Pasa**, **Falla**, **Bloqueado** o **No apli
 - [ ] En Mi Kettle, con móvil estrecho y tablet, alterna ambos modos y desplaza la ficha. Las píldoras conservan tamaño y margen interior, el texto queda en una línea con el tamaño estándar y **Volver** permanece fijo abajo. Con letra grande, iconos y texto se leen completos.
 - [ ] Selecciona un perfil de temperatura y mueve el deslizador. El relleno termina en el centro del indicador, que se alinea con el perfil seleccionado cuando todos están en una fila. El icono recibe el subrayado al instante, solo se pueden elegir temperaturas admitidas y un ajuste rechazado restaura el valor confirmado.
 - [ ] En Tomasa, abre la ficha con una lectura lenta y simula un fallo breve al refrescar. La tarjeta conserva su tamaño, posición, último estado conocido y selección, sin parpadeos.
-- [ ] En Tomasa, verifica la cabecera con Atrás, nombre centrado, menú y estado. Batería, Agua, Filtro y Depósito caben en una fila con sus lecturas reales. Comprueba un modelo sin sensor de filtro y abre **Consumibles** desde el menú.
+- [ ] En Tomasa, verifica el nombre centrado, el estado y Volver en el pie. Batería, Agua, Filtro y Depósito muestran iconos y lecturas completas. Comprueba un modelo sin sensor de filtro y abre **Consumibles** al final de la ficha.
 - [ ] En un robot con cuatro modos, verifica una sola fila de cuatro botones de igual tamaño, iconos encima del texto y una única selección. Envía cada cambio y comprueba la opción exacta de Home Assistant. Con menos modos, ofrece solo los disponibles y conserva la lectura del modo actual cuando el control esté fuera de servicio.
 - [ ] Cambia entre Todo, Habitaciones y Zonas y selecciona sus destinos. Comprueba 1×, 2× y 3× según el modelo. Pasadas y Potencia se apilan en filas independientes. En Potencia, las etiquetas coinciden con las posiciones y la pista se oculta en Solo fregar.
 - [ ] En modos de fregado, verifica las entidades globales de volumen de agua, humedad de mopa o nivel numérico disponibles. El deslizador respeta los niveles de Home Assistant, bloquea otro envío mientras se confirma y descarta un gesto cancelado. Repite con un robot que no exponga el control de agua.
@@ -285,7 +285,7 @@ En una copia aislada de la misma versión en el Streamer, Xiaomi Home abrió los
 
 ## Hogar 0.3.38 · Filas de categorías y sensores
 
-- [ ] En un móvil con suficientes categorías y lecturas para desbordar la pantalla, deslizar ambas filas hasta cada extremo. El área de desplazamiento llega a los bordes, las pastillas se dibujan sin degradado lateral y la primera y la última se ven completas en su extremo del recorrido.
+- [ ] En un móvil con suficientes categorías y lecturas para desbordar la pantalla, deslizar ambas filas hasta cada extremo. El área de desplazamiento llega a los bordes. Las pastillas entran y salen al desplazar con un fundido suave en el borde físico, y la primera y la última se ven completas en su extremo del recorrido. La fila conserva la posición al soltar.
 
 
 ## Hogar 0.3.39 · Habitaciones, Tomasa y Mi Kettle
@@ -399,3 +399,16 @@ La compilación de lanzamiento, Lint, las 18 pruebas unitarias y la verificació
 - [ ] Comprobar la superficie de Mapa y del selector de hora en ambos modos.
 - [x] En modo claro y oscuro, las tarjetas y las confirmaciones de Automatizaciones son crema y se conserva visible el paisaje de Hogar.
 - [ ] Abrir una ficha de enchufe desde el acceso rápido de Inicio y verificar el contraste con el panel del launcher.
+
+
+## Hogar 0.3.49 · Revisión integral de interfaz
+
+- [x] En el móvil emulado, Tomasa mostró el título sin controles en la cabecera, los cuatro indicadores, las acciones y Volver fijo al desplazar. Consumibles abrió desde el final de la ficha.
+- [x] Los cuatro modos de Tomasa conservaron el mismo ancho y alto en móvil y tablet con letra al 125 %. Consumibles abrió en ambos perfiles.
+- [ ] Abrir Programar y Mapa con datos del robot real.
+- [x] Mi Kettle conservó la superficie crema, Volver y ambos modos del mismo tamaño en móvil oscuro y tablet clara.
+- [x] Integraciones, Automatizaciones y la confirmación de ejecución abrieron en el móvil emulado. El mando alcanzó Automatizaciones y restauró el foco al regresar de las fichas del hervidor y del robot.
+- [ ] Comprobar alturas por fila de Integraciones y Automatizaciones con títulos largos y letra ampliada.
+- [x] Sensores y categorías se desplazaron en ambas direcciones desde las pastillas y conservaron los elementos visibles tras soltar. Habitaciones abrió desde fuera de las filas y cerró con Atrás.
+- [x] Se alcanzaron ambos extremos de las dos filas con el gesto iniciado dentro de Hogar. Primera y última pastilla quedaron enteras y la posición se mantuvo tras soltar. Android conserva el gesto Atrás en la zona reservada del sistema.
+- [x] Streamer con APK firmada. Sensores y Dispositivos conservaron el mismo margen de 16 px. El foco conservó el fondo oscuro de las pastillas y Habitaciones desplazó seis tarjetas sin alterar su tamaño.

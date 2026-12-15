@@ -1131,8 +1131,8 @@ public class HomeActivity extends ComponentActivity {
                         && entityGrid != null && entityGrid.isAttachedToWindow() && devicePanel != null
                         && !dashboardDragMode && (swipeToCloseRooms != null
                         || ((phone || devicePanel.isRoomSwipeAtEdge(event.getRawX(), fromLeft))
-                        && !stripConsumesRoomSwipe(categoryStrip, event, -roomSwipeDirection)
-                        && !stripConsumesRoomSwipe(sensorStrip, event, -roomSwipeDirection)));
+                        && !stripConsumesRoomSwipe(categoryStrip, event)
+                        && !stripConsumesRoomSwipe(sensorStrip, event)));
             }
             case MotionEvent.ACTION_MOVE -> {
                 if (roomSwipeCaptured) return true;
@@ -1175,8 +1175,9 @@ public class HomeActivity extends ComponentActivity {
         return super.dispatchTouchEvent(event);
     }
 
-    private boolean stripConsumesRoomSwipe(android.widget.HorizontalScrollView strip, MotionEvent event, int scrollDirection) {
-        if (strip == null || !strip.isShown() || !strip.canScrollHorizontally(scrollDirection)) return false;
+    private boolean stripConsumesRoomSwipe(android.widget.HorizontalScrollView strip, MotionEvent event) {
+        if (strip == null || !strip.isShown()
+                || (!strip.canScrollHorizontally(-1) && !strip.canScrollHorizontally(1))) return false;
         int[] location = new int[2];
         strip.getLocationOnScreen(location);
         var bounds = new android.graphics.Rect(location[0], location[1],
