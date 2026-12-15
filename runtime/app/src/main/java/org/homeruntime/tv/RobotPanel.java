@@ -45,7 +45,7 @@ final class RobotPanel {
     private static final int SEGMENT_INSET = 2;
 
     private record Caption(String text, int color, int icon) {}
-    private record TankTile(TextView value, int label, int icon) {}
+    private record TankTile(TextView value, int icon) {}
 
     private final HomeActivity activity;
     private final HomeAssistant connection;
@@ -54,6 +54,7 @@ final class RobotPanel {
     private final BooleanSupplier connected;
     private final Runnable changed;
     private final Dialog dialog;
+    private final boolean fullPage;
     private final LinearLayout content;
     private final TextView state;
     private final TextView battery;
@@ -72,7 +73,6 @@ final class RobotPanel {
     private final Map<Integer, Button> passes = new LinkedHashMap<>();
     private final EnumMap<RobotVacuum.CleaningMode, Button> modes = new EnumMap<>(RobotVacuum.CleaningMode.class);
     private final TextView modeHeading;
-    private final LinearLayout modeRow;
     private final LinearLayout powerSection;
     private final LinearLayout waterSection;
     private final SeekBar water;
@@ -143,10 +143,13 @@ final class RobotPanel {
         primary = visual.primary;
         statusFill = visual.successSurface;
         statusInk = visual.successText;
-        dialog = new Dialog(themed);
+        fullPage = activity.isPhoneClient() && !activity.isQuickHome();
+        dialog = fullPage ? MobileDevicePage.dialog(themed) : new Dialog(themed);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         content = column();
-        content.setPadding(dp(10), dp(HomeVisual.SECTION_GAP), dp(10), dp(HomeVisual.CONTROL_GAP));
+        int inset = dp(fullPage ? HomeVisual.PAGE_INSET : 10);
+        content.setPadding(inset, dp(fullPage ? HomeVisual.CONTROL_GAP : HomeVisual.SECTION_GAP),
+                inset, dp(HomeVisual.CONTROL_GAP));
         var heading = text(HomeVisual.TITLE_SP, true);
         heading.setText(device.label().isBlank() ? activity.getString(R.string.robot_title) : device.label());
         heading.setGravity(Gravity.CENTER);
@@ -168,10 +171,12 @@ final class RobotPanel {
         stats.setBackground(shape(tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
         battery = stat(stats);
         tanks.put(RobotVacuum.Tank.WATER,
-                new TankTile(stat(stats), R.string.robot_water_short, R.drawable.ic_robot_water));
+                new TankTile(stat(stats), R.drawable.ic_robot_water));
+        tanks.put(RobotVacuum.Tank.SOAP,
+                new TankTile(stat(stats), R.drawable.ic_robot_detergent));
         filter = stat(stats);
         tanks.put(RobotVacuum.Tank.WASTE,
-                new TankTile(stat(stats), R.string.robot_bin, R.drawable.ic_robot_waste));
+                new TankTile(stat(stats), R.drawable.ic_robot_waste));
         add(stats, HomeVisual.CONTROL_GAP);
 
         var area = section(R.string.robot_cleaning_area, R.drawable.ic_robot_pin);
@@ -192,7 +197,7 @@ final class RobotPanel {
 
         var modesSection = section(R.string.robot_cleaning_mode, R.drawable.ic_robot_broom);
         modeHeading = (TextView) modesSection.getChildAt(0);
-        modeRow = row();
+        var modeRow = new NordicPanel.EqualHeightRow(themed);
         modesSection.addView(modeRow, new LinearLayout.LayoutParams(-1, -2));
         for (var mode : RobotVacuum.CleaningMode.values()) addMode(modeRow, mode);
 
@@ -327,18 +332,15 @@ final class RobotPanel {
         start = button(activity.getText(R.string.robot_start), true);
         start.setOnClickListener(view -> startCleaning());
         add(start, 10);
-        var actions = row();
+        var actions = new NordicPanel.EqualHeightRow(themed);
         dock = action(actions, R.string.robot_to_base, RobotVacuum.Command.DOCK);
         locate = action(actions, R.string.robot_locate, RobotVacuum.Command.LOCATE);
         var tools = new RobotToolsPanel(activity, connection, device, worker, connected);
-        var toolsRow = row();
+        var toolsRow = new NordicPanel.EqualHeightRow(themed);
         tool(toolsRow, R.string.robot_schedule_action, R.drawable.ic_robot_calendar, tools::openSchedule);
         tool(toolsRow, R.string.robot_map_action, R.drawable.ic_robot_map, tools::openMaps);
         add(toolsRow, 8);
         add(actions, 8);
-        var consumables = button(activity.getText(R.string.robot_consumables), false);
-        consumables.setOnClickListener(view -> showConsumables());
-        add(consumables, HomeVisual.CONTROL_GAP);
         feedback = text(13, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         feedback.setVisibility(View.GONE);
@@ -359,12 +361,20 @@ final class RobotPanel {
         scroll.setFadingEdgeLength(dp(HomeVisual.SECTION_GAP));
         scroll.addView(content);
         var shell = column();
+        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        var back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
+        if (fullPage) {
+            MobileDevicePage.addFooter(shell, back, visual);
+            dialog.setContentView(shell);
+            MobileDevicePage.show(dialog, shell, visual);
+            load(null);
+            return;
+        }
         shell.setBackground(shape(surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
         shell.setClipToOutline(true);
-        shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         var footer = new LinearLayout.LayoutParams(-1, -2);
         footer.setMargins(dp(10), 0, dp(10), dp(6));
-        shell.addView(NordicPanel.backButton(activity, visual, view -> dialog.dismiss()), footer);
+        shell.addView(back, footer);
         dialog.setContentView(shell);
         var window = dialog.getWindow();
         if (window != null) {
@@ -519,7 +529,7 @@ final class RobotPanel {
         tanks.forEach((tank, tile) -> {
             String value = observation == null ? "—" : observation.tank(activity, tank, false);
             String compact = observation == null ? "—" : observation.tank(activity, tank, true);
-            updateStat(tile.value(), tile.label(), tile.icon(), compact);
+            updateStat(tile.value(), tank.label, tile.icon(), compact);
             String description = activity.getString(R.string.robot_tank_value, activity.getString(tank.label), value);
             if (!android.text.TextUtils.equals(tile.value().getContentDescription(), description)) {
                 tile.value().setContentDescription(description);
@@ -768,6 +778,7 @@ final class RobotPanel {
         button.setOnClickListener(view -> load(() -> connection.controlRobot(device.id(), command, null)));
         var placement = slot();
         if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
+        placement.height = -2;
         row.addView(button, placement);
         return button;
     }
@@ -780,6 +791,7 @@ final class RobotPanel {
         control.setOnClickListener(view -> openTool(open));
         var placement = slot();
         if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
+        placement.height = -2;
         row.addView(control, placement);
     }
 
@@ -787,11 +799,11 @@ final class RobotPanel {
         if (busy || toolsOpen || !connected.getAsBoolean()) return;
         toolsOpen = true;
         handler.removeCallbacks(poll);
-        RobotToolsPanel.setCovered(dialog, true);
+        if (!fullPage) RobotToolsPanel.setCovered(dialog, true);
         open.accept(() -> {
             toolsOpen = false;
             if (dialog.isShowing() && !activity.isDestroyed()) {
-                RobotToolsPanel.setCovered(dialog, false);
+                if (!fullPage) RobotToolsPanel.setCovered(dialog, false);
                 handler.removeCallbacks(poll);
                 handler.postDelayed(poll, 400);
             }
@@ -840,7 +852,8 @@ final class RobotPanel {
         });
         modes.put(mode, button);
         var placement = slot();
-        if (row.getChildCount() != 0) placement.setMarginStart(dp(3));
+        if (row.getChildCount() != 0) placement.setMarginStart(dp(4));
+        placement.height = -2;
         row.addView(button, placement);
     }
 
@@ -891,7 +904,7 @@ final class RobotPanel {
     }
 
     private void decorateSection(LinearLayout section) {
-        section.setPadding(dp(6), dp(5), dp(6), dp(5));
+        if (!fullPage) section.setPadding(dp(6), dp(5), dp(6), dp(5));
     }
 
     private LinearLayout column() {
@@ -908,13 +921,23 @@ final class RobotPanel {
         }
         var view = text(10, false);
         view.setGravity(Gravity.CENTER);
-        view.setPaddingRelative(dp(3), dp(7), dp(3), dp(7));
+        int padding = dp(fullPage ? 4 : 7);
+        view.setPaddingRelative(dp(3), padding, dp(3), padding);
         row.addView(view, new LinearLayout.LayoutParams(0, -2, 1));
         return view;
     }
 
     private void updateStat(TextView view, int title, int icon, String value) {
-        iconLabel(view, value, icon, 12);
+        if (fullPage) {
+            if (view.getTag() == null) {
+                var glyph = drawable(icon, 14);
+                glyph.setTint(ink);
+                view.setCompoundDrawablesRelative(null, glyph, null, null);
+                view.setCompoundDrawablePadding(dp(2));
+                view.setTag(icon);
+            }
+            NordicPanel.updateText(view, value);
+        } else iconLabel(view, value, icon, 12);
         var description = activity.getString(R.string.robot_status_inline, activity.getString(title), value);
         if (!android.text.TextUtils.equals(view.getContentDescription(), description)) {
             view.setContentDescription(description);
@@ -925,22 +948,6 @@ final class RobotPanel {
         var glyph = AppCompatResources.getDrawable(themed, resource).mutate();
         glyph.setBounds(0, 0, dp(size), dp(size));
         return glyph;
-    }
-
-    private void showConsumables() {
-        var details = new Dialog(themed);
-        details.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        var panel = new NordicPanel(activity, R.string.robot_consumables, true);
-        for (var tank : RobotVacuum.Tank.values()) {
-            String reading = observation == null ? "—" : observation.tank(activity, tank, false);
-            panel.status().setText(activity.getString(R.string.robot_tank_value,
-                    activity.getString(tank.label), reading));
-        }
-        String reading = observation == null ? "" : observation.filterLife();
-        panel.status().setText(activity.getString(R.string.robot_tank_value, activity.getString(R.string.robot_filter),
-                reading.isEmpty() ? "—" : reading));
-        panel.compactAction(panel.content, R.string.setup_guide_back, ignored -> details.dismiss());
-        panel.showCompactDialog(details);
     }
 
     private Button button(CharSequence label, boolean primary) {

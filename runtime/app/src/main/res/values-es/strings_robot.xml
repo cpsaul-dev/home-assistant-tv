@@ -78,12 +78,9 @@
     <string name="robot_map_zoom_in">Acercar</string>
     <string name="robot_map_zoom_out">Alejar</string>
     <string name="robot_battery_short">Batería</string>
-    <string name="robot_water_short">Agua</string>
     <string name="robot_filter">Filtro</string>
-    <string name="robot_bin">Depósito</string>
     <string name="robot_schedule_action">Programar</string>
     <string name="robot_map_action">Mapa</string>
-    <string name="robot_consumables">Consumibles</string>
     <string name="robot_mop_water">Cantidad de agua</string>
     <string name="robot_water_low">Baja</string>
     <string name="robot_water_medium">Media</string>

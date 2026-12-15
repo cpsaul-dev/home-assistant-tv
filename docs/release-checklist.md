@@ -412,3 +412,16 @@ La compilación de lanzamiento, Lint, las 18 pruebas unitarias y la verificació
 - [x] Sensores y categorías se desplazaron en ambas direcciones desde las pastillas y conservaron los elementos visibles tras soltar. Habitaciones abrió desde fuera de las filas y cerró con Atrás.
 - [x] Se alcanzaron ambos extremos de las dos filas con el gesto iniciado dentro de Hogar. Primera y última pastilla quedaron enteras y la posición se mantuvo tras soltar. Android conserva el gesto Atrás en la zona reservada del sistema.
 - [x] Streamer con APK firmada. Sensores y Dispositivos conservaron el mismo margen de 16 px. El foco conservó el fondo oscuro de las pastillas y Habitaciones desplazó seis tarjetas sin alterar su tamaño.
+
+## Hogar 0.3.50 · Pantallas de dispositivo en móvil
+
+El hervidor y Tomasa pasan a pantalla completa en teléfono. La referencia de colores y controles sigue en la [guía de fichas](design/fichas-hogar.md). Los estados, capacidades y servicios de Home Assistant se comparten con las fichas de tablet y TV.
+
+- [x] En teléfono emulado, ambas pantallas cubrieron el fondo y respetaron las barras del sistema. Volver quedó fijo al desplazar y Atrás devolvió a Inicio.
+- [x] En teléfono a 320 dp, con letra al 130 %, los selectores de zona, modo y pasadas de Tomasa y el de calentamiento de Mi Kettle mantuvieron sus opciones alineadas. Las etiquetas largas se ajustaron en varias líneas.
+- [x] Tomasa mostró las cinco lecturas juntas, incluido el detergente. Se comprobó la apertura de Programar y Mapa con datos simulados y que A la base y Localizar siguieran visibles.
+- [x] El servidor simulado recibió y confirmó el nuevo modo de calentamiento.
+- [x] En tablet emulada con letra al 125 %, ambas fichas conservaron la presentación de burbuja y el retorno a Inicio.
+- [ ] Revalidar en hardware Android TV el foco de mando con la nueva banda de cinco lecturas.
+
+La compilación de depuración y producción, Lint y 20 pruebas unitarias pasaron. Las lecturas y los controles se probaron con un servidor ficticio.

@@ -52,13 +52,14 @@ final class KettlePanel {
         this.connected = connected;
         this.quickHome = quickHome;
         kettle = device.kettle();
-        dialog = new Dialog(activity);
+        boolean fullPage = activity.isPhoneClient() && !quickHome;
+        dialog = fullPage ? MobileDevicePage.dialog(activity) : new Dialog(activity);
         var configuration = activity.getResources().getConfiguration();
         boolean touchLayout = !quickHome
                 && (configuration.uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
                     != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
         if (touchLayout) {
-            sheet = new KettleSheet(activity, dialog, this::changeSetting);
+            sheet = new KettleSheet(activity, dialog, fullPage, this::changeSetting);
             panel = null;
             temperature = null;
             telemetry = null;

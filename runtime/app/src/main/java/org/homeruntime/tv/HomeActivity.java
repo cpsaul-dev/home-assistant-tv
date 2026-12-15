@@ -650,7 +650,7 @@ public class HomeActivity extends ComponentActivity {
                 == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
     }
 
-    private boolean isPhoneClient() {
+    boolean isPhoneClient() {
         return !isTvClient() && getResources().getConfiguration().smallestScreenWidthDp < 600;
     }
 

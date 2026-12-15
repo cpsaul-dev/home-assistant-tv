@@ -40,6 +40,8 @@ final class KettleSheet {
     private final HomeActivity activity;
     private final HomeVisual visual;
     private final Dialog dialog;
+    private final boolean fullPage;
+    private final LinearLayout sheet;
     private final BiConsumer<Kettle.Control, Object> change;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final TextView connection;
@@ -52,23 +54,27 @@ final class KettleSheet {
     private int statusMessage;
     private int connectionLabel;
 
-    KettleSheet(HomeActivity activity, Dialog dialog, BiConsumer<Kettle.Control, Object> change) {
+    KettleSheet(HomeActivity activity, Dialog dialog, boolean fullPage, BiConsumer<Kettle.Control, Object> change) {
         this.activity = activity;
         visual = HomeVisual.cream(activity);
         this.dialog = dialog;
+        this.fullPage = fullPage;
         this.change = change;
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
-        LinearLayout sheet = column();
-        sheet.setBackground(shape(visual.surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
-        sheet.setClipToOutline(true);
+        sheet = column();
+        if (!fullPage) {
+            sheet.setBackground(shape(visual.surface, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
+            sheet.setClipToOutline(true);
+        }
         var scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(dp(14));
         sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout body = column();
-        body.setPadding(dp(SHEET_SIDE_PADDING), dp(14), dp(SHEET_SIDE_PADDING), dp(4));
+        int inset = dp(fullPage ? HomeVisual.PAGE_INSET : SHEET_SIDE_PADDING);
+        body.setPadding(inset, dp(fullPage ? HomeVisual.CONTROL_GAP : 14), inset, dp(4));
         scroll.addView(body);
 
         TextView title = text(R.string.kettle_sheet_title, HomeVisual.TITLE_SP, false);
@@ -77,13 +83,13 @@ final class KettleSheet {
         centered(body, title, 0);
         connection = text(0, 13, false);
         connection.setPaddingRelative(dp(12), dp(5), dp(12), dp(5));
-        connection.setMinHeight(dp(36));
+        connection.setMinHeight(dp(fullPage ? 28 : 36));
         connection.setGravity(Gravity.CENTER);
         connection.setCompoundDrawablePadding(dp(6));
         connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        centered(body, connection, 9);
-        centered(body, text(R.string.kettle_sheet_current_temperature, 14, false), 9);
-        temperature = text(0, 48, false);
+        centered(body, connection, fullPage ? 4 : 9);
+        centered(body, text(R.string.kettle_sheet_current_temperature, 14, false), HomeVisual.CONTROL_GAP);
+        temperature = text(0, fullPage ? 42 : 48, false);
         temperature.setTypeface(HomeVisual.DISPLAY);
         centered(body, temperature, 1);
 
@@ -114,13 +120,20 @@ final class KettleSheet {
         add(body, status, 6);
 
         Button back = NordicPanel.backButton(activity, visual, view -> dialog.dismiss());
-        var footer = new LinearLayout.LayoutParams(-1, -2);
-        footer.setMargins(dp(SHEET_SIDE_PADDING), 0, dp(SHEET_SIDE_PADDING), dp(6));
-        sheet.addView(back, footer);
+        if (fullPage) MobileDevicePage.addFooter(sheet, back, visual);
+        else {
+            var footer = new LinearLayout.LayoutParams(-1, -2);
+            footer.setMargins(inset, 0, inset, dp(6));
+            sheet.addView(back, footer);
+        }
         dialog.setContentView(sheet);
     }
 
     void show() {
+        if (fullPage) {
+            MobileDevicePage.show(dialog, sheet, visual);
+            return;
+        }
         var window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -201,9 +214,10 @@ final class KettleSheet {
     private Button modeButton(HeatingMode choice) {
         Button button = heatingModeControl();
         var screen = activity.getResources().getConfiguration();
-        boolean inline = screen.fontScale <= 1.3f && screen.screenWidthDp >= 420;
+        boolean inline = fullPage ? screen.fontScale <= 1.2f && screen.screenWidthDp >= 380
+                : screen.fontScale <= 1.3f && screen.screenWidthDp >= 420;
         button.setPaddingRelative(dp(8), dp(4), dp(8), dp(4));
-        button.setMaxLines(2);
+        if (!fullPage) button.setMaxLines(2);
         button.setText(choice.label());
         var icon = AppCompatResources.getDrawable(activity, choice.icon()).mutate();
         icon.setBounds(0, 0, dp(18), dp(18));

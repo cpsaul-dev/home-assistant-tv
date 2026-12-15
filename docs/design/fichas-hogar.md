@@ -3,6 +3,7 @@
 - Parte de la referencia aprobada para la ficha concreta. Enumera las acciones visibles y revisa ese inventario antes de añadir otro botón.
 - En Tomasa, Mi Kettle, Automatizaciones y Enchufe usa crema y azul marino dentro de Hogar en ambos modos del sistema. Automatizaciones conserva el paisaje de Hogar detrás de sus tarjetas y el enchufe del acceso rápido usa la paleta del launcher. Distingue selección, foco y deshabilitado también en escala de grises.
 - Usa superficies tonales suaves y bordes discretos. Mantén juntos los controles relacionados y evita repetir etiquetas o encerrar cada elemento en otra tarjeta.
+- En teléfono, Tomasa y Mi Kettle abren una pantalla crema a tamaño completo. Respeta las barras del sistema, deja Volver en un pie fijo y desplaza verticalmente el contenido. Tablet y Android TV usan su presentación de ficha.
 - Da prioridad visual a la acción principal. Mantén las acciones secundarias de una misma fila con igual anchura, altura y radio.
 - Usa márgenes de 8–12 dp entre secciones, iconos de 20–24 dp en acciones y áreas táctiles de al menos 48 dp. Ajusta las etiquetas antes de comprimir botones. Conserva el nombre completo en la descripción accesible si introduces un texto abreviado.
 - Comprueba que Atrás sigue accesible al desplazar. Verifica una pantalla estrecha, una tablet, tema claro y oscuro, y letra ampliada. Usa capturas con datos de prueba.
