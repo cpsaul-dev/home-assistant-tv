@@ -492,3 +492,9 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [x] Verificar con pruebas unitarias que la proximidad requiere dos muestras fuertes, tolera una lectura débil aislada y caduca a los 15 segundos sin señal fuerte.
 - [ ] En un móvil físico, calibrar en la puerta, confirmar que no hay aviso a distancia y comprobar la vuelta tras alejarse. Probar confirmación biométrica con señal reciente, antigua y ausente, y cancelar al salir de Hogar.
 - [ ] Comprobar la continuidad visual y los avisos al cambiar de Wi-Fi a datos mientras Hogar está en segundo plano en el móvil físico.
+
+## Hogar 0.3.58 · Selector de temperatura de Mi Kettle
+
+- [x] Con los cuatro preajustes en una fila en el móvil emulado, comprobar que el tirador queda bajo el preajuste seleccionado y que ambas pistas conservan sus márgenes. Tocar el deslizador bajo cada preajuste y comprobar que el servidor simulado recibe 40, 60, 75 y 85 °C.
+- [ ] En un móvil físico, verificar que el aviso BLE de la cerradura aparece al acercarse y se retira al alejarse. Desde lejos, comprobar que Hogar pide huella y confirmación y que cancelar evita la apertura.
+- [ ] En un móvil físico, comprobar que las tarjetas no desaparecen ni parpadean al pasar de Wi-Fi a 5G, cambiar de pantalla o cerrar una ficha.

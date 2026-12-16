@@ -49,6 +49,7 @@ final class KettleSheet {
     private final TextView status;
     private final Map<HeatingMode, Button> modes = new LinkedHashMap<>();
     private final Map<HeatingPreset, PresetTile> presets = new EnumMap<>(HeatingPreset.class);
+    private LinearLayout singlePresetRow;
     private final Slider heatingTemperature;
     private final Slider duration;
     private int statusMessage;
@@ -240,6 +241,7 @@ final class KettleSheet {
             float gutter = (columns - count) / 2f;
             var row = new LinearLayout(activity);
             row.setBaselineAligned(false);
+            if (count == available.length) singlePresetRow = row;
             add(card, row, start == 0 ? 2 : 4);
             if (gutter > 0) row.addView(new Space(activity), new LinearLayout.LayoutParams(0, -1, gutter));
             for (int position = start; position < start + count; position++) {
@@ -336,6 +338,7 @@ final class KettleSheet {
         private final LinearLayout readout;
         private final TextView value;
         private final SeekBar bar;
+        private final int trackInset = dp(HomeVisual.CONTROL_GAP);
         private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Runnable commit = this::commitDraft;
         private double[] stops = {};
@@ -361,17 +364,25 @@ final class KettleSheet {
             if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) add(card, readout, 8);
 
             bar = new SeekBar(activity) {
+                @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                    int width = right - left;
+                    int height = bottom - top;
+                    boolean newPadding = alignWithPresets(width);
+                    super.onLayout(changed, left, top, right, bottom);
+                    if (newPadding) super.onSizeChanged(width, height, width, height);
+                }
+
                 @Override protected synchronized void onDraw(Canvas canvas) {
                     var thumb = getThumb().getBounds();
-                    float left = getPaddingLeft();
-                    float right = getWidth() - getPaddingRight();
+                    float left = trackInset;
+                    float right = getWidth() - trackInset;
                     float centerY = thumb.exactCenterY() + getPaddingTop();
                     float halfHeight = dp(4) / 2f;
                     trackPaint.setColor(visual.border);
                     canvas.drawRoundRect(left, centerY - halfHeight, right, centerY + halfHeight,
                             halfHeight, halfHeight, trackPaint);
                     if (showThumb) {
-                        float centerX = thumb.exactCenterX() + left - getThumbOffset();
+                        float centerX = thumb.exactCenterX() + getPaddingLeft() - getThumbOffset();
                         float origin = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL ? right : left;
                         trackPaint.setColor(visual.primary);
                         canvas.drawRoundRect(Math.min(origin, centerX), centerY - halfHeight,
@@ -391,8 +402,7 @@ final class KettleSheet {
                 }
             };
             bar.setContentDescription(activity.getString(label));
-            int inset = dp(HomeVisual.CONTROL_GAP);
-            bar.setPaddingRelative(inset, 0, inset, 0);
+            bar.setPaddingRelative(trackInset, 0, trackInset, 0);
             bar.setTickMark(null);
             bar.setProgressDrawable(null);
             var thumb = shape(visual.primary, 12, visual.surface);
@@ -423,11 +433,42 @@ final class KettleSheet {
             unit = attributes.optString("unit_of_measurement");
             confirmed = desired instanceof Double number ? number
                     : entity != null && Kettle.available(entity) ? entity.optDouble("state") : Double.NaN;
-            stops = Kettle.numberSettings(control, entity);
+            double[] nextStops = Kettle.numberSettings(control, entity);
+            if (!java.util.Arrays.equals(stops, nextStops)) bar.requestLayout();
+            stops = nextStops;
             bar.setMax(Math.max(0, stops.length - 1));
             bar.setKeyProgressIncrement(1);
             bar.setEnabled(responding && Double.isFinite(confirmed) && stops.length > 1);
             showConfirmed();
+        }
+
+        private boolean alignWithPresets(int width) {
+            int left = trackInset;
+            int right = trackInset;
+            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && "°C".equals(unit)
+                    && singlePresetRow != null && singlePresetRow.getWidth() == width && width > 0
+                    && stops.length > 0) {
+                var first = presetAt(stops[0]);
+                var last = presetAt(stops[stops.length - 1]);
+                if (first != null && last != null) {
+                    int firstCenter = first.getLeft() + first.getWidth() / 2;
+                    int lastCenter = last.getLeft() + last.getWidth() / 2;
+                    // The tiles and seek bar share a parent and width. A single supported temperature
+                    // uses its own center, even when the device cannot accept any other preset.
+                    left = Math.min(firstCenter, lastCenter);
+                    right = width - Math.max(firstCenter, lastCenter);
+                }
+            }
+            if (bar.getPaddingLeft() == left && bar.getPaddingRight() == right) return false;
+            bar.setPadding(left, 0, right, 0);
+            return true;
+        }
+
+        private PresetTile presetAt(double degrees) {
+            for (HeatingPreset preset : HeatingPreset.values()) {
+                if (preset.degrees == degrees) return presets.get(preset);
+            }
+            return null;
         }
 
         private int nearestAllowed(double reading) {
