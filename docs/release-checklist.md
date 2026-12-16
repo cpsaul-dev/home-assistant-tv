@@ -514,3 +514,9 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 
 - [ ] En un móvil con una cerradura Bluetooth calibrada, añadir Proximidad Bluetooth al bloque «Cuándo» y guardar. Comprobar el disparador de evento en Home Assistant. Acercarse, tocar el aviso y confirmar con biometría. Verificar que se ejecuta la acción elegida y que cancelar la biometría no envía el evento.
 - [ ] Comparar el estado de Tomasa en Hogar y Dreamehome durante el retorno, secado y carga. Verificar tanto la ficha como la tarjeta de Inicio.
+
+## Hogar 0.3.62 · Confirmación a distancia y trazas
+
+- [x] Con huella y cerradura simuladas en el emulador, tocar el extremo de la barra dejó el botón desactivado. Deslizar hasta el final habilitó el botón y pulsarlo envió una sola orden `lock.open`.
+- [x] Compilación, lint y pruebas unitarias.
+- [ ] En un móvil físico, verificar Bluetooth y ubicación activada o denegada. En Home Assistant, contrastar las trazas de una condición cumplida y otra incumplida. Comprobar la ruta NFC y el acceso al navegador con la sesión real.

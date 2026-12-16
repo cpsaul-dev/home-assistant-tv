@@ -33,6 +33,9 @@ final class AutomationEditor {
     private final android.os.Handler listUpdates = new android.os.Handler(android.os.Looper.getMainLooper());
     private static final long LIST_REFRESH_MS = 20_000;
     private boolean loaded;
+    private record TriggerKind(boolean automatic, long validUntil) {}
+    private final java.util.Map<String, TriggerKind> triggerKinds = new java.util.HashMap<>();
+    private boolean runInProgress;
     private String lastSavedId = "";
 
     AutomationEditor(HomeActivity activity, HomeAssistant assistant, Executor worker, Runnable back) {
@@ -166,9 +169,22 @@ final class AutomationEditor {
                 for (var entry : entries) {
                     if (!HomeAssistant.isAutomation(entry.id())) continue;
                     try {
-                        var triggers = entry.configId().isEmpty() ? null : configuredTriggers(assistant.automationConfig(entry.configId()));
-                        if (triggers == null) unclassifiedEntries.add(entry);
-                        else (triggers.length() == 0 ? manualEntries : automaticEntries).add(entry);
+                        if (entry.configId().isEmpty()) {
+                            unclassifiedEntries.add(entry);
+                            continue;
+                        }
+                        long now = android.os.SystemClock.elapsedRealtime();
+                        var kind = triggerKinds.get(entry.configId());
+                        if (kind == null || now >= kind.validUntil()) {
+                            var triggers = configuredTriggers(assistant.automationConfig(entry.configId()));
+                            if (triggers == null) {
+                                unclassifiedEntries.add(entry);
+                                continue;
+                            }
+                            kind = new TriggerKind(triggers.length() != 0, now + 60_000);
+                            triggerKinds.put(entry.configId(), kind);
+                        }
+                        (kind.automatic() ? automaticEntries : manualEntries).add(entry);
                     } catch (java.io.IOException | JSONException error) {
                         if (lastManual.contains(entry.id())) manualEntries.add(entry);
                         else if (lastAutomatic.contains(entry.id())) automaticEntries.add(entry);
@@ -269,6 +285,7 @@ final class AutomationEditor {
         screen(R.string.home_automations, this::showList);
         status.setText(entry.label());
         if (!entry.configId().isEmpty()) {
+            panel.action(R.string.automation_trace, view -> activity.openAutomationTrace(entry.configId()));
             panel.action(R.string.home_edit_automations, view -> {
                 view.setEnabled(false);
                 var feedback = status;
@@ -300,14 +317,60 @@ final class AutomationEditor {
         confirmation.status().setText(entry.label());
         confirmation.action(R.string.home_automation_run, view -> {
             dialog.dismiss();
-            task(status, () -> {
-                assistant.triggerAutomation(entry.id());
-                return () -> updateListStatus(status, R.string.nfc_action_sent);
-            }, R.string.nfc_action_failed);
+            authorizeRun(entry, status);
         }).setFilterTouchesWhenObscured(true);
         var cancel = confirmation.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
         confirmation.showCompactDialog(dialog);
         cancel.requestFocus();
+    }
+
+    private void authorizeRun(HomeAssistant.AutomationEntity entry, TextView anchor) {
+        if (runInProgress) return;
+        runInProgress = true;
+        worker.execute(() -> {
+            JSONObject config = null;
+            if (!entry.configId().isEmpty()) try {
+                config = assistant.automationConfig(entry.configId());
+            } catch (java.io.IOException | JSONException unavailable) { }
+            var data = config;
+            activity.runOnUiThread(() -> {
+                runInProgress = false;
+                if (activity.isDestroyed() || !anchor.isAttachedToWindow()) return;
+                var draft = data == null ? null : editableControl(data);
+                boolean knownSafe = draft != null && switch (draft.service()) {
+                    case "lock.lock", "light.turn_on", "light.turn_off", "switch.turn_on", "switch.turn_off",
+                            "fan.turn_on", "fan.turn_off", "input_boolean.turn_on", "input_boolean.turn_off" -> true;
+                    default -> false;
+                };
+                Runnable run = () -> runAutomation(entry, anchor);
+                if (knownSafe) run.run();
+                else {
+                    String target = draft != null && HomeAssistant.isLock(draft.entity()) ? draft.entity() : "";
+                    var device = new HomeAssistant.Device(target, entry.label(), "", null, false);
+                    activity.authorizeSensitiveAction(assistant, device, R.string.home_automation_run,
+                            R.string.home_automation_run, run);
+                }
+            });
+        });
+    }
+
+    private void runAutomation(HomeAssistant.AutomationEntity entry, TextView anchor) {
+        if (runInProgress) return;
+        runInProgress = true;
+        worker.execute(() -> {
+            boolean sent = false;
+            try {
+                assistant.triggerAutomation(entry.id());
+                sent = true;
+            } catch (java.io.IOException | JSONException ignored) { }
+            boolean accepted = sent;
+            activity.runOnUiThread(() -> {
+                runInProgress = false;
+                if (activity.isDestroyed() || !anchor.isAttachedToWindow()) return;
+                updateListStatus(anchor, accepted ? R.string.automation_execution_requested : R.string.nfc_action_failed);
+                anchor.announceForAccessibility(anchor.getText());
+            });
+        });
     }
 
     private void chooseOption(int title, CharSequence[] labels, java.util.function.IntConsumer selected) {
@@ -384,6 +447,8 @@ final class AutomationEditor {
         var triggerEditor = config.has("use_blueprint") || starts == null ? null
                 : new AutomationTriggerEditor(activity, assistant, worker, catalog, panel, starts);
         if (triggerEditor == null) summarize(starts, "trigger", "platform");
+        section(R.string.automation_condition);
+        summarize(block(config, "conditions", "condition"), "condition", "condition");
         section(R.string.automation_then);
         summarize(block(config, "actions", "action"), "action", "service");
         panel.primaryAction(R.string.automation_save, view -> {
@@ -432,13 +497,25 @@ final class AutomationEditor {
         var triggers = new AutomationTriggerEditor(activity, assistant, worker, catalog, panel,
                 configuredTriggers(config));
         var existingConditions = block(config, "conditions", "condition");
-        boolean addCondition = existingConditions == null || existingConditions.length() == 0;
+        var existingState = existingConditions != null && existingConditions.length() == 1
+                ? existingConditions.optJSONObject(0) : null;
+        var conditionTarget = existingState != null && existingState.length() == 3
+                && "state".equals(existingState.optString("condition"))
+                && existingState.opt("state") instanceof String
+                ? catalog.stream().filter(entry -> entry.id().equals(existingState.optString("entity_id")))
+                        .findFirst().orElse(null) : null;
+        boolean editableCondition = conditionTarget != null || (existingConditions != null
+                ? existingConditions.length() == 0 : !config.has("conditions") && !config.has("condition"));
         section(R.string.automation_condition);
-        Picker condition = addCondition ? picker(R.string.automation_no_condition, catalog, true) : null;
+        Picker condition = editableCondition ? picker(R.string.automation_no_condition, catalog, true) : null;
         EditText requiredState = condition == null ? null : field(R.string.automation_required_state, false);
         if (condition != null) {
             requiredState.setVisibility(View.GONE);
             condition.changed = () -> requiredState.setVisibility(condition.value == null ? View.GONE : View.VISIBLE);
+            if (conditionTarget != null) {
+                condition.select(conditionTarget);
+                requiredState.setText(existingState.optString("state"));
+            }
         } else summarize(existingConditions, "condition", "condition");
         section(R.string.automation_target_device);
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
@@ -497,10 +574,14 @@ final class AutomationEditor {
                 updated.remove("trigger");
                 updated.remove("action");
                 if (!updated.has("mode")) updated.put("mode", "single");
-                if (condition != null && condition.value != null) {
+                if (condition != null) {
                     updated.remove("condition");
-                    updated.put("conditions", new JSONArray().put(new JSONObject().put("condition", "state")
-                            .put("entity_id", condition.value.id()).put("state", input(requiredState))));
+                    var conditions = new JSONArray();
+                    if (condition.value != null) {
+                        conditions.put(new JSONObject().put("condition", "state")
+                                .put("entity_id", condition.value.id()).put("state", input(requiredState)));
+                    }
+                    updated.put("conditions", conditions);
                 }
                 save(id, updated.put("alias", label).put("triggers", triggers.value()).put("actions", steps),
                         (Button) view, triggers.afterSave(label, this::show));
@@ -602,6 +683,7 @@ final class AutomationEditor {
         feedback.setText(R.string.automation_saving);
         task(feedback, () -> {
             assistant.saveAutomation(id, config);
+            triggerKinds.remove(id);
             return () -> {
                 lastSavedId = id;
                 after.run();

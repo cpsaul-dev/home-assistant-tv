@@ -299,33 +299,12 @@ final class NfcActions {
             toast(R.string.nfc_unknown);
             return;
         }
-        boolean confirm = action.tagId().isEmpty() ? action.confirm()
-                : tagBehavior.getBoolean(tagBehaviorKey(action.server(), action.tagId()), action.confirm());
-        if (confirm) {
-            confirmScan(action, false);
-        } else if (!action.tagId().isEmpty() || HomeAssistant.isLock(action.entity())) {
-            activity.checkNearHome(activity.nfcConnection(action.server()), near -> {
-                if (activity.isDestroyed() || !unlocked()) return;
-                if (near) execute(action);
-                else confirmScan(action, true);
-            });
-        } else execute(action);
-    }
-
-    private void confirmScan(Action action, boolean offerLocation) {
-        var dialog = new android.app.Dialog(activity);
-        prompt = dialog;
-        dialog.setOnDismissListener(ignored -> prompt = null);
-        var panel = new NordicPanel(activity, R.string.nfc_run, true);
-        panel.status().setText(activity.getString(R.string.nfc_run_question, action.label()));
-        var confirm = panel.action(R.string.nfc_run, view -> {
-            dialog.dismiss();
-            execute(action);
-        });
-        confirm.setFilterTouchesWhenObscured(true);
-        panel.action(R.string.setup_guide_back, view -> dialog.dismiss());
-        if (offerLocation) activity.addHomeLocationOptIn(panel);
-        panel.showDialog(dialog);
+        String lock = HomeAssistant.isLock(action.entity()) && action.tagId().isEmpty() && !action.confirm()
+                ? action.entity() : "";
+        var device = new HomeAssistant.Device(lock, action.label(), "", null, false);
+        activity.authorizeSensitiveAction(activity.nfcConnection(action.server()), device, R.string.nfc_run,
+                HomeAssistant.isLock(action.entity()) ? R.string.door_confirm_unlock : R.string.nfc_run,
+                () -> execute(action));
     }
 
     private boolean unlocked() {

@@ -125,7 +125,6 @@
     <string name="nfc_unknown">Esta etiqueta no está vinculada a esta conexión de Home Assistant.</string>
     <string name="nfc_created">Etiqueta vinculada.</string>
     <string name="nfc_run">Ejecutar acción</string>
-    <string name="nfc_run_question">¿Ejecutar %1$s?</string>
     <string name="nfc_unlock_screen">Configura un bloqueo seguro y desbloquea el móvil antes de acercarlo a la etiqueta.</string>
     <string name="nfc_action_sent">Acción enviada a Home Assistant.</string>
     <string name="nfc_action_failed">Home Assistant no pudo aceptar esta acción.</string>
@@ -363,4 +362,9 @@
     <string name="automation_nfc_unpair_message">¿Quitar el vínculo NFC de este móvil? Se conservarán el contenido de la etiqueta y el disparador de Home Assistant.</string>
     <string name="automation_nfc_unpaired">Etiqueta NFC desvinculada de este móvil.</string>
     <string name="automation_confirm_proximity">Confirmar automatización por cercanía</string>
+    <string name="door_remote_slide">Desliza hasta el final para habilitar el botón de confirmación</string>
+    <string name="home_lock_confirmed">Estado de la cerradura confirmado</string>
+    <string name="automation_trace">Ver traza en Home Assistant</string>
+    <string name="automation_trace_browser_missing">Necesitas un navegador para abrir la traza de Home Assistant.</string>
+    <string name="automation_execution_requested">Solicitud enviada. Abre la traza para ver el resultado.</string>
 </resources>
