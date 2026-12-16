@@ -17,9 +17,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import java.util.function.Consumer;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ImageSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
@@ -425,6 +422,7 @@ final class RobotPanel {
         title.setText(R.string.robot_cleaning_options);
         ViewCompat.setAccessibilityHeading(title, true);
         cleaningOptions.addView(title);
+        title.setTextSize(20);
         mapPreview = new ImageView(themed);
         mapPreview.setAdjustViewBounds(true);
         mapPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -439,8 +437,11 @@ final class RobotPanel {
         overview.addView(mapPreview, previewPlacement);
         showCleaningOptions = button(activity.getText(R.string.robot_cleaning_options), false);
         showCleaningOptions.setBackground(buttonBackground(false, true));
-        iconLabel(showCleaningOptions, activity.getString(R.string.robot_cleaning_options),
-                android.R.drawable.arrow_down_float, 16);
+        var expand = AppCompatResources.getDrawable(activity, R.drawable.ic_robot_expand).mutate();
+        expand.setTint(visual.ink);
+        showCleaningOptions.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, expand, null);
+        showCleaningOptions.setPaddingRelative(dp(HomeVisual.PAGE_INSET), 0, dp(HomeVisual.PAGE_INSET), 0);
+        showCleaningOptions.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         showCleaningOptions.setOnClickListener(view -> openCleaningOptions());
         var optionPlacement = new LinearLayout.LayoutParams(-1, -2);
         optionPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
@@ -468,14 +469,22 @@ final class RobotPanel {
         if (optionsVisible()) return;
         var sheet = new com.google.android.material.bottomsheet.BottomSheetDialog(themed);
         optionsDialog = sheet;
+        var body = column();
+        var handle = new com.google.android.material.bottomsheet.BottomSheetDragHandleView(themed);
+        handle.setImageTintList(ColorStateList.valueOf(visual.muted));
+        var handlePlacement = new LinearLayout.LayoutParams(-2, -2);
+        handlePlacement.gravity = Gravity.CENTER_HORIZONTAL;
+        body.addView(handle, handlePlacement);
         var scroll = new androidx.core.widget.NestedScrollView(themed);
         int inset = dp(HomeVisual.PAGE_INSET);
-        cleaningOptions.setPadding(inset, inset, inset, inset);
-        cleaningOptions.setBackgroundColor(surface);
+        cleaningOptions.setPadding(inset, 0, inset, inset);
         var previousParent = cleaningOptions.getParent();
         if (previousParent instanceof android.view.ViewGroup group) group.removeView(cleaningOptions);
         scroll.addView(cleaningOptions, new android.widget.FrameLayout.LayoutParams(-1, -2));
-        sheet.setContentView(scroll);
+        body.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+        ViewCompat.setAccessibilityPaneTitle(body, activity.getText(R.string.robot_cleaning_options));
+        sheet.setContentView(body);
+        sheet.setDismissWithAnimation(true);
         sheet.setOnDismissListener(ignored -> {
             optionsDialog = null;
             if (dialog.isShowing()) {
@@ -538,7 +547,7 @@ final class RobotPanel {
 
     private void startCleaning() {
         if (observation == null || busy || !reachable) return;
-        if (canPause(observation.state())) {
+        if (canPause(observation.state(), observedState(observation.state()))) {
             load(() -> connection.controlRobot(device.id(), RobotVacuum.Command.PAUSE, null));
             return;
         }
@@ -571,7 +580,9 @@ final class RobotPanel {
         if (observation == null) setFeedback(R.string.robot_loading);
         if (action != null) render();
         var previous = observation;
-        boolean readDetails = !reachable || previous == null || requestedMode != null || requestedWater != null
+        boolean readDetails = !reachable || previous == null || action != null
+                || previous.settings().containsKey("self_wash_base_status")
+                || requestedMode != null || requestedWater != null
                 || SystemClock.elapsedRealtime() >= nextDetailsRead;
         worker.execute(() -> {
             boolean accepted = false;
@@ -663,8 +674,8 @@ final class RobotPanel {
     private void render() {
         var current = observation == null ? null : observation.state();
         boolean ready = current != null && reachable && !busy && RobotVacuum.Command.LOCATE.available(current);
-        String robotState = current != null ? current.optString("state")
-                : readAttempted ? "unavailable" : device.state();
+        String robotState = readAttempted && !reachable ? "unavailable"
+                : current != null ? observedState(current) : device.state();
         renderBadge(robotState);
         String charge = observation == null ? "" : observation.battery();
         updateStat(battery, R.string.robot_battery_short, R.drawable.ic_robot_battery,
@@ -695,12 +706,13 @@ final class RobotPanel {
         renderModes(ready);
         renderPower(current, ready);
         renderWater(ready);
-        boolean pause = current != null && canPause(current);
-        start.setEnabled(ready && (pause || RobotVacuum.Command.START.available(current)
+        boolean pause = current != null && canPause(current, robotState);
+        boolean stationBusy = "drying".equals(robotState) || "washing".equals(robotState);
+        start.setEnabled(ready && !stationBusy && (pause || RobotVacuum.Command.START.available(current)
                 && (scope != RobotVacuum.Scope.ALL || repeat > 1 || RobotVacuum.Command.START.supported(current))));
         iconLabel(start, activity.getString(pause ? R.string.robot_pause : R.string.robot_start),
                 pause ? android.R.drawable.ic_media_pause : R.drawable.ic_robot_play, 20);
-        dock.setEnabled(ready && RobotVacuum.Command.DOCK.supported(current) && RobotVacuum.Command.DOCK.available(current));
+        dock.setEnabled(ready && !stationBusy && RobotVacuum.Command.DOCK.supported(current) && RobotVacuum.Command.DOCK.available(current));
         locate.setEnabled(ready && RobotVacuum.Command.LOCATE.supported(current));
         iconLabel(dock, activity.getString(R.string.robot_to_base), R.drawable.ic_room_home, 20);
         iconLabel(locate, activity.getString(R.string.robot_locate), R.drawable.ic_robot_speaker, 20);
@@ -719,8 +731,13 @@ final class RobotPanel {
         ((View) modeHeading.getParent()).setVisibility(visible ? View.VISIBLE : View.GONE);
     }
 
-    private boolean canPause(JSONObject current) {
-        return RobotVacuum.Command.PAUSE.supported(current) && RobotVacuum.Command.PAUSE.available(current);
+    private String observedState(JSONObject current) {
+        return RobotVacuum.activityState(current, observation.settings().get("self_wash_base_status"));
+    }
+
+    private boolean canPause(JSONObject current, String observed) {
+        return ("cleaning".equals(observed) || "returning".equals(observed))
+                && RobotVacuum.Command.PAUSE.supported(current) && RobotVacuum.Command.PAUSE.available(current);
     }
 
     private void renderBadge(String robotState) {
@@ -1025,8 +1042,22 @@ final class RobotPanel {
         var icon = AppCompatResources.getDrawable(activity, resource).mutate();
         icon.setBounds(0, 0, dp(size), dp(size));
         icon.setTint(color);
-        var text = new SpannableString("\ufffc\u00a0 " + label);
-        text.setSpan(new ImageSpan(icon, ImageSpan.ALIGN_BASELINE), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        var text = new android.text.SpannableString("\ufffc\u00a0 " + label);
+        text.setSpan(new android.text.style.ReplacementSpan() {
+            @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt metrics) {
+                return icon.getBounds().width();
+            }
+
+            @Override public void draw(Canvas canvas, CharSequence text, int start, int end,
+                                       float x, int top, int baseline, int bottom, Paint paint) {
+                var metrics = paint.getFontMetrics();
+                float center = baseline + (metrics.ascent + metrics.descent) / 2f;
+                canvas.save();
+                canvas.translate(x, center - icon.getBounds().height() / 2f);
+                icon.draw(canvas);
+                canvas.restore();
+            }
+        }, 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         view.setText(text);
         view.setContentDescription(label);
         view.setTag(caption);

@@ -883,7 +883,9 @@ final class HomeAssistant {
                 label = DashboardEntities.label(id, label, deviceName, customName);
             }
             if (RobotVacuum.supports(id)) {
-                robots.put(id, RobotVacuum.details(id, values, robotOwners, entities));
+                var details = RobotVacuum.details(id, values, robotOwners, entities);
+                robots.put(id, details);
+                state = RobotVacuum.activityState(item, details.settings().get("self_wash_base_status"));
                 var assignment = roomRegistry.assignments().get(id);
                 if (assignment != null && !assignment.label().isBlank()
                         && label.trim().replaceAll("\\s+", " ").equals(assignment.label() + " " + assignment.label())) {

@@ -9,6 +9,8 @@
     <string name="robot_read_error">No se pudo consultar el estado del robot.</string>
     <string name="robot_docked">En la base</string>
     <string name="robot_cleaning">Limpiando</string>
+    <string name="robot_drying_mops">Secando las mopas</string>
+    <string name="robot_washing_mops">Lavando las mopas</string>
     <string name="robot_paused">En pausa</string>
     <string name="robot_returning">Volviendo a la base</string>
     <string name="robot_error">Requiere atención</string>

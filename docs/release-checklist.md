@@ -503,3 +503,9 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 
 - [ ] En Mi Kettle, comprobar que cada botón de temperatura envía su valor una sola vez, que el valor seleccionado se distingue y que se mantiene visible el ajuste actual si no coincide con los preajustes.
 - [ ] Con pantalla estrecha o letra ampliada, comprobar el selector en dos filas y que el deslizador de duración sigue operativo. Pruebas visuales aplazadas a petición del usuario.
+
+## Hogar 0.3.60 · Disponibilidad de luces y estación de Tomasa
+
+- [ ] En una luz abierta, hacer que Home Assistant publique `unavailable`. Comprobar que la ficha indica «No disponible» sin cerrarla y que vuelve a mostrar el estado al reconectar.
+- [ ] En Tomasa, revisar la alineación de los iconos y comprobar que la hoja de opciones abre con tirador, permite desplazar el contenido y se cierra con Atrás.
+- [ ] En Tomasa física, volver a la base durante la limpieza. Confirmar que «Secando las mopas» aparece cuando la integración informa del secado, y contrastar el aviso audible con la voz instalada.

@@ -12,6 +12,25 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class RobotVacuumTest {
+    @Test public void dryingAndWashingOverrideGenericVacuumActivity() throws Exception {
+        var vacuum = new JSONObject("""
+                {"state":"cleaning","attributes":{"supported_features":8212,"drying":true}}
+                """);
+        var station = new JSONObject().put("state", "drying");
+        assertEquals("drying", RobotVacuum.activityState(vacuum, station));
+        assertEquals(R.string.robot_drying_mops, RobotVacuum.stateLabel("drying"));
+        assertFalse(RobotVacuum.Command.PAUSE.available(vacuum));
+        assertFalse(RobotVacuum.Command.START.available(vacuum));
+        assertFalse(RobotVacuum.Command.DOCK.available(vacuum));
+
+        vacuum.getJSONObject("attributes").put("drying", false).put("washing", true);
+        assertEquals("washing", RobotVacuum.activityState(vacuum, station));
+        vacuum.remove("attributes");
+        assertEquals("drying", RobotVacuum.activityState(vacuum, station));
+        vacuum.put("state", "unavailable");
+        assertEquals("unavailable", RobotVacuum.activityState(vacuum, station));
+    }
+
     @Test public void roomsAndSavedRectanglesBelongToTheSelectedMap() throws Exception {
         var attributes = new JSONObject("""
                 {"selected_map":"Casa","selected_map_id":2,

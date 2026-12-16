@@ -107,6 +107,41 @@ final class PowerCard {
     private final Runnable commitBrightness = this::commitInlineBrightness;
     private JSONObject observation;
     private boolean busy;
+    private int commandGeneration;
+    private final Runnable refresh = this::refreshIfVisible;
+
+    private void refreshIfVisible() {
+        var window = dialog.getWindow();
+        if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
+        if (window == null || !window.getDecorView().hasWindowFocus() || busy || adjustingBrightness) {
+            scheduleRefresh();
+            return;
+        }
+        int generation = commandGeneration;
+        worker.execute(() -> {
+            JSONObject latest = null;
+            try {
+                latest = connection.powerDevice(device.id());
+            } catch (java.io.IOException | org.json.JSONException ignored) { }
+            var result = latest;
+            activity.runOnUiThread(() -> {
+                if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
+                if (result != null && generation == commandGeneration && !busy && !adjustingBrightness
+                        && (observation == null || !observation.optString("state").equals(result.optString("state"))
+                        || !Kettle.attributes(observation).toString().equals(Kettle.attributes(result).toString()))) {
+                    observation = result;
+                    render();
+                    panel.resizeCompactDialog(dialog);
+                }
+                scheduleRefresh();
+            });
+        });
+    }
+
+    private void scheduleRefresh() {
+        ui.removeCallbacks(refresh);
+        ui.postDelayed(refresh, 6_000);
+    }
 
     PowerCard(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device, Executor worker,
               BooleanSupplier connected, boolean quickHome, Runnable automate, Runnable manage) {
@@ -152,7 +187,10 @@ final class PowerCard {
         if (!activity.isPhoneClient()) {
             panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
         }
-        dialog.setOnDismissListener(ignored -> ui.removeCallbacks(commitBrightness));
+        dialog.setOnDismissListener(ignored -> {
+            ui.removeCallbacks(commitBrightness);
+            ui.removeCallbacks(refresh);
+        });
     }
 
     void show() {
@@ -179,6 +217,7 @@ final class PowerCard {
                     message.setVisibility(View.VISIBLE);
                 }
                 panel.showCompactDialog(dialog);
+                scheduleRefresh();
             });
         });
     }
@@ -291,7 +330,9 @@ final class PowerCard {
     private void load(Setting setting, Object value) {
         if (busy || !connected.getAsBoolean()) return;
         busy = true;
-        if (brightness != null) brightness.setEnabled(false);
+        commandGeneration++;
+        ui.removeCallbacks(refresh);
+        if (brightness != null && setting != null) brightness.setEnabled(false);
         if (observation == null) {
             NordicPanel.updateText(message, activity.getText(R.string.power_loading));
             if (message.getVisibility() != View.VISIBLE) {
@@ -301,27 +342,36 @@ final class PowerCard {
         }
         worker.execute(() -> {
             JSONObject current = null;
+            boolean failed = false;
             try {
                 current = setting == null ? connection.powerDevice(device.id())
                         : connection.changePowerDevice(device.id(), setting, value);
             } catch (Exception ignored) {
-                // A failed command does not change the last observed state.
+                failed = true;
+                if (setting != null) try {
+                    current = connection.powerDevice(device.id());
+                } catch (Exception unreadable) {
+                    // A read failure is distinct from a device reporting it is unavailable.
+                }
             }
             JSONObject result = current;
+            boolean requestFailed = failed;
             activity.runOnUiThread(() -> {
                 busy = false;
                 if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
                 if (result != null) observation = result;
                 render();
                 boolean unconfirmedPower = setting == Setting.POWER && result != null
+                        && available(result)
                         && !(Boolean.TRUE.equals(value) ? "on" : "off").equals(result.optString("state"));
-                if (result == null || unconfirmedPower) {
-                    message.setText(result == null ? R.string.power_error : R.string.kettle_sent);
+                if (requestFailed || unconfirmedPower) {
+                    message.setText(requestFailed ? R.string.power_error : R.string.kettle_sent);
                     message.setVisibility(View.VISIBLE);
                 } else {
                     message.setVisibility(View.GONE);
                 }
                 panel.resizeCompactDialog(dialog);
+                scheduleRefresh();
             });
         });
     }

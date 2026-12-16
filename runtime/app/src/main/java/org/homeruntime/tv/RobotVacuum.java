@@ -33,12 +33,13 @@ final class RobotVacuum {
         }
 
         boolean available(JSONObject state) {
-            String activity = state.optString("state");
+            String activity = activityState(state, null);
             if (activity.isBlank() || "unavailable".equals(activity) || "unknown".equals(activity)) return false;
             return switch (this) {
-                case START -> !"cleaning".equals(activity);
+                case START -> !"cleaning".equals(activity) && !"washing".equals(activity) && !"drying".equals(activity);
                 case PAUSE -> "cleaning".equals(activity) || "returning".equals(activity);
-                case DOCK -> !"docked".equals(activity) && !"returning".equals(activity);
+                case DOCK -> !"docked".equals(activity) && !"returning".equals(activity)
+                        && !"washing".equals(activity) && !"drying".equals(activity);
                 case LOCATE, FAN -> true;
             };
         }
@@ -319,10 +320,25 @@ final class RobotVacuum {
         return unit.isBlank() ? state : state + " " + unit;
     }
 
+    static String activityState(JSONObject vacuum, JSONObject station) {
+        String state = statusKey(vacuum.optString("state"));
+        if (state.isBlank() || "unavailable".equals(state) || "unknown".equals(state)
+                || "error".equals(state)) return state;
+        var attributes = Kettle.attributes(vacuum);
+        String base = station != null && Kettle.available(station) ? statusKey(station.optString("state")) : "";
+        if (attributes.optBoolean("drying", "drying".equals(base))) return "drying";
+        if (attributes.optBoolean("washing_paused")) return "paused";
+        if (attributes.optBoolean("washing", "washing".equals(base))) return "washing";
+        if (attributes.optBoolean("returning_to_wash") || "returning_to_wash".equals(base)) return "returning";
+        return state;
+    }
+
     static int stateLabel(String state) {
         return switch (state) {
             case "docked" -> R.string.robot_docked;
             case "cleaning" -> R.string.robot_cleaning;
+            case "drying" -> R.string.robot_drying_mops;
+            case "washing" -> R.string.robot_washing_mops;
             case "paused" -> R.string.robot_paused;
             case "returning" -> R.string.robot_returning;
             case "error" -> R.string.robot_error;

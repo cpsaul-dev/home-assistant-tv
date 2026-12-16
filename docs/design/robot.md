@@ -4,10 +4,10 @@ Referencia vigente: la propuesta de filas compactas con cabecera sans-serif de d
 
 | Sección | Criterio |
 | --- | --- |
-| Cabecera | Nombre centrado y estado en el contenido desplazable. Batería, agua, detergente, filtro y depósito se muestran con icono y valor en la misma banda. Las etiquetas completas se conservan para lectores de pantalla. |
+| Cabecera | Nombre centrado y estado en el contenido desplazable. Mostrar el secado y el lavado cuando la estación los indica. Batería, agua, detergente, filtro y depósito se muestran con icono y valor en la misma banda. Las etiquetas completas se conservan para lectores de pantalla. |
 | Inicio móvil | Estado y consumibles arriba, mapa actual si Home Assistant publica la cámara del robot, acceso a Opciones de limpieza, zona y acciones. El mapa es pulsable. Si no hay vista previa, aparece el botón Mapa. Conserva Programar, A la base y Localizar robot. |
 | Zona | Control de ancho completo con Todo, Habitaciones y Zonas, con la altura y el radio de las pastillas de categorías de Inicio. Las pastillas de habitación y zona son secundarias y compactas. Mantener los destinos reales de cada selección. |
-| Opciones de limpieza | En móvil, hoja inferior desplazable con modo, pasadas, potencia y humedad. Al cerrarla se conserva la selección. En tablet y TV los controles siguen juntos en la ficha. |
+| Opciones de limpieza | En móvil, hoja inferior modal de Material 3 con tirador, título y contenido desplazable para modo, pasadas, potencia y humedad. Al cerrarla se conserva la selección. En tablet y TV los controles siguen juntos en la ficha. |
 | Modo | Una sola fila, con hasta cuatro botones de igual ancho e icono encima. La etiqueta puede usar varias líneas previstas. Mantener una sola selección y una altura que se adapte al texto de la fila. |
 | Pasadas | Título e icono a la izquierda y selector 1×, 2×, 3× a la derecha, más fino que Zona. |
 | Potencia | Sección independiente debajo de Pasadas, con etiquetas alineadas con los niveles del modelo. Ocultar cuando el modo no aspira. |
