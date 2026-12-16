@@ -498,3 +498,8 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [x] Con los cuatro preajustes en una fila en el móvil emulado, comprobar que el tirador queda bajo el preajuste seleccionado y que ambas pistas conservan sus márgenes. Tocar el deslizador bajo cada preajuste y comprobar que el servidor simulado recibe 40, 60, 75 y 85 °C.
 - [ ] En un móvil físico, verificar que el aviso BLE de la cerradura aparece al acercarse y se retira al alejarse. Desde lejos, comprobar que Hogar pide huella y confirmación y que cancelar evita la apertura.
 - [ ] En un móvil físico, comprobar que las tarjetas no desaparecen ni parpadean al pasar de Wi-Fi a 5G, cambiar de pantalla o cerrar una ficha.
+
+## Hogar 0.3.59 · Botones de temperatura de Mi Kettle
+
+- [ ] En Mi Kettle, comprobar que cada botón de temperatura envía su valor una sola vez, que el valor seleccionado se distingue y que se mantiene visible el ajuste actual si no coincide con los preajustes.
+- [ ] Con pantalla estrecha o letra ampliada, comprobar el selector en dos filas y que el deslizador de duración sigue operativo. Pruebas visuales aplazadas a petición del usuario.

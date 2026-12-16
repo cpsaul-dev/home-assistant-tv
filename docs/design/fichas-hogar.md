@@ -13,4 +13,4 @@ Ring agrupa las entidades de una misma entrada del registro de Home Assistant. L
 
 En las luces sin RGB, la ficha da prioridad al encendido y muestra el brillo directamente si la entidad lo admite. El icono de estado va junto a su texto. La pista y el tirador aparecen desde el primer fotograma de la ficha. El ajuste se envía al soltar. Las luces con capacidad de temperatura pueden ajustarla desde la misma ficha.
 
-En Mi Kettle, con los preajustes de temperatura en una fila, centra el tirador bajo el preajuste seleccionado. La pista conserva los mismos márgenes que el control de duración. Con las opciones en varias filas, conserva el recorrido lineal y el preajuste resaltado.
+En Mi Kettle, los preajustes de temperatura son botones con icono, grados y uso. Resalta la selección y deshabilita las temperaturas que la entidad no admite. Con poco ancho o letra ampliada, usa dos filas. El control de duración conserva su deslizador.

@@ -6,7 +6,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -19,7 +18,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
-import android.widget.Space;
 import android.widget.TextView;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.core.view.ViewCompat;
@@ -48,10 +46,9 @@ final class KettleSheet {
     private final TextView temperature;
     private final TextView status;
     private final Map<HeatingMode, Button> modes = new LinkedHashMap<>();
-    private final Map<HeatingPreset, PresetTile> presets = new EnumMap<>(HeatingPreset.class);
-    private LinearLayout singlePresetRow;
-    private final Slider heatingTemperature;
-    private final Slider duration;
+    private final Map<HeatingPreset, PresetButton> presets = new EnumMap<>(HeatingPreset.class);
+    private final TextView customTemperature;
+    private final DurationSlider duration;
     private int statusMessage;
     private int connectionLabel;
 
@@ -106,13 +103,12 @@ final class KettleSheet {
 
         LinearLayout heating = card(body, R.string.kettle_sheet_heating_temperature);
         addPresets(heating);
-        heatingTemperature = new Slider(heating, Kettle.Control.KEEP_WARM_TEMPERATURE,
-                R.string.kettle_sheet_maintenance_temperature);
-        heatingTemperature.readout.setVisibility(View.GONE);
-        add(heating, heatingTemperature.readout, 4);
+        customTemperature = text(0, 14, false);
+        customTemperature.setVisibility(View.GONE);
+        add(heating, customTemperature, HomeVisual.CONTROL_GAP);
 
         LinearLayout keepWarm = card(body, R.string.kettle_short_temperature);
-        duration = new Slider(keepWarm, Kettle.Control.KEEP_WARM_TIME_LIMIT, R.string.kettle_sheet_duration);
+        duration = new DurationSlider(keepWarm);
 
         status = text(0, 13, false);
         status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
@@ -158,16 +154,33 @@ final class KettleSheet {
         modes.forEach((choice, button) -> renderOption(button, mode, choice.option(), online,
                 choice.option().equals(activeMode)));
         var warm = entities.get(Kettle.Control.KEEP_WARM_TEMPERATURE);
-        heatingTemperature.render(warm, online, desired.get(Kettle.Control.KEEP_WARM_TEMPERATURE));
+        double selected = desired.get(Kettle.Control.KEEP_WARM_TEMPERATURE) instanceof Double draft
+                ? draft : availableNumber(warm);
+        renderPresets(warm, online, selected);
         duration.render(entities.get(Kettle.Control.KEEP_WARM_TIME_LIMIT), online,
                 desired.get(Kettle.Control.KEEP_WARM_TIME_LIMIT));
     }
 
-    private void highlightPreset(JSONObject warm, boolean online, double selection) {
-        presets.forEach((preset, tile) -> {
+    private static double availableNumber(JSONObject entity) {
+        return entity != null && Kettle.available(entity) ? entity.optDouble("state") : Double.NaN;
+    }
+
+    private void renderPresets(JSONObject warm, boolean online, double selection) {
+        boolean hasSelection = false;
+        for (var entry : presets.entrySet()) {
+            HeatingPreset preset = entry.getKey();
             boolean available = preset.supported(warm) && Kettle.available(warm);
-            tile.render(online && available, available && Math.abs(selection - preset.degrees) < 1e-8);
-        });
+            boolean selected = available && Math.abs(selection - preset.degrees) < 1e-8;
+            entry.getValue().render(online && available, selected);
+            hasSelection |= selected;
+        }
+        boolean showCustom = warm != null && Double.isFinite(selection) && !hasSelection;
+        customTemperature.setVisibility(showCustom ? View.VISIBLE : View.GONE);
+        if (showCustom) {
+            String value = KettlePanel.number(selection, Kettle.attributes(warm).optString("unit_of_measurement"));
+            NordicPanel.updateText(customTemperature,
+                    activity.getString(R.string.kettle_current_warm_setting, value));
+        }
     }
 
     void message(int message) {
@@ -181,7 +194,6 @@ final class KettleSheet {
     }
 
     void cancelEdits() {
-        heatingTemperature.cancelEdit();
         duration.cancelEdit();
     }
 
@@ -234,81 +246,60 @@ final class KettleSheet {
 
     private void addPresets(LinearLayout card) {
         var screen = activity.getResources().getConfiguration();
-        int columns = presetColumns(screen);
         HeatingPreset[] available = HeatingPreset.values();
+        int columns = screen.screenWidthDp < 350 || screen.fontScale > 1.2f ? 2 : available.length;
         for (int start = 0; start < available.length; start += columns) {
-            int count = Math.min(columns, available.length - start);
-            float gutter = (columns - count) / 2f;
-            var row = new LinearLayout(activity);
-            row.setBaselineAligned(false);
-            if (count == available.length) singlePresetRow = row;
-            add(card, row, start == 0 ? 2 : 4);
-            if (gutter > 0) row.addView(new Space(activity), new LinearLayout.LayoutParams(0, -1, gutter));
-            for (int position = start; position < start + count; position++) {
+            var row = new NordicPanel.EqualHeightRow(activity);
+            add(card, row, HomeVisual.CONTROL_GAP);
+            for (int position = start; position < start + columns; position++) {
                 HeatingPreset preset = available[position];
-                var tile = new PresetTile(preset);
-                presets.put(preset, tile);
-                row.addView(tile, new LinearLayout.LayoutParams(0, -1, 1));
+                var button = new PresetButton(preset);
+                presets.put(preset, button);
+                var placement = new LinearLayout.LayoutParams(0, -2, 1);
+                if (position > start) placement.setMarginStart(dp(HomeVisual.CONTROL_GAP));
+                row.addView(button, placement);
             }
-            if (gutter > 0) row.addView(new Space(activity), new LinearLayout.LayoutParams(0, -1, gutter));
         }
     }
 
-    private static int presetColumns(android.content.res.Configuration screen) {
-        if (screen.fontScale >= 1.6f) return 2;
-        return screen.screenWidthDp < 350 || screen.fontScale > 1.2f ? 3 : HeatingPreset.values().length;
-    }
-
-    private final class PresetTile extends LinearLayout {
-        private final ImageView icon;
-        private final TextView degrees;
-        private final TextView name;
-        private final View underline;
-
-        PresetTile(HeatingPreset preset) {
+    private final class PresetButton extends LinearLayout {
+        PresetButton(HeatingPreset preset) {
             super(activity);
             setOrientation(VERTICAL);
             setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-            setPadding(dp(2), dp(4), dp(2), dp(5));
+            setPadding(dp(3), dp(7), dp(3), dp(7));
             setMinimumHeight(dp(HomeVisual.TOUCH_TARGET));
             setFocusable(true);
-            var background = new StateListDrawable();
-            background.addState(new int[]{android.R.attr.state_focused}, shape(visual.tonal, HomeVisual.SMALL_RADIUS, visual.ink));
-            background.addState(new int[0], shape(Color.TRANSPARENT, HomeVisual.SMALL_RADIUS, Color.TRANSPARENT));
-            setBackground(visual.ripple(background, HomeVisual.SMALL_RADIUS));
+            setBackground(visual.controlBackground(false, true, HomeVisual.SMALL_RADIUS));
 
-            icon = new ImageView(activity);
+            var icon = new ImageView(activity);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             icon.setPadding(dp(6), dp(6), dp(6), dp(6));
             icon.setImageResource(preset.icon);
+            icon.setImageTintList(visual.controlText(false));
+            icon.setDuplicateParentStateEnabled(true);
             icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            var iconBackground = new StateListDrawable();
-            iconBackground.addState(new int[]{android.R.attr.state_selected}, shape(visual.primary, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
-            iconBackground.addState(new int[0], shape(Color.TRANSPARENT, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
-            icon.setBackground(iconBackground);
-            addView(icon, new LayoutParams(dp(36), dp(36)));
+            addView(icon, new LayoutParams(dp(32), dp(32)));
 
-            underline = new View(activity);
-            underline.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-            addView(underline, new LayoutParams(dp(20), dp(2)));
-            degrees = text(0, 12, true);
+            TextView degrees = text(0, 12, true);
+            degrees.setTextColor(visual.controlText(false));
+            degrees.setDuplicateParentStateEnabled(true);
             String temperature = KettlePanel.number(preset.degrees, "°C");
             degrees.setText(temperature.replace(' ', '\u00a0'));
             degrees.setGravity(Gravity.CENTER_HORIZONTAL);
             degrees.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             centered(this, degrees, 3);
 
-            name = text(preset.label, 11, false);
+            TextView name = text(preset.label, 11, false);
+            name.setTextColor(visual.controlText(false));
+            name.setDuplicateParentStateEnabled(true);
             name.setGravity(Gravity.CENTER_HORIZONTAL);
             name.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             add(this, name, 1);
             setContentDescription(activity.getString(R.string.kettle_preset_with_use,
                     temperature, activity.getString(preset.label)));
             setOnClickListener(view -> {
-                if (!isSelected()) {
-                    heatingTemperature.cancelEdit();
-                    change.accept(Kettle.Control.KEEP_WARM_TEMPERATURE, (double) preset.degrees);
-                }
+                if (!isSelected()) change.accept(Kettle.Control.KEEP_WARM_TEMPERATURE, (double) preset.degrees);
             });
         }
 
@@ -319,11 +310,6 @@ final class KettleSheet {
         void render(boolean enabled, boolean selected) {
             setEnabled(enabled);
             setSelected(selected);
-            icon.setSelected(selected);
-            underline.setBackgroundColor(selected ? visual.primary : Color.TRANSPARENT);
-            icon.setColorFilter(selected ? visual.onPrimary : enabled ? visual.ink : visual.muted);
-            degrees.setTextColor(enabled || selected ? visual.ink : visual.muted);
-            name.setTextColor(enabled || selected ? visual.ink : visual.muted);
         }
     }
 
@@ -333,9 +319,7 @@ final class KettleSheet {
                 && Kettle.validOption(entity, option));
     }
 
-    private final class Slider implements SeekBar.OnSeekBarChangeListener {
-        private final Kettle.Control control;
-        private final LinearLayout readout;
+    private final class DurationSlider implements SeekBar.OnSeekBarChangeListener {
         private final TextView value;
         private final SeekBar bar;
         private final int trackInset = dp(HomeVisual.CONTROL_GAP);
@@ -344,34 +328,23 @@ final class KettleSheet {
         private double[] stops = {};
         private String unit = "";
         private double confirmed = Double.NaN;
-        private JSONObject entity;
-        private boolean online;
         private boolean tracking;
         private boolean dirty;
         private boolean cancelled;
         private boolean showThumb;
 
         @android.annotation.SuppressLint("AppCompatCustomView")
-        Slider(LinearLayout card, Kettle.Control control, int label) {
-            this.control = control;
-            readout = new LinearLayout(activity);
+        DurationSlider(LinearLayout card) {
+            var readout = new LinearLayout(activity);
             readout.setGravity(Gravity.CENTER_VERTICAL);
-            TextView title = text(label, 14, false);
+            TextView title = text(R.string.kettle_sheet_duration, 14, false);
             title.setPaddingRelative(0, 0, dp(8), 0);
             readout.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
             value = text(0, 14, true);
             readout.addView(value, new LinearLayout.LayoutParams(-2, -2));
-            if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) add(card, readout, 8);
+            add(card, readout, 8);
 
             bar = new SeekBar(activity) {
-                @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
-                    int width = right - left;
-                    int height = bottom - top;
-                    boolean newPadding = alignWithPresets(width);
-                    super.onLayout(changed, left, top, right, bottom);
-                    if (newPadding) super.onSizeChanged(width, height, width, height);
-                }
-
                 @Override protected synchronized void onDraw(Canvas canvas) {
                     var thumb = getThumb().getBounds();
                     float left = trackInset;
@@ -401,7 +374,7 @@ final class KettleSheet {
                     return handled;
                 }
             };
-            bar.setContentDescription(activity.getString(label));
+            bar.setContentDescription(activity.getString(R.string.kettle_sheet_duration));
             bar.setPaddingRelative(trackInset, 0, trackInset, 0);
             bar.setTickMark(null);
             bar.setProgressDrawable(null);
@@ -412,63 +385,27 @@ final class KettleSheet {
             bar.setThumbOffset(dp(9));
             bar.setOnSeekBarChangeListener(this);
             card.addView(bar, new LinearLayout.LayoutParams(-1, dp(HomeVisual.TOUCH_TARGET)));
-            if (control == Kettle.Control.KEEP_WARM_TIME_LIMIT) {
-                TextView continuous = text(R.string.kettle_sheet_continuous, 12, false);
-                continuous.setGravity(Gravity.END);
-                continuous.setTextColor(visual.muted);
-                continuous.setEnabled(false);
-                continuous.setContentDescription(activity.getString(R.string.kettle_sheet_continuous_unavailable));
-                add(card, continuous, 0);
-            }
+            TextView continuous = text(R.string.kettle_sheet_continuous, 12, false);
+            continuous.setGravity(Gravity.END);
+            continuous.setTextColor(visual.muted);
+            continuous.setEnabled(false);
+            continuous.setContentDescription(activity.getString(R.string.kettle_sheet_continuous_unavailable));
+            add(card, continuous, 0);
         }
 
         void render(JSONObject entity, boolean responding, Object desired) {
-            this.entity = entity;
-            online = responding;
             if (tracking || dirty) {
                 if (!responding || entity == null || !Kettle.available(entity)) bar.setEnabled(false);
                 return;
             }
             JSONObject attributes = entity == null ? new JSONObject() : Kettle.attributes(entity);
             unit = attributes.optString("unit_of_measurement");
-            confirmed = desired instanceof Double number ? number
-                    : entity != null && Kettle.available(entity) ? entity.optDouble("state") : Double.NaN;
-            double[] nextStops = Kettle.numberSettings(control, entity);
-            if (!java.util.Arrays.equals(stops, nextStops)) bar.requestLayout();
-            stops = nextStops;
+            confirmed = desired instanceof Double number ? number : availableNumber(entity);
+            stops = Kettle.numberSettings(Kettle.Control.KEEP_WARM_TIME_LIMIT, entity);
             bar.setMax(Math.max(0, stops.length - 1));
             bar.setKeyProgressIncrement(1);
             bar.setEnabled(responding && Double.isFinite(confirmed) && stops.length > 1);
             showConfirmed();
-        }
-
-        private boolean alignWithPresets(int width) {
-            int left = trackInset;
-            int right = trackInset;
-            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE && "°C".equals(unit)
-                    && singlePresetRow != null && singlePresetRow.getWidth() == width && width > 0
-                    && stops.length > 0) {
-                var first = presetAt(stops[0]);
-                var last = presetAt(stops[stops.length - 1]);
-                if (first != null && last != null) {
-                    int firstCenter = first.getLeft() + first.getWidth() / 2;
-                    int lastCenter = last.getLeft() + last.getWidth() / 2;
-                    // The tiles and seek bar share a parent and width. A single supported temperature
-                    // uses its own center, even when the device cannot accept any other preset.
-                    left = Math.min(firstCenter, lastCenter);
-                    right = width - Math.max(firstCenter, lastCenter);
-                }
-            }
-            if (bar.getPaddingLeft() == left && bar.getPaddingRight() == right) return false;
-            bar.setPadding(left, 0, right, 0);
-            return true;
-        }
-
-        private PresetTile presetAt(double degrees) {
-            for (HeatingPreset preset : HeatingPreset.values()) {
-                if (preset.degrees == degrees) return presets.get(preset);
-            }
-            return null;
         }
 
         private int nearestAllowed(double reading) {
@@ -488,10 +425,6 @@ final class KettleSheet {
         }
 
         private void showValue(double reading, boolean onScale) {
-            if (control == Kettle.Control.KEEP_WARM_TEMPERATURE) {
-                highlightPreset(entity, online, reading);
-                readout.setVisibility(Double.isFinite(reading) && !onScale ? View.VISIBLE : View.GONE);
-            }
             String label = Double.isFinite(reading) ? KettlePanel.number(reading, unit)
                     : activity.getString(R.string.home_tile_unavailable);
             NordicPanel.updateText(value, label);
@@ -526,8 +459,9 @@ final class KettleSheet {
             if (!dirty || tracking || !bar.isEnabled()) return;
             dirty = false;
             double desired = stops[bar.getProgress()];
-            if (!Double.isFinite(confirmed) || Math.abs(confirmed - desired) > 1e-8) change.accept(control, desired);
-            else showConfirmed();
+            if (!Double.isFinite(confirmed) || Math.abs(confirmed - desired) > 1e-8) {
+                change.accept(Kettle.Control.KEEP_WARM_TIME_LIMIT, desired);
+            } else showConfirmed();
         }
 
         private void cancelEdit() {
