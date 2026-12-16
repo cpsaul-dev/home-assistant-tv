@@ -461,7 +461,7 @@ final class AutomationEditor {
         action.setEnabled(false);
         var form = panel;
         if (activity.isPhoneClient() && DoorProximity.supported(activity)) {
-            triggers.setBluetoothProximity(() -> bluetoothProximity(target.value, form, previous));
+            triggers.setBluetoothProximity(() -> bluetoothProximity(target.value, form, previous, triggers));
         }
         target.changed = () -> {
             List<String> services = actionsFor(target.value);
@@ -516,12 +516,24 @@ final class AutomationEditor {
         return new JSONObject().put("action", service).put("target", new JSONObject().put("entity_id", entity));
     }
 
-    private void bluetoothProximity(HomeAssistant.AutomationEntity selected, NordicPanel form, Runnable previous) {
-        java.util.function.Consumer<HomeAssistant.AutomationEntity> configure = lock ->
-                activity.configureAutomationProximity(lock.id(), lock.label(), form.content, () -> {
-                    activity.setPanelBack(previous);
-                    form.showFullPage();
-                });
+    private void bluetoothProximity(HomeAssistant.AutomationEntity selected, NordicPanel form, Runnable previous,
+                                    AutomationTriggerEditor triggers) {
+        java.util.function.Consumer<HomeAssistant.AutomationEntity> configure = lock -> {
+            var binding = DoorProximity.binding(activity);
+            if (binding != null && lock.id().equals(binding.id()) && activity.dashboardScope().equals(binding.scope())) {
+                triggers.addBluetoothProximity(lock.id(), lock.label());
+                return;
+            }
+            activity.configureAutomationProximity(lock.id(), lock.label(), form.content, () -> {
+                var current = DoorProximity.binding(activity);
+                if (current != null && lock.id().equals(current.id())
+                        && activity.dashboardScope().equals(current.scope())) {
+                    triggers.addBluetoothProximity(lock.id(), lock.label());
+                }
+                activity.setPanelBack(previous);
+                form.showFullPage();
+            });
+        };
         if (selected != null && HomeAssistant.isLock(selected.id())) {
             configure.accept(selected);
             return;

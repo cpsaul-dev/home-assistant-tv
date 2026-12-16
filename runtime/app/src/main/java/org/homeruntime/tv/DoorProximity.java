@@ -81,11 +81,16 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     static boolean configure(Context context, Binding binding) {
-        disable(context);
         if (!backgroundPermission(context)) return false;
-        preferences(context).edit().putString("scope", binding.scope()).putString("entity", binding.id())
+        var previous = binding(context);
+        boolean automation = previous != null && previous.scope().equals(binding.scope())
+                && previous.id().equals(binding.id()) && usesAutomation(context, previous);
+        disable(context);
+        var settings = preferences(context).edit().putString("scope", binding.scope()).putString("entity", binding.id())
                 .putString("label", binding.label()).putString("address", binding.address())
-                .putInt("threshold", binding.threshold()).apply();
+                .putInt("threshold", binding.threshold());
+        if (automation) settings.putString("automation_lock", binding.id());
+        settings.apply();
         if (ensureScan(context)) return true;
         disable(context);
         return false;
@@ -203,7 +208,8 @@ public final class DoorProximity extends BroadcastReceiver {
                 .build();
         manager.notify(NOTICE, new Notification.Builder(context, CHANNEL)
                 .setSmallIcon(R.drawable.ic_home_lock)
-                .setContentTitle(context.getText(R.string.home_unlock_and_open))
+                .setContentTitle(context.getText(usesAutomation(context, binding)
+                        ? R.string.automation_confirm_proximity : R.string.home_unlock_and_open))
                 .setContentText(binding.label())
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setPublicVersion(publicNotice)
@@ -225,6 +231,19 @@ public final class DoorProximity extends BroadcastReceiver {
                 || remaining > NOTICE_TIMEOUT_MS) return null;
         cancelNotice(context);
         return binding;
+    }
+
+    static final String AUTOMATION_EVENT = "hogar_proximidad_confirmada";
+
+    static boolean usesAutomation(Context context, Binding binding) {
+        return binding.id().equals(preferences(context).getString("automation_lock", ""));
+    }
+
+    static void enableAutomation(Context context, String scope, String id) {
+        var current = binding(context);
+        if (current != null && id.equals(current.id()) && scope.equals(current.scope())) {
+            preferences(context).edit().putString("automation_lock", id).apply();
+        }
     }
 
     static boolean hasFreshPresence(Context context, String scope, String id) {

@@ -362,4 +362,5 @@
     <string name="automation_nfc_unpair">Desvincular de Hogar</string>
     <string name="automation_nfc_unpair_message">¿Quitar el vínculo NFC de este móvil? Se conservarán el contenido de la etiqueta y el disparador de Home Assistant.</string>
     <string name="automation_nfc_unpaired">Etiqueta NFC desvinculada de este móvil.</string>
+    <string name="automation_confirm_proximity">Confirmar automatización por cercanía</string>
 </resources>

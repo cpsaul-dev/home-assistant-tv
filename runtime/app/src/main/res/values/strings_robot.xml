@@ -96,4 +96,6 @@
     <string name="robot_wetness_moist">Moist</string>
     <string name="robot_wetness_wet">Wet</string>
     <string name="robot_cleaning_options">Cleaning options</string>
+    <string name="robot_charging">Charging</string>
+    <string name="robot_charged">Charging complete</string>
 </resources>

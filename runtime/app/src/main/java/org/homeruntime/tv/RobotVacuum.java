@@ -38,7 +38,7 @@ final class RobotVacuum {
             return switch (this) {
                 case START -> !"cleaning".equals(activity) && !"washing".equals(activity) && !"drying".equals(activity);
                 case PAUSE -> "cleaning".equals(activity) || "returning".equals(activity);
-                case DOCK -> !"docked".equals(activity) && !"returning".equals(activity)
+                case DOCK -> !List.of("docked", "charging", "charged").contains(activity) && !"returning".equals(activity)
                         && !"washing".equals(activity) && !"drying".equals(activity);
                 case LOCATE, FAN -> true;
             };
@@ -326,16 +326,28 @@ final class RobotVacuum {
                 || "error".equals(state)) return state;
         var attributes = Kettle.attributes(vacuum);
         String base = station != null && Kettle.available(station) ? statusKey(station.optString("state")) : "";
-        if (attributes.optBoolean("drying", "drying".equals(base))) return "drying";
-        if (attributes.optBoolean("washing_paused")) return "paused";
-        if (attributes.optBoolean("washing", "washing".equals(base))) return "washing";
-        if (attributes.optBoolean("returning_to_wash") || "returning_to_wash".equals(base)) return "returning";
+        String reported = statusKey(attributes.optString("vacuum_state"));
+        if (attributes.optBoolean("drying") || "drying".equals(reported)
+                || List.of("drying", "2").contains(base)) return "drying";
+        if (attributes.optBoolean("washing_paused") || "washing_paused".equals(reported)
+                || List.of("paused", "4").contains(base)) return "paused";
+        if (attributes.optBoolean("washing") || "washing".equals(reported)
+                || List.of("washing", "1").contains(base)) return "washing";
+        if (attributes.optBoolean("returning_to_wash") || "returning_to_wash".equals(reported)
+                || List.of("returning", "returning_to_wash", "returning_to_drain",
+                        "returning_for_dry_mop", "3", "6", "7").contains(base)) return "returning";
+        if ("charging_completed".equals(reported)) return "charged";
+        if ("charging".equals(reported) || attributes.optBoolean("charging")) return "charging";
+        if ("returning".equals(reported) || attributes.optBoolean("returning")) return "returning";
+        if ("docked".equals(state) || attributes.optBoolean("docked")) return "docked";
         return state;
     }
 
     static int stateLabel(String state) {
         return switch (state) {
             case "docked" -> R.string.robot_docked;
+            case "charging" -> R.string.robot_charging;
+            case "charged" -> R.string.robot_charged;
             case "cleaning" -> R.string.robot_cleaning;
             case "drying" -> R.string.robot_drying_mops;
             case "washing" -> R.string.robot_washing_mops;

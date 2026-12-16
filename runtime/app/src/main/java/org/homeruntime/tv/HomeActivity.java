@@ -268,7 +268,26 @@ public class HomeActivity extends ComponentActivity {
         var selected = DoorProximity.consume(this, pending, dashboardScope());
         if (selected == null) return;
         var device = new HomeAssistant.Device(selected.id(), selected.label(), "", null, false);
-        quickDoor(device, CardQuickAction.UNLOCK_AND_OPEN);
+        if (DoorProximity.usesAutomation(this, selected)) {
+            var connection = assistant;
+            if (connection == null || Build.VERSION.SDK_INT < 30) return;
+            verifyDoor(device, R.string.automation_confirm_proximity, () -> {
+                if (!sameOpening(connection, selected.scope())
+                        || !DoorProximity.hasFreshPresence(this, selected.scope(), selected.id())) {
+                    quickFeedback(R.string.door_proximity_unavailable);
+                    return;
+                }
+                worker.execute(() -> {
+                    try {
+                        connection.confirmAutomationProximity(selected.id());
+                    } catch (java.io.IOException | org.json.JSONException failure) {
+                        runOnUiThread(() -> {
+                            if (!isDestroyed()) quickFeedback(R.string.automation_trigger_connection);
+                        });
+                    }
+                });
+            });
+        } else quickDoor(device, CardQuickAction.UNLOCK_AND_OPEN);
     }
 
     @Override protected void onStart() {

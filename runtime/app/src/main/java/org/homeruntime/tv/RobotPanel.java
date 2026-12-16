@@ -743,7 +743,7 @@ final class RobotPanel {
     private void renderBadge(String robotState) {
         if (robotState.equals(renderedState)) return;
         renderedState = robotState;
-        boolean docked = "docked".equals(robotState);
+        boolean docked = List.of("docked", "charging", "charged").contains(robotState);
         int color = docked ? statusInk : muted;
         NordicPanel.updateText(state, activity.getText(RobotVacuum.stateLabel(robotState)));
         state.setTextColor(color);

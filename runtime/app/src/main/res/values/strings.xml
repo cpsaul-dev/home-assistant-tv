@@ -368,4 +368,5 @@
     <string name="automation_nfc_unpair">Unpair from Home</string>
     <string name="automation_nfc_unpair_message">Remove this NFC link from this phone? The tag contents and Home Assistant trigger will stay as they are.</string>
     <string name="automation_nfc_unpaired">NFC tag unpaired from this phone.</string>
+    <string name="automation_confirm_proximity">Confirm proximity automation</string>
 </resources>

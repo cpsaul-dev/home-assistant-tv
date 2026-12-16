@@ -1016,6 +1016,12 @@ final class HomeAssistant {
         return entries;
     }
 
+    void confirmAutomationProximity(String id) throws IOException, org.json.JSONException {
+        if (!isLock(id)) throw new IllegalArgumentException("Invalid lock");
+        request("/api/events/" + DoorProximity.AUTOMATION_EVENT,
+                new JSONObject().put("entity_id", id).toString(), 16384);
+    }
+
     void scanAutomationTag(String tagId) throws IOException, org.json.JSONException {
         var data = new JSONObject().put("tag_id", tagId).put("device_id", JSONObject.NULL);
         request("/api/events/tag_scanned", data.toString(), 16384);

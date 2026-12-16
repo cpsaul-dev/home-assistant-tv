@@ -75,6 +75,24 @@ final class AutomationTriggerEditor {
         bluetoothProximity = configure;
     }
 
+    void addBluetoothProximity(String entityId, String label) {
+        if (triggers.stream().anyMatch(trigger -> entityId.equals(proximityLock(trigger)))) return;
+        try {
+            add(new JSONObject().put("trigger", "event")
+                    .put("event_type", DoorProximity.AUTOMATION_EVENT)
+                    .put("event_data", new JSONObject().put("entity_id", entityId))
+                    .put("alias", activity.getString(R.string.automation_bluetooth_proximity) + " · " + label));
+        } catch (JSONException invalid) {
+            throw new IllegalStateException(invalid);
+        }
+    }
+
+    private static String proximityLock(JSONObject trigger) {
+        if (!DoorProximity.AUTOMATION_EVENT.equals(trigger.optString("event_type"))) return "";
+        var data = trigger.optJSONObject("event_data");
+        return data == null ? "" : data.optString("entity_id");
+    }
+
     JSONArray value() {
         return new JSONArray(triggers);
     }
@@ -85,7 +103,11 @@ final class AutomationTriggerEditor {
                 || !originalTags.contains(id)).collect(java.util.stream.Collectors.toList());
         boolean required = confirm.isChecked();
         boolean changedBehavior = !ids.isEmpty() && required != activity.nfcActions().confirmsTag(ids.get(0));
+        var proximityLocks = triggers.stream().map(AutomationTriggerEditor::proximityLock)
+                .filter(HomeAssistant::isLock).collect(java.util.stream.Collectors.toList());
+        String scope = activity.dashboardScope();
         return () -> {
+            for (String id : proximityLocks) DoorProximity.enableAutomation(activity, scope, id);
             if (changedBehavior) activity.nfcActions().updateWrittenTagBehavior(ids, required);
             if (pending.isEmpty()) back.run();
             else activity.nfcActions().writeAutomationTags(pending, label, required, back);
@@ -171,7 +193,7 @@ final class AutomationTriggerEditor {
         var status = body.status();
         status.setText(triggerLabel(trigger));
         String type = typeOf(trigger);
-        if (!type.isBlank() && !type.equals("device") && !type.equals("tag")) {
+        if (proximityLock(trigger).isEmpty() && !type.isBlank() && !type.equals("device") && !type.equals("tag")) {
             body.action(R.string.automation_edit_trigger, view -> {
                 Runnable edit = () -> {
                     dialog.dismiss();

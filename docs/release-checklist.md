@@ -509,3 +509,8 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [ ] En una luz abierta, hacer que Home Assistant publique `unavailable`. Comprobar que la ficha indica «No disponible» sin cerrarla y que vuelve a mostrar el estado al reconectar.
 - [ ] En Tomasa, revisar la alineación de los iconos y comprobar que la hoja de opciones abre con tirador, permite desplazar el contenido y se cierra con Atrás.
 - [ ] En Tomasa física, volver a la base durante la limpieza. Confirmar que «Secando las mopas» aparece cuando la integración informa del secado, y contrastar el aviso audible con la voz instalada.
+
+## Hogar 0.3.61 · Disparador de cercanía y estado de Tomasa
+
+- [ ] En un móvil con una cerradura Bluetooth calibrada, añadir Proximidad Bluetooth al bloque «Cuándo» y guardar. Comprobar el disparador de evento en Home Assistant. Acercarse, tocar el aviso y confirmar con biometría. Verificar que se ejecuta la acción elegida y que cancelar la biometría no envía el evento.
+- [ ] Comparar el estado de Tomasa en Hogar y Dreamehome durante el retorno, secado y carga. Verificar tanto la ficha como la tarjeta de Inicio.

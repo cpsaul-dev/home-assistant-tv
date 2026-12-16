@@ -24,9 +24,15 @@ public class RobotVacuumTest {
         assertFalse(RobotVacuum.Command.DOCK.available(vacuum));
 
         vacuum.getJSONObject("attributes").put("drying", false).put("washing", true);
-        assertEquals("washing", RobotVacuum.activityState(vacuum, station));
+        assertEquals("washing", RobotVacuum.activityState(vacuum, null));
         vacuum.remove("attributes");
         assertEquals("drying", RobotVacuum.activityState(vacuum, station));
+        station.put("state", "2");
+        assertEquals("drying", RobotVacuum.activityState(vacuum, station));
+        vacuum.put("state", "docked").put("attributes", new JSONObject().put("vacuum_state", "Charging completed"));
+        assertEquals("charged", RobotVacuum.activityState(vacuum, null));
+        vacuum.getJSONObject("attributes").put("vacuum_state", "Drying");
+        assertEquals("drying", RobotVacuum.activityState(vacuum, null));
         vacuum.put("state", "unavailable");
         assertEquals("unavailable", RobotVacuum.activityState(vacuum, station));
     }
