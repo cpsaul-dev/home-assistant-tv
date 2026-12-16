@@ -736,7 +736,7 @@ final class RobotPanel {
     }
 
     private boolean canPause(JSONObject current, String observed) {
-        return ("cleaning".equals(observed) || "returning".equals(observed))
+        return (RobotVacuum.isCleaning(observed) || "returning".equals(observed))
                 && RobotVacuum.Command.PAUSE.supported(current) && RobotVacuum.Command.PAUSE.available(current);
     }
 

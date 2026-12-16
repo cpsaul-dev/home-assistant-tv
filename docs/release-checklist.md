@@ -520,3 +520,8 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 - [x] Con huella y cerradura simuladas en el emulador, tocar el extremo de la barra dejó el botón desactivado. Deslizar hasta el final habilitó el botón y pulsarlo envió una sola orden `lock.open`.
 - [x] Compilación, lint y pruebas unitarias.
 - [ ] En un móvil físico, verificar Bluetooth y ubicación activada o denegada. En Home Assistant, contrastar las trazas de una condición cumplida y otra incumplida. Comprobar la ruta NFC y el acceso al navegador con la sesión real.
+
+## Hogar 0.3.63 · Actividad de Tomasa
+
+- [x] En pruebas de regresión, comprobar que la limpieza activa supera indicadores de base atrasados y que el secado prevalece sobre un aviso de lavado residual.
+- [ ] En la Tomasa física, comparar la ficha y la tarjeta con Dreamehome durante aspiración, fregado, lavado y secado.

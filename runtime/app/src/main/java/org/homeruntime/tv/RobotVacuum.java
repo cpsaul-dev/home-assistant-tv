@@ -36,8 +36,8 @@ final class RobotVacuum {
             String activity = activityState(state, null);
             if (activity.isBlank() || "unavailable".equals(activity) || "unknown".equals(activity)) return false;
             return switch (this) {
-                case START -> !"cleaning".equals(activity) && !"washing".equals(activity) && !"drying".equals(activity);
-                case PAUSE -> "cleaning".equals(activity) || "returning".equals(activity);
+                case START -> !isCleaning(activity) && !"washing".equals(activity) && !"drying".equals(activity);
+                case PAUSE -> isCleaning(activity) || "returning".equals(activity);
                 case DOCK -> !List.of("docked", "charging", "charged").contains(activity) && !"returning".equals(activity)
                         && !"washing".equals(activity) && !"drying".equals(activity);
                 case LOCATE, FAN -> true;
@@ -327,20 +327,37 @@ final class RobotVacuum {
         var attributes = Kettle.attributes(vacuum);
         String base = station != null && Kettle.available(station) ? statusKey(station.optString("state")) : "";
         String reported = statusKey(attributes.optString("vacuum_state"));
-        if (attributes.optBoolean("drying") || "drying".equals(reported)
+        // A detailed activity takes precedence over dock flags that can lag a task transition.
+        String active = switch (reported) {
+            case "error", "sweeping", "mopping", "sweeping_and_mopping", "paused" -> reported;
+            case "returning", "returning_to_wash", "returning_to_drain",
+                    "returning_auto_empty", "returning_install_mop", "returning_remove_mop" -> "returning";
+            case "cleaning", "spot_cleaning", "second_cleaning", "extra_cleaning",
+                    "initial_deep_cleaning", "clean_summon" -> "cleaning";
+            default -> "";
+        };
+        if (!active.isEmpty()) return active;
+        if ("drying".equals(reported) || attributes.optBoolean("drying")
                 || List.of("drying", "2").contains(base)) return "drying";
-        if (attributes.optBoolean("washing_paused") || "washing_paused".equals(reported)
+        if ("washing_paused".equals(reported) || attributes.optBoolean("washing_paused")
                 || List.of("paused", "4").contains(base)) return "paused";
-        if (attributes.optBoolean("washing") || "washing".equals(reported)
+        if ("washing".equals(reported) || attributes.optBoolean("washing")
                 || List.of("washing", "1").contains(base)) return "washing";
-        if (attributes.optBoolean("returning_to_wash") || "returning_to_wash".equals(reported)
+        if (attributes.optBoolean("returning_to_wash") || attributes.optBoolean("returning")
                 || List.of("returning", "returning_to_wash", "returning_to_drain",
                         "returning_for_dry_mop", "3", "6", "7").contains(base)) return "returning";
+        if (isCleaning(state) || "paused".equals(state) || "returning".equals(state)) return state;
         if ("charging_completed".equals(reported)) return "charged";
         if ("charging".equals(reported) || attributes.optBoolean("charging")) return "charging";
-        if ("returning".equals(reported) || attributes.optBoolean("returning")) return "returning";
         if ("docked".equals(state) || attributes.optBoolean("docked")) return "docked";
         return state;
+    }
+
+    static boolean isCleaning(String activity) {
+        return switch (activity) {
+            case "cleaning", "sweeping", "mopping", "sweeping_and_mopping" -> true;
+            default -> false;
+        };
     }
 
     static int stateLabel(String state) {
@@ -349,6 +366,9 @@ final class RobotVacuum {
             case "charging" -> R.string.robot_charging;
             case "charged" -> R.string.robot_charged;
             case "cleaning" -> R.string.robot_cleaning;
+            case "sweeping" -> R.string.robot_sweeping;
+            case "mopping" -> R.string.robot_mopping;
+            case "sweeping_and_mopping" -> R.string.robot_sweeping_and_mopping;
             case "drying" -> R.string.robot_drying_mops;
             case "washing" -> R.string.robot_washing_mops;
             case "paused" -> R.string.robot_paused;

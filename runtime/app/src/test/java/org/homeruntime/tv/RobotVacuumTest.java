@@ -12,6 +12,22 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class RobotVacuumTest {
+    @Test public void actualCleaningWinsOverStaleDockFlags() throws Exception {
+        var vacuum = new JSONObject("""
+                {"state":"docked","attributes":{"vacuum_state":"Sweeping and mopping",
+                 "docked":true,"charging":true,"supported_features":8212}}
+                """);
+        var station = new JSONObject().put("state", "drying");
+        assertEquals("sweeping_and_mopping", RobotVacuum.activityState(vacuum, station));
+        assertEquals(R.string.robot_sweeping_and_mopping, RobotVacuum.stateLabel("sweeping_and_mopping"));
+        assertTrue(RobotVacuum.Command.PAUSE.available(vacuum));
+        assertFalse(RobotVacuum.Command.START.available(vacuum));
+        vacuum.put("state", "cleaning").getJSONObject("attributes").remove("vacuum_state");
+        assertEquals("cleaning", RobotVacuum.activityState(vacuum, null));
+        vacuum.put("state", "unavailable");
+        assertEquals("unavailable", RobotVacuum.activityState(vacuum, station));
+    }
+
     @Test public void dryingAndWashingOverrideGenericVacuumActivity() throws Exception {
         var vacuum = new JSONObject("""
                 {"state":"cleaning","attributes":{"supported_features":8212,"drying":true}}
@@ -33,6 +49,11 @@ public class RobotVacuumTest {
         assertEquals("charged", RobotVacuum.activityState(vacuum, null));
         vacuum.getJSONObject("attributes").put("vacuum_state", "Drying");
         assertEquals("drying", RobotVacuum.activityState(vacuum, null));
+        vacuum.getJSONObject("attributes").put("vacuum_state", "Washing").put("washing", true);
+        assertEquals("drying", RobotVacuum.activityState(vacuum, station));
+        station.put("state", "1");
+        vacuum.getJSONObject("attributes").put("vacuum_state", "Drying");
+        assertEquals("drying", RobotVacuum.activityState(vacuum, station));
         vacuum.put("state", "unavailable");
         assertEquals("unavailable", RobotVacuum.activityState(vacuum, station));
     }

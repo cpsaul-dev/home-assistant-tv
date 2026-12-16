@@ -98,4 +98,7 @@
     <string name="robot_cleaning_options">Opciones de limpieza</string>
     <string name="robot_charging">Cargando</string>
     <string name="robot_charged">Carga completada</string>
+    <string name="robot_sweeping">Aspirando</string>
+    <string name="robot_mopping">Fregando</string>
+    <string name="robot_sweeping_and_mopping">Aspirando y fregando</string>
 </resources>
