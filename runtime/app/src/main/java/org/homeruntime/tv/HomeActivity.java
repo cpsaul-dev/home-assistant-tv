@@ -175,7 +175,7 @@ public class HomeActivity extends ComponentActivity {
         restoreDashboard(saved);
         nfcActions.handle(getIntent());
         showEntry();
-        if (DoorProximity.OPEN.equals(getIntent().getAction())) proximityIntent = getIntent();
+        rememberDoorEntry(getIntent());
         if (saved != null && assistant != null && dashboardScope().equals(saved.getString("cache_scope"))) {
             var list = saved.getBundle("automation_list");
             if (list != null) {
@@ -201,7 +201,11 @@ public class HomeActivity extends ComponentActivity {
             if (entityGrid == null || !entityGrid.isAttachedToWindow()) showEntry();
         }
         nfcActions.handle(intent);
-        if (DoorProximity.OPEN.equals(intent.getAction())) proximityIntent = intent;
+        rememberDoorEntry(intent);
+    }
+
+    private void rememberDoorEntry(Intent intent) {
+        if (DoorProximity.OPEN.equals(intent.getAction()) || DoorWidget.isEntry(intent)) proximityIntent = intent;
     }
 
     String dashboardScope() {
@@ -255,16 +259,28 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onPostResume() {
         super.onPostResume();
-        if (!isPhoneClient() || isQuickHome() || !DoorProximity.supported(this)) return;
+        var pending = proximityIntent;
+        proximityIntent = null;
+        if (!isPhoneClient() || isQuickHome()) return;
         var binding = DoorProximity.binding(this);
         if (binding != null && !binding.scope().equals(dashboardScope())) {
             DoorProximity.disable(this);
         } else if (binding != null) {
-            DoorProximity.ensureScan(this);
+            DoorProximity.resumeScan(this);
         }
-        var pending = proximityIntent;
-        proximityIntent = null;
         if (pending == null) return;
+        if (DoorWidget.isEntry(pending)) {
+            showEntry();
+            if (assistant == null || entityGrid == null || displayedSnapshot == null) return;
+            var locks = visibleDashboardDevices(displayedSnapshot.devices()).stream()
+                    .filter(device -> HomeAssistant.isLock(device.id()))
+                    .collect(java.util.stream.Collectors.toList());
+            var lock = binding != null && binding.scope().equals(dashboardScope())
+                    ? locks.stream().filter(device -> binding.id().equals(device.id())).findFirst().orElse(null)
+                    : locks.size() == 1 ? locks.get(0) : null;
+            if (lock != null) selectDevice(lock);
+            return;
+        }
         var selected = DoorProximity.consume(this, pending, dashboardScope());
         if (selected == null) return;
         var device = new HomeAssistant.Device(selected.id(), selected.label(), "", null, false);

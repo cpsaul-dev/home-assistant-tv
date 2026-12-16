@@ -1,0 +1,11 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedAttribute"
+    android:initialLayout="@layout/door_widget"
+    android:initialKeyguardLayout="@layout/door_widget"
+    android:minWidth="106dp"
+    android:minHeight="48dp"
+    android:targetCellWidth="2"
+    android:targetCellHeight="1"
+    android:previewLayout="@layout/door_widget"
+    android:widgetCategory="home_screen|keyguard" />

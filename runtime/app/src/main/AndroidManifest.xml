@@ -62,6 +62,15 @@
         </activity-alias>
         <activity-alias android:name=".DoorProximityEntry" android:targetActivity=".HomeActivity"
             android:exported="false" />
+        <activity-alias android:name=".DoorWidgetEntry" android:targetActivity=".HomeActivity"
+            android:exported="false" />
+        <receiver android:name=".DoorWidget" android:exported="false"
+            android:label="@string/door_widget_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/door_widget" />
+        </receiver>
         <receiver android:name=".DoorProximity" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

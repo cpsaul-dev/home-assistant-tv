@@ -33,7 +33,9 @@ public final class DoorProximity extends BroadcastReceiver {
     private static final String CHANNEL = "casa_door_proximity";
     private static final int NOTICE = 42;
     private static final int SCANNER = 43;
-    private static volatile boolean scanRegistered;
+    private static boolean scanRegistered;
+    private static long scanStartedAt = -60_000;
+    private static final long SCAN_RETRY_MS = 60_000;
     private static final long NOTICE_TIMEOUT_MS = 60_000;
     private static final int REGISTERED = 0;
 
@@ -103,6 +105,7 @@ public final class DoorProximity extends BroadcastReceiver {
         if (configured == null || scanner == null) return false;
         if (scanRegistered) return true;
         try {
+            scanStartedAt = SystemClock.elapsedRealtime();
             var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
             var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build();
             int result = scanner.startScan(List.of(filter), options, scanIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
@@ -113,10 +116,29 @@ public final class DoorProximity extends BroadcastReceiver {
         }
     }
 
-    @SuppressLint("MissingPermission")
+    static boolean resumeScan(Context context) {
+        long now = SystemClock.elapsedRealtime();
+        if (scanRegistered && now - scanStartedAt >= SCAN_RETRY_MS && !hasRecentReading(context)) {
+            stopScan(context);
+        }
+        return ensureScan(context);
+    }
+
+    static boolean hasRecentReading(Context context) {
+        long reading = approach(preferences(context)).lastReading();
+        long age = SystemClock.elapsedRealtime() - reading;
+        return reading > 0 && age >= 0 && age <= DoorApproach.FRESH_MS;
+    }
+
     static void disable(Context context) {
-        scanRegistered = false;
+        stopScan(context);
         preferences(context).edit().clear().apply();
+        cancelNotice(context);
+    }
+
+    @SuppressLint("MissingPermission")
+    private static void stopScan(Context context) {
+        scanRegistered = false;
         var pending = scanIntent(context, PendingIntent.FLAG_NO_CREATE);
         if (pending != null) {
             var scanner = scanner(context);
@@ -127,19 +149,18 @@ public final class DoorProximity extends BroadcastReceiver {
             }
             pending.cancel();
         }
-        cancelNotice(context);
     }
 
     @Override public void onReceive(Context context, Intent intent) {
         if (!supported(context) || binding(context) == null) return;
         String action = intent.getAction();
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
-            scanRegistered = false;
+            stopScan(context);
             clearPresence(context);
             ensureScan(context);
         } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
-            scanRegistered = false;
+            stopScan(context);
             clearPresence(context);
             if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)
                     && intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
@@ -188,12 +209,24 @@ public final class DoorProximity extends BroadcastReceiver {
         return intent.getParcelableArrayListExtra(BluetoothLeScanner.EXTRA_LIST_SCAN_RESULT);
     }
 
-    private static void notifyNear(Context context, Binding binding) {
+    static boolean notificationsAllowed(Context context) {
         var manager = context.getSystemService(NotificationManager.class);
-        if (manager == null || !manager.areNotificationsEnabled()) return;
-        var channel = new NotificationChannel(CHANNEL, context.getText(R.string.door_proximity_title),
-                NotificationManager.IMPORTANCE_HIGH);
-        manager.createNotificationChannel(channel);
+        if (manager == null || !manager.areNotificationsEnabled()) return false;
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,
+                context.getText(R.string.door_proximity_title), NotificationManager.IMPORTANCE_HIGH));
+        var channel = manager.getNotificationChannel(CHANNEL);
+        return channel != null && channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    static Intent notificationSettings(Context context) {
+        return new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.getPackageName())
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL);
+    }
+
+    private static void notifyNear(Context context, Binding binding) {
+        if (!notificationsAllowed(context)) return;
+        var manager = context.getSystemService(NotificationManager.class);
         var nonce = UUID.randomUUID().toString();
         preferences(context).edit().putString("nonce", nonce)
                 .putLong("expires", SystemClock.elapsedRealtime() + NOTICE_TIMEOUT_MS).apply();

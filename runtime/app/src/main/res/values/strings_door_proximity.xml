@@ -26,4 +26,11 @@
     <string name="automation_bluetooth_proximity">Bluetooth proximity · Biometric confirmation</string>
     <string name="door_confirm_unlock">Confirm unlock</string>
     <string name="door_confirm_open">Confirm opening</string>
+    <string name="door_widget_title">Door</string>
+    <string name="door_proximity_notifications_off">Android has blocked door proximity notifications.</string>
+    <string name="door_proximity_notifications_settings">Open notification settings</string>
+    <string name="door_proximity_check">Check Bluetooth signal</string>
+    <string name="door_proximity_near">Lock signal detected nearby.</string>
+    <string name="door_proximity_not_near">Lock signal detected below the proximity threshold.</string>
+    <string name="door_proximity_waiting">Waiting for the lock’s Bluetooth signal.</string>
 </resources>

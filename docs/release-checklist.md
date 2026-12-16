@@ -525,3 +525,12 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 
 - [x] En pruebas de regresión, comprobar que la limpieza activa supera indicadores de base atrasados y que el secado prevalece sobre un aviso de lavado residual.
 - [ ] En la Tomasa física, comparar la ficha y la tarjeta con Dreamehome durante aspiración, fregado, lavado y secado.
+
+## Hogar 0.3.64 · Puerta y proximidad
+
+El widget «Puerta» abre la ficha de la cerradura visible asociada a la proximidad o, si todavía no hay asociación, la única cerradura visible en Inicio. Si no puede determinar la cerradura, abre Casa. Usa la superficie crema, el icono de cerradura y el texto de Hogar. La ficha aplica las verificaciones habituales al solicitar una apertura.
+
+- [x] En Android emulado, añadir el widget de 2 × 1 desde el selector y pulsarlo para abrir la ficha de una cerradura simulada.
+- [ ] En un HONOR con MagicOS 11, comprobar si el selector de la pantalla de bloqueo ofrece «Puerta» y verificar el acceso con el teléfono bloqueado. La prueba en el lanzador estándar no acredita la integración específica de HONOR.
+- [ ] Con una cerradura física, comprobar el diagnóstico en «Aviso al acercarme» con señal cercana, señal débil, Bluetooth desactivado y el canal de notificaciones bloqueado.
+- [ ] Con el móvil bloqueado, alejarse y volver a la puerta. Comprobar la entrega del aviso, la revocación al perder la cercanía y la confirmación biométrica.

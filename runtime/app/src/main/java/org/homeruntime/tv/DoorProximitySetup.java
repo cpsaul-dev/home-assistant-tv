@@ -52,8 +52,17 @@ final class DoorProximitySetup {
         if (binding != null && binding.scope().equals(scope) && binding.id().equals(device.id())) {
             int state = !DoorProximity.backgroundPermission(activity) ? R.string.door_proximity_permissions
                     : DoorProximity.scanner(activity) == null ? R.string.door_proximity_bluetooth_needed
-                    : DoorProximity.ensureScan(activity) ? R.string.door_proximity_enabled : R.string.door_proximity_unavailable;
+                    : !notificationsAllowed() ? R.string.door_proximity_notifications_off
+                    : !DoorProximity.resumeScan(activity) ? R.string.door_proximity_unavailable
+                    : DoorProximity.hasFreshPresence(activity, scope, device.id()) ? R.string.door_proximity_near
+                    : DoorProximity.hasRecentReading(activity) ? R.string.door_proximity_not_near
+                    : R.string.door_proximity_waiting;
             panel.status().setText(state);
+            if (state == R.string.door_proximity_notifications_off) {
+                panel.action(R.string.door_proximity_notifications_settings,
+                        view -> activity.startActivity(DoorProximity.notificationSettings(activity)));
+            }
+            panel.action(R.string.door_proximity_check, view -> show(device, scope, back));
             panel.action(R.string.door_proximity_disable, view -> {
                 DoorProximity.disable(activity);
                 show(device, scope, back);
@@ -90,8 +99,7 @@ final class DoorProximitySetup {
     }
 
     private boolean notificationsAllowed() {
-        var manager = activity.getSystemService(android.app.NotificationManager.class);
-        return manager != null && manager.areNotificationsEnabled();
+        return DoorProximity.notificationsAllowed(activity);
     }
 
     private void showSystemSettings(HomeAssistant.Device device, String scope, Runnable back) {

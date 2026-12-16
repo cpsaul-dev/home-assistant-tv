@@ -26,4 +26,11 @@
     <string name="automation_bluetooth_proximity">Proximidad Bluetooth · Confirmación biométrica</string>
     <string name="door_confirm_unlock">Confirmar desbloqueo</string>
     <string name="door_confirm_open">Confirmar apertura</string>
+    <string name="door_widget_title">Puerta</string>
+    <string name="door_proximity_notifications_off">Android tiene bloqueados los avisos de cercanía de la puerta.</string>
+    <string name="door_proximity_notifications_settings">Abrir ajustes de notificaciones</string>
+    <string name="door_proximity_check">Comprobar señal Bluetooth</string>
+    <string name="door_proximity_near">Señal de la cerradura detectada cerca.</string>
+    <string name="door_proximity_not_near">Señal de la cerradura detectada por debajo del umbral de cercanía.</string>
+    <string name="door_proximity_waiting">Esperando la señal Bluetooth de la cerradura.</string>
 </resources>
