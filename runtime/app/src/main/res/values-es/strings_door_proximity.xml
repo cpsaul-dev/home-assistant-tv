@@ -7,7 +7,7 @@
     <string name="door_biometric_needed">Configura la huella o una biometría fuerte en este móvil.</string>
     <string name="robot_clean_entire_home">Iniciar limpieza completa</string>
     <string name="door_proximity_title">Aviso al acercarme</string>
-    <string name="door_proximity_setup">Calibra la señal junto a la puerta. Hogar busca brevemente la cerradura a intervalos mientras estés en la zona de Casa. Toca el aviso y confirma con la huella.</string>
+    <string name="door_proximity_setup">Calibra la señal junto a la puerta. Hogar busca brevemente la cerradura mientras caminas en la zona de Casa. Toca el aviso y confirma con la huella.</string>
     <string name="door_proximity_disable">Desactivar avisos de proximidad</string>
     <string name="door_proximity_scan">Buscar la señal Bluetooth de la cerradura</string>
     <string name="door_proximity_searching">Buscando señales Bluetooth junto a la puerta…</string>
@@ -35,6 +35,9 @@
     <string name="door_proximity_not_confirmed">No se pudo confirmar que estás cerca de la puerta. La automatización no se ejecutó.</string>
     <string name="door_arrival_no_zone">No se ha podido activar la zona de casa. Comprueba la ubicación de Android y la conexión a Home Assistant.</string>
     <string name="door_arrival_waiting">Esperando a entrar en la zona de Casa.</string>
-    <string name="door_arrival_between_scans">En la zona de Casa. Esperando la próxima búsqueda Bluetooth.</string>
+    <string name="door_motion_waiting">En la zona de Casa. Esperando a que camines.</string>
+    <string name="door_motion_permission">Permite la actividad física para que Hogar detecte cuándo caminas dentro de Casa.</string>
+    <string name="door_motion_allow">Permitir actividad física</string>
+    <string name="door_motion_unavailable">Android no pudo activar la detección de pasos. Comprueba los servicios de Google Play y vuelve a intentarlo.</string>
     <string name="automation_proximity_details">Hogar envía el evento tras detectar que estás cerca de la cerradura y confirmar la huella. Home Assistant evalúa las condiciones antes de ejecutar la acción.</string>
 </resources>

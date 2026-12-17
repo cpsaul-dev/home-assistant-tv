@@ -173,8 +173,8 @@ public final class DoorProximity extends BroadcastReceiver {
         } else if (DoorArrival.ZONE.equals(action)) {
             String entering = android.location.LocationManager.KEY_PROXIMITY_ENTERING;
             if (intent.hasExtra(entering)) DoorArrival.transition(context, intent.getBooleanExtra(entering, false));
-        } else if (DoorArrival.PULSE.equals(action)) {
-            DoorArrival.pulse(context);
+        } else if (DoorMotion.UPDATE.equals(action)) {
+            DoorMotion.receive(context, intent);
         } else if (DoorArrival.EXPIRE.equals(action)) {
             DoorArrival.expire(context);
         } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
@@ -278,7 +278,7 @@ public final class DoorProximity extends BroadcastReceiver {
         if (!nonce.equals(settings.getString("nonce", ""))) return;
         long now = SystemClock.elapsedRealtime();
         var presence = approach(settings);
-        if (!DoorArrival.inside(context) || !presence.fresh(now)) {
+        if (!DoorArrival.inside(context) || !DoorMotion.allowed(context) || !presence.fresh(now)) {
             cancelNotice(context);
         } else {
             long remaining = DoorApproach.FRESH_MS - (now - presence.lastStrong()) + 1;
@@ -316,7 +316,7 @@ public final class DoorProximity extends BroadcastReceiver {
     static boolean hasFreshPresence(Context context, String scope, String id) {
         var current = binding(context);
         return current != null && current.scope().equals(scope) && current.id().equals(id)
-                && DoorArrival.inside(context) && scanner(context) != null
+                && DoorArrival.inside(context) && DoorMotion.allowed(context) && scanner(context) != null
                 && approach(preferences(context)).fresh(SystemClock.elapsedRealtime());
     }
 

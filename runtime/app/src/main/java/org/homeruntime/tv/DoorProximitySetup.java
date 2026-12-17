@@ -51,22 +51,28 @@ final class DoorProximitySetup {
         var binding = DoorProximity.binding(activity);
         if (binding != null && binding.scope().equals(scope) && binding.id().equals(device.id())) {
             int state = !DoorProximity.backgroundPermission(activity) ? R.string.door_proximity_permissions
+                    : !DoorMotion.allowed(activity) ? R.string.door_motion_permission
                     : DoorProximity.scanner(activity) == null ? R.string.door_proximity_bluetooth_needed
                     : !notificationsAllowed() ? R.string.door_proximity_notifications_off
                     : !DoorArrival.ready() ? R.string.door_arrival_no_zone
                     : !DoorArrival.inside(activity) ? R.string.door_arrival_waiting
                     : DoorProximity.hasFreshPresence(activity, scope, device.id()) ? R.string.door_proximity_near
-                    : !DoorArrival.active(activity) ? R.string.door_arrival_between_scans
+                    : DoorMotion.failed() ? R.string.door_motion_unavailable
+                    : !DoorArrival.active(activity) ? R.string.door_motion_waiting
                     : !DoorProximity.resumeScan(activity) ? R.string.door_proximity_unavailable
                     : DoorProximity.hasRecentReading(activity) ? R.string.door_proximity_not_near
                     : R.string.door_proximity_waiting;
             panel.status().setText(state);
+            if (state == R.string.door_motion_permission) {
+                panel.action(R.string.door_motion_allow, view -> requestMotion(() -> show(device, scope, back)));
+            }
             if (state == R.string.door_proximity_notifications_off) {
                 panel.action(R.string.door_proximity_notifications_settings,
                         view -> activity.startActivity(DoorProximity.notificationSettings(activity)));
             }
             panel.action(R.string.door_proximity_check, view -> {
                 activity.refreshDoorArrival();
+                DoorProximity.resumeScan(activity);
                 show(device, scope, back);
             });
             panel.action(R.string.door_proximity_disable, view -> {
@@ -101,7 +107,23 @@ final class DoorProximitySetup {
             showSystemSettings(device, scope, back);
             return;
         }
+        if (!DoorMotion.allowed(activity)) {
+            requestMotion(() -> {
+                if (DoorMotion.allowed(activity)) start(device, scope, back);
+                else show(device, scope, back);
+            });
+            return;
+        }
         scan(device, scope, back);
+    }
+
+    private void requestMotion(Runnable complete) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        permissionResult = () -> {
+            DoorProximity.resumeScan(activity);
+            complete.run();
+        };
+        permissions.launch(new String[]{Manifest.permission.ACTIVITY_RECOGNITION});
     }
 
     private boolean notificationsAllowed() {
@@ -117,7 +139,7 @@ final class DoorProximitySetup {
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                 Uri.fromParts("package", activity.getPackageName(), null))));
         panel.action(R.string.door_proximity_retry, view -> {
-            if (DoorProximity.backgroundPermission(activity) && notificationsAllowed()) scan(device, scope, back);
+            if (DoorProximity.backgroundPermission(activity) && notificationsAllowed()) start(device, scope, back);
             else toast(R.string.door_proximity_permissions);
         });
         panel.action(R.string.setup_guide_back, view -> returnToSetup.run());

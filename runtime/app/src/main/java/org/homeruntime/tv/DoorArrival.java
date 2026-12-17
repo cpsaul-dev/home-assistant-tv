@@ -12,13 +12,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
-/** Schedules brief BLE scans while Android reports presence in Home Assistant's home zone. */
+/** Schedules brief BLE scans when Android detects walking inside Home Assistant's home zone. */
 final class DoorArrival {
     static final String ZONE = "org.homeruntime.tv.DOOR_HOME_ZONE";
     static final String EXPIRE = "org.homeruntime.tv.DOOR_SCAN_EXPIRE";
-    static final String PULSE = "org.homeruntime.tv.DOOR_SCAN_PULSE";
-    private static final long SCAN_MS = 12_000;
-    private static final long INTERVAL_MS = 60_000;
+    private static final String OLD_PULSE = "org.homeruntime.tv.DOOR_SCAN_PULSE";
     private static final float MIN_RADIUS_METRES = 150;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean registered;
@@ -80,62 +78,66 @@ final class DoorArrival {
 
     static boolean active(Context context) {
         long started = pulseStarted(context);
-        long elapsed = SystemClock.elapsedRealtime() - started;
-        return started > 0 && elapsed >= 0 && elapsed < SCAN_MS && inside(context);
+        long now = SystemClock.elapsedRealtime();
+        return inside(context) && DoorMotion.allowed(context) && DoorWalkWindow.scanning(started, now);
     }
 
     static void transition(Context context, boolean entering) {
         if (!hasZone(context) || !DoorProximity.backgroundPermission(context)) return;
         preferences(context).edit().putBoolean("inside", entering).apply();
-        if (entering) resume(context);
-        else closeWindow(context);
+        resume(context);
     }
 
     static void resume(Context context) {
-        if (!inside(context)) {
+        if (inside(context) && DoorMotion.allowed(context)) {
+            DoorMotion.register(context);
+        } else {
             closeWindow(context);
-        } else if (SystemClock.elapsedRealtime() >= preferences(context).getLong("next", 0)) {
-            pulse(context);
         }
     }
 
-    static void pulse(Context context) {
-        if (!inside(context)) {
+    static void motion(Context context, long sample, boolean walking) {
+        if (!inside(context) || !DoorMotion.allowed(context)) {
             closeWindow(context);
             return;
         }
-        long now = SystemClock.elapsedRealtime();
         var settings = preferences(context);
-        if (now < settings.getLong("next", 0)) return;
-        expire(context);
-        var alarm = context.getSystemService(AlarmManager.class);
-        long next = now + INTERVAL_MS;
-        settings.edit().putLong("next", next).apply();
-        if (alarm != null) {
-            alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next,
-                    signal(context, PULSE, PendingIntent.FLAG_UPDATE_CURRENT));
+        long now = SystemClock.elapsedRealtime();
+        if (!DoorWalkWindow.accepts(sample, settings.getLong("last_motion", 0), now)) return;
+        settings.edit().putLong("last_motion", sample).apply();
+        if (!walking) {
+            stopPulse(context);
+            return;
         }
+        expire(context);
+        if (!DoorWalkWindow.canStart(pulseStarted(context), settings.getLong("stopped", 0), now)) return;
         if (DoorProximity.scanner(context) == null) return;
+
         settings.edit().putLong("started", now).apply();
         if (!DoorProximity.ensureScan(context)) {
             settings.edit().remove("started").apply();
             return;
         }
         Context app = context.getApplicationContext();
-        MAIN.postDelayed(() -> expire(app), SCAN_MS);
+        MAIN.postDelayed(() -> expire(app), DoorWalkWindow.SCAN_MS);
+        var alarm = app.getSystemService(AlarmManager.class);
         if (alarm != null) {
-            alarm.set(AlarmManager.ELAPSED_REALTIME, now + SCAN_MS,
+            alarm.set(AlarmManager.ELAPSED_REALTIME, now + DoorWalkWindow.SCAN_MS,
                     signal(context, EXPIRE, PendingIntent.FLAG_UPDATE_CURRENT));
         }
     }
 
     static void expire(Context context) {
-        if (active(context)) return;
+        if (!active(context)) stopPulse(context);
+    }
+
+    private static void stopPulse(Context context) {
         long started = pulseStarted(context);
-        preferences(context).edit().remove("started").apply();
         MAIN.removeCallbacksAndMessages(null);
         cancel(context, EXPIRE);
-        if (started > 0) DoorProximity.finishPulse(context, started);
+        if (started == 0) return;
+        preferences(context).edit().remove("started").putLong("stopped", SystemClock.elapsedRealtime()).apply();
+        DoorProximity.finishPulse(context, started);
     }
 
     static void restore(Context context) {
@@ -162,10 +164,12 @@ final class DoorArrival {
     }
 
     private static void closeWindow(Context context) {
-        preferences(context).edit().remove("deadline").remove("started").remove("next").apply();
+        preferences(context).edit().remove("deadline").remove("next").remove("started")
+                .remove("last_motion").remove("stopped").apply();
         MAIN.removeCallbacksAndMessages(null);
         cancel(context, EXPIRE);
-        cancel(context, PULSE);
+        cancel(context, OLD_PULSE);
+        DoorMotion.unregister(context);
         DoorProximity.endArrivalScan(context);
     }
 

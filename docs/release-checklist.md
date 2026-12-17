@@ -593,3 +593,11 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] Con el Honor bloqueado y dentro de Casa desde hace más de tres minutos, acercarse a la puerta hasta recibir el aviso.
 - [ ] Mientras el teléfono siga junto a la puerta, comprobar que el aviso no se repite en cada búsqueda. Alejarse y volver para comprobar que se rearma.
 - [ ] Con el aviso activo, comprobar que tocarlo abre el flujo de huella. Cancelar la huella y comprobar que la automatización no se ejecuta. Repetir con una lectura caducada y al salir de Casa.
+
+## Hogar 0.3.70 · Búsquedas BLE al caminar dentro de Casa
+
+- [x] Compilar debug y release, pasar Android Lint y 38 pruebas unitarias. Verificar la firma y actualizar el Honor con la configuración conservada. Android solicita el permiso de actividad física por separado.
+- [ ] Actualizar con una cerradura ya calibrada y activar «Actividad física» desde «Aviso al acercarme» sin calibrar de nuevo.
+- [ ] Con el Honor bloqueado, caminar dentro de Casa lejos de la puerta, parar, volver a caminar un trayecto largo hasta la puerta y comprobar que el aviso solo aparece junto a la cerradura.
+- [ ] Verificar que salir de Casa retira el aviso y desactiva tanto el reconocimiento de actividad de Hogar como la búsqueda BLE. Repetir con el permiso de actividad física revocado.
+- [ ] Tocar el aviso, cancelar la huella y comprobar que no se envía el evento de apertura.
