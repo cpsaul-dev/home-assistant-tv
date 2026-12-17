@@ -33,6 +33,11 @@
     <string name="setup_open_home">Open Home</string>
     <string name="client_controls">Link Home to Home Assistant</string>
     <string name="tv_phone_keyboard">Open your Streamer remote in Google Home to type with your phone.</string>
+    <string name="settings_dashboard">Home screen</string>
+    <string name="settings_devices">Devices and integrations</string>
+    <string name="settings_alerts">Alerts and permissions</string>
+    <string name="settings_server">Connection and server</string>
+    <string name="settings_help">Help and diagnostics</string>
     <string name="home_settings">Settings</string>
     <string name="manage_devices">Set up new devices</string>
     <string name="local_server_running">Home Assistant server is running.</string>
@@ -181,7 +186,7 @@
     <string name="ha_invalid_url">Use an HTTPS URL to connect to Home Assistant.</string>
     <string name="home_automations">Automations</string>
     <string name="home_automation_run">Run automation</string>
-    <string name="home_location">Home proximity</string>
+    <string name="home_location">Location when unlocking</string>
     <string name="home_location_enable">Allow approximate location</string>
     <string name="home_location_disable">Stop using location</string>
     <string name="home_location_explanation">Hogar checks the network location only when you request to open a lock. It does not use GPS or keep a location history. If it cannot verify that you are home, it asks for confirmation.</string>

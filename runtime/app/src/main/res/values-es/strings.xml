@@ -33,6 +33,11 @@
     <string name="setup_open_home">Abrir Casa</string>
     <string name="client_controls">Vincular Casa con Home Assistant</string>
     <string name="tv_phone_keyboard">Abre el mando del Streamer en Google Home para escribir desde el móvil.</string>
+    <string name="settings_dashboard">Pantalla de inicio</string>
+    <string name="settings_devices">Dispositivos e integraciones</string>
+    <string name="settings_alerts">Avisos y permisos</string>
+    <string name="settings_server">Conexión y servidor</string>
+    <string name="settings_help">Ayuda y diagnóstico</string>
     <string name="home_settings">Ajustes</string>
     <string name="manage_devices">Configurar nuevos dispositivos</string>
     <string name="local_server_running">El servidor de Home Assistant está funcionando.</string>
@@ -176,7 +181,7 @@
     <string name="ha_invalid_url">Usa una URL HTTPS para conectarte a Home Assistant.</string>
     <string name="home_automations">Automatizaciones</string>
     <string name="home_automation_run">Ejecutar automatización</string>
-    <string name="home_location">Proximidad a casa</string>
+    <string name="home_location">Ubicación al abrir la puerta</string>
     <string name="home_location_enable">Permitir ubicación aproximada</string>
     <string name="home_location_disable">Dejar de usar la ubicación</string>
     <string name="home_location_explanation">Hogar consulta la ubicación por red cuando pides abrir una cerradura. No usa GPS ni guarda un historial. Si no puede verificar que estás en casa, pide confirmación.</string>

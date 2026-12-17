@@ -16,3 +16,5 @@
 El cliente está en [runtime/app](../../runtime/app). Los componentes reutilizables del robot empiezan en [robot/ui](../../runtime/app/src/main/java/org/homeruntime/tv/robot/ui). La ficha, el estado del dispositivo y Home Assistant siguen en el [paquete existente](../../runtime/app/src/main/java/org/homeruntime/tv). Mueve cada pieza cuando haya un caso que permita comprobar su comportamiento antes y después.
 
 Los iconos Android van en [drawable](../../runtime/app/src/main/res/drawable), los textos del robot en [values](../../runtime/app/src/main/res/values/strings_robot.xml) y [values-es](../../runtime/app/src/main/res/values-es/strings_robot.xml), y las pruebas junto a las [pruebas Android](../../runtime/app/src/test/java/org/homeruntime/tv). Actualiza este índice y la checklist cuando cambie la estructura o una referencia aprobada.
+
+- [Ajustes de Hogar 0.3.79](ajustes-0379.md)

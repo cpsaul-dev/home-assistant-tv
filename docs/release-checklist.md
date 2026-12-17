@@ -654,3 +654,10 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] Desde un aviso de proximidad, completar la huella después de que caduque la lectura original. Con la misma cerradura y dentro de Casa, verificar que una lectura BLE nueva permite que Home Assistant reciba el evento.
 - [ ] Repetir saliendo de Casa o alejándose de la señal durante la confirmación. Verificar que la automatización no se ejecuta. Probar también el aviso con el móvil bloqueado y desbloqueado.
 - [ ] En «Detector físico de pasos», abrir «Ocultar indicador de pasos» y cambiar solo ese canal. Comprobar que el detector continúa disponible y que el aviso de puerta sigue habilitado.
+
+## Ajustes de Hogar 0.3.79
+
+- [ ] En teléfono, abre «…» y comprueba Ajustes, Editar orden y Automatizaciones. Termina la edición y revisa que el menú vuelva a su estado inicial.
+- [ ] En Ajustes comprueba Pantalla de inicio, Dispositivos e integraciones, Avisos y permisos, Conexión y servidor y Ayuda y diagnóstico. En TV se omite Avisos y permisos. En tablet se omiten los avisos exclusivos del teléfono.
+- [ ] Entra en Fondo y vuelve dos veces. El foco vuelve primero a Fondo y después a Pantalla de inicio. Comprueba también el retorno desde la configuración de conexión sin guardar cambios.
+- [ ] Revisa que Aviso al acercarme aparezca solo con una cerradura vinculada al servidor actual. Comprueba que consultar los permisos no inicia una calibración ni ejecuta una acción.

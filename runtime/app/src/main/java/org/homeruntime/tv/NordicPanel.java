@@ -293,6 +293,17 @@ final class NordicPanel {
         add(parent, button);
     }
 
+    static void hideWhenEmpty(TextView status) {
+        status.setVisibility(status.length() == 0 ? View.GONE : View.VISIBLE);
+        status.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable text) {
+                status.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+        });
+    }
+
     TextView status() {
         TextView view = new TextView(activity);
         view.setTextColor(quickHome ? Color.WHITE : INK);

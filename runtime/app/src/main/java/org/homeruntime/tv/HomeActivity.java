@@ -676,14 +676,7 @@ public class HomeActivity extends ComponentActivity {
         status = panel.status();
         if (!isQuickHome()) {
             panel.foregroundText(status);
-            status.setVisibility(View.GONE);
-            status.addTextChangedListener(new android.text.TextWatcher() {
-                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
-                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {}
-                @Override public void afterTextChanged(android.text.Editable text) {
-                    status.setVisibility(text.length() == 0 ? View.GONE : View.VISIBLE);
-                }
-            });
+            NordicPanel.hideWhenEmpty(status);
         }
         if (dashboardDragMode && !isQuickHome()) {
             var editHint = panel.status();
@@ -915,8 +908,6 @@ public class HomeActivity extends ComponentActivity {
             options.add(dashboardDragMode ? new HeaderOption(R.string.home_finish_editing, 0, this::finishDashboardDrag)
                     : new HeaderOption(R.string.home_edit_order, 0, this::startDashboardDrag));
         }
-        options.add(new HeaderOption(R.string.home_integrations, 0, () -> showIntegrations(this::showHome)));
-        options.add(new HeaderOption(R.string.home_hidden_tiles, 0, () -> showHiddenTiles(this::showHome)));
         options.add(new HeaderOption(R.string.home_automations, 0, this::showAutomations));
         showHeaderMenu(anchor, options);
     }
@@ -1082,77 +1073,116 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showSettings(Runnable back) {
+        showSettings(back, null);
+    }
+
+    private void showSettings(Runnable back, SettingsGroup selected) {
         backAction = back;
-        NordicPanel panel = new NordicPanel(this, R.string.home_settings, true);
-        status = panel.status();
-        Button first = panel.action(R.string.configure, view -> configureLocal());
-        if (!usesLocalRuntime()) panel.action(R.string.home_search_server,
-                view -> discoverExisting(() -> showSettings(back)));
-        if (isTvClient()) {
-            try {
-                Intent server = serverIntent();
-                panel.action(R.string.home_open_casa_server, view -> launchServer(server));
-            } catch (ActivityNotFoundException ignored) {
-                // The client can manage a remote Home Assistant without a local server app.
-            }
+        var panel = new NordicPanel(this, R.string.home_settings, true);
+        Button focus = null;
+        for (var group : SettingsGroup.values()) {
+            if (!group.visible(isTvClient())) continue;
+            var button = panel.action(group.title, view -> showSettingsGroup(group, back, 0));
+            if (focus == null || group == selected) focus = button;
         }
-        if (assistant != null) {
-            panel.action(R.string.home_rename, view -> showHomeNameSettings(() -> showSettings(back)));
-        }
-        panel.action(R.string.home_background, view -> showBackgrounds(back));
-        panel.action(R.string.home_edit_categories, view -> showCategorySettings(() -> showSettings(back)));
-        if (assistant != null) panel.action(R.string.home_interface_guide, view -> {
-            guideRequested = true;
-            showHome();
-        });
-        if (!isTvClient()) {
-            panel.action(R.string.home_location, view -> showHomeLocation(() -> showSettings(back)));
-            panel.action(R.string.ventilation_reminders, view -> showVentilation(() -> showSettings(back)));
-        }
-        if (isPhoneClient()) {
-            panel.action(R.string.zone_alert_settings, view -> showHomeZoneAlerts(() -> showSettings(back)));
-            if (DoorProximity.supported(this)) {
-                panel.action(R.string.door_motion_permission_title,
-                        view -> showDoorMotionPermission(() -> showSettings(back)));
-                var binding = DoorProximity.binding(this);
-                if (binding != null && binding.scope().equals(dashboardScope())) {
-                    var lock = new HomeAssistant.Device(binding.id(), binding.label(), "", null, false);
-                    panel.action(R.string.door_proximity_title, view ->
-                            proximitySetup.show(lock, binding.scope(), () -> showSettings(back)));
-                }
-            }
-            panel.action(R.string.battery_alerts_title, view -> showBatteryAlerts(() -> showSettings(back)));
-        }
-        panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
-        panel.action(R.string.devices_section, view -> showDeviceRegistry(() -> showSettings(back)));
-        panel.action(R.string.home_hidden_tiles, view -> showHiddenTiles(() -> showSettings(back)));
-        if (settings.getBoolean("local_ready", false)) {
-            panel.action(R.string.home_web_panel, view -> openServerPage("open_configured"));
-        }
-        panel.action(R.string.network_setup, view -> networkSetup());
-        panel.action(R.string.diagnostic, view -> {
-            var dialog = new android.app.Dialog(this);
-            var options = new NordicPanel(this, R.string.diagnostic, true);
-            options.status().setText(R.string.diagnostics_summary);
-            options.action(R.string.diagnostics_export, button -> {
-                dialog.dismiss();
-                try {
-                    diagnosticDocument.launch("home-runtime-cliente.txt");
-                } catch (ActivityNotFoundException exception) {
-                    status.setText(R.string.diagnostics_export_error);
-                }
-            });
-            options.action(R.string.diagnostics_share, button -> {
-                dialog.dismiss();
-                Diagnostics.share(this, worker, result -> status.setText(result));
-            });
-            options.action(R.string.close, button -> dialog.dismiss());
-            options.showCompactDialog(dialog);
-        });
-        panel.action(R.string.about, view -> showAbout(() -> showSettings(back)));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
-        first.requestFocus();
+        if (focus != null) focus.requestFocus();
+    }
+
+    private void showSettingsGroup(SettingsGroup group, Runnable exit, int selected) {
+        Runnable back = () -> showSettings(exit, group);
+        backAction = back;
+        var panel = new NordicPanel(this, group.title, true);
+        status = panel.status();
+        NordicPanel.hideWhenEmpty(status);
+        var items = new java.util.LinkedHashMap<Integer, java.util.function.Consumer<Runnable>>();
+        switch (group) {
+            case DASHBOARD -> {
+                if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
+                items.put(R.string.home_background, this::showBackgrounds);
+                items.put(R.string.home_edit_categories, this::showCategorySettings);
+                items.put(R.string.home_hidden_tiles, this::showHiddenTiles);
+            }
+            case DEVICES -> {
+                items.put(R.string.devices_section, this::showDeviceRegistry);
+                items.put(R.string.home_integrations, this::showIntegrations);
+                items.put(R.string.network_setup, ignored -> networkSetup());
+            }
+            case ALERTS -> {
+                if (isPhoneClient()) {
+                    items.put(R.string.zone_alert_settings, this::showHomeZoneAlerts);
+                    if (DoorProximity.supported(this)) {
+                        var binding = DoorProximity.binding(this);
+                        if (binding != null && binding.scope().equals(dashboardScope())) {
+                            var lock = new HomeAssistant.Device(binding.id(), binding.label(), "", null, false);
+                            items.put(R.string.door_proximity_title,
+                                    next -> proximitySetup.show(lock, binding.scope(), next));
+                        }
+                        items.put(R.string.door_motion_permission_title, this::showDoorMotionPermission);
+                    }
+                    items.put(R.string.battery_alerts_title, this::showBatteryAlerts);
+                }
+                items.put(R.string.home_location, this::showHomeLocation);
+                items.put(R.string.ventilation_reminders, this::showVentilation);
+            }
+            case SERVER -> {
+                items.put(R.string.configure, next -> {
+                    configureLocal();
+                    backAction = next;
+                });
+                if (!usesLocalRuntime()) items.put(R.string.home_search_server, this::discoverExisting);
+                if (isTvClient()) {
+                    try {
+                        Intent server = serverIntent();
+                        items.put(R.string.home_open_casa_server, ignored -> launchServer(server));
+                    } catch (ActivityNotFoundException ignored) {
+                        // Remote-only TV client.
+                    }
+                }
+                if (settings.getBoolean("local_ready", false)) {
+                    items.put(R.string.home_web_panel, ignored -> openServerPage("open_configured"));
+                }
+            }
+            case HELP -> {
+                if (assistant != null) items.put(R.string.home_interface_guide, ignored -> {
+                    guideRequested = true;
+                    showHome();
+                });
+                items.put(R.string.diagnostic, ignored -> showClientDiagnostics());
+                items.put(R.string.about, this::showAbout);
+            }
+        }
+        Button focus = null;
+        for (var entry : items.entrySet()) {
+            int label = entry.getKey();
+            var button = panel.action(label, view -> entry.getValue().accept(
+                    () -> showSettingsGroup(group, exit, label)));
+            if (focus == null || label == selected) focus = button;
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        if (focus != null) focus.requestFocus();
+    }
+
+    private void showClientDiagnostics() {
+        var dialog = new android.app.Dialog(this);
+        var options = new NordicPanel(this, R.string.diagnostic, true);
+        options.status().setText(R.string.diagnostics_summary);
+        options.action(R.string.diagnostics_export, button -> {
+            dialog.dismiss();
+            try {
+                diagnosticDocument.launch("home-runtime-cliente.txt");
+            } catch (ActivityNotFoundException exception) {
+                status.setText(R.string.diagnostics_export_error);
+            }
+        });
+        options.action(R.string.diagnostics_share, button -> {
+            dialog.dismiss();
+            Diagnostics.share(this, worker, result -> status.setText(result));
+        });
+        options.action(R.string.close, button -> dialog.dismiss());
+        options.showCompactDialog(dialog);
     }
 
     private void showAbout(Runnable back) {
@@ -1935,7 +1965,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showBackgrounds(Runnable back) {
-        backAction = () -> showSettings(back);
+        backAction = back;
         NordicPanel panel = new NordicPanel(this, R.string.home_background, true);
         var choices = new java.util.EnumMap<Background, Button>(Background.class);
         Background selected = background();
@@ -1956,7 +1986,7 @@ public class HomeActivity extends ComponentActivity {
                 option.setText(getString(R.string.home_background_selected, getString(item.label)));
             }
         }
-        panel.action(R.string.setup_guide_back, view -> showSettings(back));
+        panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show(selected.image);
         choices.get(selected).requestFocus();
     }
