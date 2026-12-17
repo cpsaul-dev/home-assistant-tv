@@ -20,6 +20,7 @@ import android.widget.ScrollView;
 import android.widget.Space;
 import android.view.ContextThemeWrapper;
 import android.view.LayoutInflater;
+import com.google.android.material.loadingindicator.LoadingIndicator;
 import com.google.android.material.progressindicator.LinearProgressIndicator;
 import android.widget.TextView;
 
@@ -40,7 +41,7 @@ final class NordicPanel {
     private View addGuideAnchor;
     private TextView connectionIndicator;
     private ScrollView dashboardScroll;
-    private android.widget.ProgressBar dashboardRefresh;
+    private LoadingIndicator dashboardRefresh;
 
     boolean dashboardAtTop() {
         return dashboardScroll != null && !dashboardScroll.canScrollVertically(-1);
@@ -49,16 +50,22 @@ final class NordicPanel {
     void showDashboardRefresh(boolean showing) {
         if (dashboardRefresh == null && showing && dashboardScroll != null
                 && dashboardScroll.getParent() instanceof FrameLayout layers) {
-            var progress = new android.widget.ProgressBar(activity);
-            progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(INK));
-            progress.setBackground(shape(PAPER, 24));
-            progress.setPadding(dp(7), dp(7), dp(7), dp(7));
-            var position = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            var theme = new ContextThemeWrapper(activity,
+                    com.google.android.material.R.style.Theme_Material3_DayNight_NoActionBar);
+            var progress = new LoadingIndicator(theme);
+            progress.setIndicatorColor(INK_BLUE);
+            progress.setContainerColor(PAPER);
+            progress.setContentDescription(activity.getText(R.string.checking));
+            var position = new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.CENTER_HORIZONTAL);
             position.topMargin = dashboardScroll.getPaddingTop() + dp(8);
             layers.addView(progress, position);
             dashboardRefresh = progress;
         }
-        if (dashboardRefresh != null) dashboardRefresh.setVisibility(showing ? View.VISIBLE : View.GONE);
+        if (dashboardRefresh == null) return;
+        if (showing) dashboardRefresh.show();
+        else dashboardRefresh.hide();
     }
     private ScrollView compactDialogScroll;
     private View roomDrawer;

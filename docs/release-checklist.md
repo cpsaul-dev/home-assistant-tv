@@ -582,3 +582,8 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] En un móvil, encender y apagar una luz desde Home Assistant. Verificar que la tarjeta en Hogar sigue el estado y que se mantiene visible mientras cambia la red o falla una lectura.
 - [ ] Tirar hacia abajo al comienzo de Inicio. Verificar el indicador de carga y comprobar que el gesto horizontal de Habitaciones y el desplazamiento normal siguen funcionando. Repetir con una lista larga.
 - [ ] En la ficha de luz, comprobar estado y brillo al cambiar el dispositivo desde Home Assistant y al cerrar la ficha.
+
+## Hogar 0.3.68 · Indicador Material 3 Expressive
+
+- [x] Compilar debug y release, ejecutar Lint y las pruebas, y cotejar la firma del APK.
+- [ ] En un móvil, tirar hacia abajo al comienzo de Inicio. Verificar el indicador de formas animadas de Material 3 Expressive, la actualización de la tarjeta al cambiar una luz en Home Assistant y la retirada del indicador al terminar o fallar la consulta.
