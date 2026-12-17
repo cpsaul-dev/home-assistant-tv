@@ -40,6 +40,26 @@ final class NordicPanel {
     private View addGuideAnchor;
     private TextView connectionIndicator;
     private ScrollView dashboardScroll;
+    private android.widget.ProgressBar dashboardRefresh;
+
+    boolean dashboardAtTop() {
+        return dashboardScroll != null && !dashboardScroll.canScrollVertically(-1);
+    }
+
+    void showDashboardRefresh(boolean showing) {
+        if (dashboardRefresh == null && showing && dashboardScroll != null
+                && dashboardScroll.getParent() instanceof FrameLayout layers) {
+            var progress = new android.widget.ProgressBar(activity);
+            progress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(INK));
+            progress.setBackground(shape(PAPER, 24));
+            progress.setPadding(dp(7), dp(7), dp(7), dp(7));
+            var position = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            position.topMargin = dashboardScroll.getPaddingTop() + dp(8);
+            layers.addView(progress, position);
+            dashboardRefresh = progress;
+        }
+        if (dashboardRefresh != null) dashboardRefresh.setVisibility(showing ? View.VISIBLE : View.GONE);
+    }
     private ScrollView compactDialogScroll;
     private View roomDrawer;
     private View roomDismissArea;

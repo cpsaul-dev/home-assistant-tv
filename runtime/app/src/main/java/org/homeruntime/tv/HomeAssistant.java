@@ -965,6 +965,12 @@ final class HomeAssistant {
                 new JSONObject().put("entity_id", entityId).put("skip_condition", false).toString());
     }
 
+    okhttp3.WebSocket watchLights(Runnable changed, Runnable disconnected) throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.watchLights(server.resolve("/api/websocket").toString(), token, changed, disconnected);
+    }
+
     JSONObject powerDevice(String id) throws IOException, org.json.JSONException {
         if (!PowerCard.supports(id)) throw new IllegalArgumentException("Invalid power entity");
         return new JSONObject(request("/api/states/" + id, null));

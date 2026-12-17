@@ -563,3 +563,22 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [x] En Home Assistant real, guardar la automatización y simular una salida con todas las luces visibles apagadas. La traza se detuvo antes de emitir un aviso o apagar luces.
 - [ ] En un emulador o un móvil, verificar los eventos de entrada y salida de Casa. Salir de Casa con una luz visible encendida. Confirmar que llega «¿Apagar las luces?» y funciona «Apagar luces».
 - [ ] Confirmar que al ignorar el aviso, al volver a Casa o al cambiar de servidor, no se envía la confirmación. Comprobar el flujo de cercanía de la cerradura con la nueva versión.
+
+## Comprobación de evolutivos en Hogar 0.3.66
+
+- [x] Reiniciar Core desde Home Assistant con las integraciones reales. Core volvió a responder en `18127`; Matter quedó «En línea» con dos dispositivos. El panel volvió a mostrar Dreame Vacuum, Ring, Xiaomi Home y Zigbee. Esta prueba usa el reinicio de Core, no el botón de Casa Server.
+- [x] Ejecutar nueve pruebas unitarias de Ring, estados del robot y eventos de zona. Las nueve pasaron.
+- [x] Revisar las entidades Ring de la instalación real. Home Assistant mostró dos entidades de evento y ninguna entidad de cámara para el interfono de audio.
+- [ ] Probar una conversación bidireccional de Ring Intercom Audio con la integración comunitaria en un entorno de prueba antes de modificar la integración de producción.
+- [x] Cotejar el paquete paisa con el español oficial. Los catálogos de `r2469a` y `r2469x` devuelven el mismo archivo español. Los 345 clips están presentes, 65 son personalizados y 280 son de fábrica. El clip `107.ogg`, asociado al inicio de secado en la tabla comunitaria, coincide con el original. `106.ogg` y `169.ogg` se han personalizado.
+- [ ] Instalar y escuchar el paquete corregido en Tomasa. Home Assistant mostró el robot en la base y el selector `input_select.dreame_voz` sin estado conocido.
+- [x] Confirmar que el servicio de widgets del Honor registra el proveedor «Puerta». La comprobación de la posición bajo el reloj queda pendiente con el teléfono desbloqueado.
+- [ ] Añadir selección de otras zonas e identificación del móvil. La versión comprobada publica `zone.home`; Home Assistant tiene una zona configurada en esta instalación.
+
+## Hogar 0.3.67 · Refresco de luces
+
+- [x] Compilar debug y release, ejecutar Lint y las pruebas unitarias. Verificar los cambios externos de encendido, desconexión y descarte de eventos de brillo o de otros dominios en el filtro WebSocket. Confirmar firma e instalación de la versión en el Honor.
+
+- [ ] En un móvil, encender y apagar una luz desde Home Assistant. Verificar que la tarjeta en Hogar sigue el estado y que se mantiene visible mientras cambia la red o falla una lectura.
+- [ ] Tirar hacia abajo al comienzo de Inicio. Verificar el indicador de carga y comprobar que el gesto horizontal de Habitaciones y el desplazamiento normal siguen funcionando. Repetir con una lista larga.
+- [ ] En la ficha de luz, comprobar estado y brillo al cambiar el dispositivo desde Home Assistant y al cerrar la ficha.

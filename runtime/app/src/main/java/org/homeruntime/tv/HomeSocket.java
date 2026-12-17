@@ -46,6 +46,52 @@ final class HomeSocket {
         return exchange(address, token, command, 8, null, event -> event);
     }
 
+    static WebSocket watchLights(String address, String token, Runnable changed, Runnable disconnected)
+            throws JSONException {
+        String auth = new JSONObject().put("type", "auth").put("access_token", token).toString();
+        String subscribe = new JSONObject().put("id", 1).put("type", "subscribe_events")
+                .put("event_type", "state_changed").toString();
+        return CLIENT.newWebSocket(new Request.Builder().url(address).build(), new WebSocketListener() {
+            @Override public void onMessage(WebSocket socket, String text) {
+                try {
+                    var message = new JSONObject(text);
+                    switch (message.optString("type")) {
+                        case "auth_required" -> socket.send(auth);
+                        case "auth_ok" -> socket.send(subscribe);
+                        case "auth_invalid" -> {
+                            socket.cancel();
+                            disconnected.run();
+                        }
+                        case "result" -> {
+                            if (message.optInt("id") != 1) return;
+                            if (message.optBoolean("success")) changed.run();
+                            else {
+                                socket.cancel();
+                                disconnected.run();
+                            }
+                        }
+                        case "event" -> {
+                            if (lightChanged(message.optJSONObject("event"))) changed.run();
+                        }
+                        default -> { }
+                    }
+                } catch (JSONException ignored) { }
+            }
+
+            @Override public void onClosed(WebSocket socket, int code, String reason) { disconnected.run(); }
+            @Override public void onClosing(WebSocket socket, int code, String reason) { socket.close(1000, null); }
+            @Override public void onFailure(WebSocket socket, Throwable error, Response response) { disconnected.run(); }
+        });
+    }
+
+    static boolean lightChanged(JSONObject event) {
+        var data = event == null ? null : event.optJSONObject("data");
+        if (data == null || !data.optString("entity_id").startsWith("light.")) return false;
+        var before = data.optJSONObject("old_state");
+        var after = data.optJSONObject("new_state");
+        return before == null || after == null || !before.optString("state").equals(after.optString("state"));
+    }
+
     interface Publish {
         void run() throws IOException;
     }

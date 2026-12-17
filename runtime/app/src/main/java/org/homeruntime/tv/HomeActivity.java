@@ -86,6 +86,13 @@ public class HomeActivity extends ComponentActivity {
         LockAction(int label, String state) { this.label = label; this.state = state; }
     }
     private boolean loadingDevices;
+    private boolean refreshPending;
+    private boolean watchingPullRefresh;
+    private boolean pullRefreshCaptured;
+    private okhttp3.WebSocket lightUpdates;
+    private boolean connectingLights;
+    private int lightUpdatesGeneration;
+    private final Runnable reconnectLights = this::watchDashboardLights;
     private final java.util.Set<String> powerCommands = new java.util.HashSet<>();
     private volatile boolean homeResumed;
     private boolean focusFirstDevice;
@@ -255,6 +262,7 @@ public class HomeActivity extends ComponentActivity {
         homeResumed = true;
         if (isPhoneClient() && !isQuickHome()) BatteryAlerts.foreground(this);
         scheduleVisibleRefresh();
+        watchDashboardLights();
     }
 
     @Override protected void onPostResume() {
@@ -366,7 +374,51 @@ public class HomeActivity extends ComponentActivity {
         dashboardNetworkGeneration++;
         if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
         connectionRetryMs = 2_000;
+        stopDashboardLights();
+        watchDashboardLights();
         scheduleVisibleRefresh();
+    }
+
+    private void watchDashboardLights() {
+        var connection = assistant;
+        var grid = entityGrid;
+        if (!homeResumed || isQuickHome() || connection == null || lightUpdates != null || connectingLights
+                || grid == null || !grid.isAttachedToWindow()) return;
+        int generation = ++lightUpdatesGeneration;
+        connectingLights = true;
+        worker.execute(() -> {
+            Runnable disconnected = () -> runOnUiThread(() -> {
+                if (lightUpdatesGeneration != generation) return;
+                stopDashboardLights();
+                if (homeResumed && grid.isAttachedToWindow()) refreshHandler.postDelayed(reconnectLights, 10_000);
+            });
+            try {
+                var socket = connection.watchLights(() -> runOnUiThread(() -> {
+                    if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
+                            && grid.isAttachedToWindow()) scheduleVisibleRefresh();
+                }), disconnected);
+                runOnUiThread(() -> {
+                    if (lightUpdatesGeneration == generation && homeResumed && grid.isAttachedToWindow()
+                            && assistant == connection) {
+                        connectingLights = false;
+                        lightUpdates = socket;
+                    }
+                    else socket.cancel();
+                });
+            } catch (Exception unavailable) {
+                disconnected.run();
+            }
+        });
+    }
+
+    private void stopDashboardLights() {
+        lightUpdatesGeneration++;
+        connectingLights = false;
+        refreshHandler.removeCallbacks(reconnectLights);
+        if (lightUpdates != null) {
+            lightUpdates.cancel();
+            lightUpdates = null;
+        }
     }
 
     private void scheduleVisibleRefresh() {
@@ -391,6 +443,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onPause() {
         homeResumed = false;
+        stopDashboardLights();
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         if (nfcActions != null) nfcActions.pause();
@@ -721,7 +774,17 @@ public class HomeActivity extends ComponentActivity {
         }
         try {
             if (settings.contains("url")) {
+                stopDashboardLights();
+                var dashboard = entityGrid;
+                dashboard.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                    @Override public void onViewAttachedToWindow(View view) { }
+                    @Override public void onViewDetachedFromWindow(View view) {
+                        view.removeOnAttachStateChangeListener(this);
+                        if (entityGrid == dashboard) stopDashboardLights();
+                    }
+                });
                 assistant = HomeConnection.open(settings);
+                watchDashboardLights();
                 assistant.seedRoomRegistry(syncedRooms);
                 if (configure != null) configure.setVisibility(View.GONE);
                 entityGrid.post(refreshVisibleHome);
@@ -1367,6 +1430,10 @@ public class HomeActivity extends ComponentActivity {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 roomSwipeCaptured = false;
+                pullRefreshCaptured = false;
+                watchingPullRefresh = !isTvClient() && !isQuickHome() && !guideShowing && !dashboardDragMode
+                        && closeRoomDrawer == null && assistant != null && devicePanel != null
+                        && entityGrid != null && entityGrid.isAttachedToWindow() && devicePanel.dashboardAtTop();
                 roomSwipeX = event.getX();
                 roomSwipeY = event.getY();
                 roomSwipeStarted = event.getEventTime();
@@ -1383,7 +1450,22 @@ public class HomeActivity extends ComponentActivity {
                         && !stripConsumesRoomSwipe(sensorStrip, event)));
             }
             case MotionEvent.ACTION_MOVE -> {
-                if (roomSwipeCaptured) return true;
+                if (roomSwipeCaptured || pullRefreshCaptured) return true;
+                if (watchingPullRefresh) {
+                    float dx = Math.abs(event.getX() - roomSwipeX);
+                    float dy = event.getY() - roomSwipeY;
+                    int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
+                    if (dy < -slop || dx > slop && dx >= dy) watchingPullRefresh = false;
+                    else if (dy >= HomeVisual.dp(this, 58) && dy > dx * 1.5f) {
+                        watchingRoomSwipe = false;
+                        pullRefreshCaptured = true;
+                        var cancel = MotionEvent.obtain(event);
+                        cancel.setAction(MotionEvent.ACTION_CANCEL);
+                        super.dispatchTouchEvent(cancel);
+                        cancel.recycle();
+                        return true;
+                    }
+                }
                 if (watchingRoomSwipe) {
                     int slop = android.view.ViewConfiguration.get(this).getScaledTouchSlop();
                     float dx = (event.getX() - roomSwipeX) * roomSwipeDirection;
@@ -1405,6 +1487,11 @@ public class HomeActivity extends ComponentActivity {
                 }
             }
             case MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
+                watchingPullRefresh = false;
+                if (pullRefreshCaptured) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) pullRefreshCaptured = false;
+                    return true;
+                }
                 watchingRoomSwipe = false;
                 if (roomSwipeCaptured) {
                     roomSwipeCaptured = false;
@@ -1413,6 +1500,15 @@ public class HomeActivity extends ComponentActivity {
             }
             case MotionEvent.ACTION_UP -> {
                 watchingRoomSwipe = false;
+                watchingPullRefresh = false;
+                if (pullRefreshCaptured) {
+                    pullRefreshCaptured = false;
+                    if (event.getY() - roomSwipeY >= HomeVisual.dp(this, 58)) {
+                        devicePanel.showDashboardRefresh(true);
+                        refreshDevices();
+                    }
+                    return true;
+                }
                 if (roomSwipeCaptured) {
                     roomSwipeCaptured = false;
                     if (swipeToCloseRooms != null) {
@@ -2559,7 +2655,11 @@ public class HomeActivity extends ComponentActivity {
 
     private void refreshDevices() {
         HomeAssistant connection = assistant;
-        if (connection == null || loadingDevices || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
+        if (connection == null || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
+        if (loadingDevices) {
+            refreshPending = true;
+            return;
+        }
         refreshHandler.removeCallbacks(refreshVisibleHome);
         loadingDevices = true;
         LinearLayout grid = entityGrid;
@@ -2580,6 +2680,8 @@ public class HomeActivity extends ComponentActivity {
             String name = needsName && updated != null ? readHomeName(connection) : "";
             runOnUiThread(() -> {
                 loadingDevices = false;
+                boolean followUp = refreshPending;
+                refreshPending = false;
                 if (isDestroyed()) return;
                 if (assistant != connection || !grid.isAttachedToWindow()) {
                     if (entityGrid != null && entityGrid != grid && entityGrid.isAttachedToWindow()) refreshDevices();
@@ -2638,6 +2740,7 @@ public class HomeActivity extends ComponentActivity {
                         : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
                                 && updated.cameras().isEmpty() ? R.string.home_devices_empty : 0;
                 NordicPanel.updateText(status, statusText == 0 ? "" : getText(statusText));
+                if (!followUp) devicePanel.showDashboardRefresh(false);
                 refresh.setEnabled(true);
                 refresh.setVisibility(updated == null ? View.VISIBLE : View.GONE);
                 if (findServer != null) findServer.setVisibility(refresh.getVisibility());
@@ -2648,7 +2751,7 @@ public class HomeActivity extends ComponentActivity {
                             && (guideRequested || !settings.getBoolean("interface_guide_seen", false))) {
                         showInterfaceGuide();
                     }
-                    refreshHandler.postDelayed(refreshVisibleHome, delay);
+                    refreshHandler.postDelayed(refreshVisibleHome, followUp ? 250 : delay);
                 }
             });
         });
@@ -2877,7 +2980,8 @@ public class HomeActivity extends ComponentActivity {
                 } else if (displayedSnapshot != null && entityGrid.isAttachedToWindow()) {
                     var previous = displayedSnapshot;
                     var changed = previous.devices().stream().map(current -> current.id().equals(device.id())
-                            ? new HomeAssistant.Device(current.id(), current.label(), reported, current.kettle(), current.outlet())
+                            ? new HomeAssistant.Device(current.id(), current.label(), reported,
+                                    current.kettle(), current.outlet(), current.deviceClass(), current.ring())
                             : current).collect(java.util.stream.Collectors.toList());
                     // Preserve the grid and update only the confirmed entity.
                     displayedSnapshot = new HomeAssistant.HomeSnapshot(changed, previous.sensors(),
