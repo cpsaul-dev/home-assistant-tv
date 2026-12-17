@@ -7,7 +7,7 @@
     <string name="door_biometric_needed">Set up a strong biometric, such as a fingerprint, on this phone.</string>
     <string name="robot_clean_entire_home">Start whole-home cleaning</string>
     <string name="door_proximity_title">Notify me near the door</string>
-    <string name="door_proximity_setup">Stand about 50 cm outside the door. Select the Bluetooth signal your lock broadcasts. Tapping the notification opens Android biometric confirmation.</string>
+    <string name="door_proximity_setup">Calibrate the signal by the door. When you enter the home zone, Hogar scans for the lock for three minutes. Tap the alert and confirm with biometrics.</string>
     <string name="door_proximity_disable">Turn off proximity notifications</string>
     <string name="door_proximity_scan">Find the lock’s Bluetooth signal</string>
     <string name="door_proximity_searching">Looking for Bluetooth signals near the door…</string>
@@ -17,15 +17,14 @@
     <string name="door_proximity_candidate">%1$s · %2$s · %3$d dBm</string>
     <string name="door_proximity_confirm">Use this Bluetooth signal to suggest Unlock and open for %1$s.</string>
     <string name="door_proximity_activate">Activate proximity notifications</string>
-    <string name="door_proximity_enabled">Proximity notifications enabled</string>
     <string name="door_proximity_unavailable">Proximity or the lock’s open action is unavailable.</string>
     <string name="door_proximity_bluetooth_needed">Turn on Bluetooth to find the lock.</string>
     <string name="door_proximity_permissions">Allow nearby devices, notifications and precise location with “Allow all the time” in Android settings. Android requires location access to detect Bluetooth proximity in the background. Hogar uses the lock’s signal for this feature.</string>
     <string name="door_proximity_settings">Open app permissions</string>
     <string name="door_proximity_retry">Try again</string>
-    <string name="automation_bluetooth_proximity">Bluetooth proximity · Biometric confirmation</string>
+    <string name="automation_bluetooth_proximity">Home arrival · Bluetooth and biometrics</string>
     <string name="door_confirm_unlock">Confirm unlock</string>
-    <string name="door_confirm_open">Confirm opening</string>
+    <string name="door_confirm_open">Open</string>
     <string name="door_widget_title">Door</string>
     <string name="door_proximity_notifications_off">Android has blocked door proximity notifications.</string>
     <string name="door_proximity_notifications_settings">Open notification settings</string>
@@ -33,4 +32,8 @@
     <string name="door_proximity_near">Lock signal detected nearby.</string>
     <string name="door_proximity_not_near">Lock signal detected below the proximity threshold.</string>
     <string name="door_proximity_waiting">Waiting for the lock’s Bluetooth signal.</string>
+    <string name="door_proximity_not_confirmed">Could not verify that you are near the door. The automation was not run.</string>
+    <string name="door_arrival_no_zone">The home zone could not be activated. Check Android location and the Home Assistant connection.</string>
+    <string name="door_arrival_waiting">Scan idle. Hogar scans for three minutes after entering the home zone.</string>
+    <string name="automation_proximity_details">Hogar sends the event after detecting proximity to the lock and confirming biometrics. Home Assistant checks the conditions before running the action.</string>
 </resources>

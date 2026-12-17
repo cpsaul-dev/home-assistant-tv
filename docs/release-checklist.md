@@ -531,6 +531,23 @@ Se verificó en móvil y tablet emulados con Home Assistant ficticio, letra ampl
 El widget «Puerta» abre la ficha de la cerradura visible asociada a la proximidad o, si todavía no hay asociación, la única cerradura visible en Inicio. Si no puede determinar la cerradura, abre Casa. Usa la superficie crema, el icono de cerradura y el texto de Hogar. La ficha aplica las verificaciones habituales al solicitar una apertura.
 
 - [x] En Android emulado, añadir el widget de 2 × 1 desde el selector y pulsarlo para abrir la ficha de una cerradura simulada.
-- [ ] En un HONOR con MagicOS 11, comprobar si el selector de la pantalla de bloqueo ofrece «Puerta» y verificar el acceso con el teléfono bloqueado. La prueba en el lanzador estándar no acredita la integración específica de HONOR.
+- [x] En la APK firmada, confirmar que «Puerta» declara las categorías Android de Inicio y bloqueo y que su destino abre Hogar mediante un Intent privado.
+- [ ] Consultar la [guía de widgets de bloqueo de HONOR](https://developer.honor.com/cn/tg/page/tg2026062617314677) para confirmar los requisitos de registro, disponibilidad regional y forma de integración.
+- [ ] En un HONOR con MagicOS 11, comprobar que el selector de debajo del reloj ofrece «Puerta». Tocar el widget con el teléfono bloqueado, abrir la ficha y verificar que elegir «Abrir» solicita biometría y que cancelarla evita el envío de la orden.
 - [ ] Con una cerradura física, comprobar el diagnóstico en «Aviso al acercarme» con señal cercana, señal débil, Bluetooth desactivado y el canal de notificaciones bloqueado.
 - [ ] Con el móvil bloqueado, alejarse y volver a la puerta. Comprobar la entrega del aviso, la revocación al perder la cercanía y la confirmación biométrica.
+
+## Revisión del flujo de apertura
+
+- [x] Con una cerradura simulada y sin cercanía Bluetooth, la ficha solicita huella. El diálogo identifica la cerradura, explica el gesto y muestra «Abrir» deshabilitado. Tocar el extremo no habilita el botón. Deslizar hasta el final lo habilita sin enviar órdenes. Pulsar «Abrir» envía exactamente una orden.
+- [ ] En un HONOR físico, comprobar la entrada por aviso desde la pantalla bloqueada, el caducado al perder la señal y las condiciones de la automatización en Home Assistant.
+
+## Hogar 0.3.65 · Llegada y detección BLE
+
+- [x] Compilaciones debug y release, Android Lint y pruebas unitarias, incluida la validación del contenido del evento de llegada. Firma cotejada con Hogar 0.3.64.
+- [ ] Repetir con la APK final las pruebas instrumentadas de llegada, señal fuerte, salida y caducidad. La compilación previa del detector pasó esos casos. El emulador de la APK final no terminó la ejecución.
+
+- [ ] En un HONOR físico con la cerradura calibrada, salir y volver a la zona Casa. Antes de llegar a la puerta no debe haber aviso. Cerca de la cerradura debe aparecer una sola solicitud de huella.
+- [ ] Probar una llegada sin aproximarse a la cerradura y esperar tres minutos. Comprobar que la búsqueda termina. Repetir saliendo de la zona durante la ventana.
+- [ ] En la traza de Home Assistant, comprobar `arrival_zone`, `ble_nearby` y `biometric_confirmed` al aceptar la huella. Cancelarla debe dejar la cerradura sin accionar.
+- [ ] Al migrar una automatización existente que comprueba un localizador de Companion, validar primero el nuevo evento y después actualizar el filtro de llegada preservando las demás condiciones y la acción.

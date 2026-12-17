@@ -53,6 +53,8 @@ final class DoorProximitySetup {
             int state = !DoorProximity.backgroundPermission(activity) ? R.string.door_proximity_permissions
                     : DoorProximity.scanner(activity) == null ? R.string.door_proximity_bluetooth_needed
                     : !notificationsAllowed() ? R.string.door_proximity_notifications_off
+                    : !DoorArrival.ready() ? R.string.door_arrival_no_zone
+                    : !DoorArrival.active(activity) ? R.string.door_arrival_waiting
                     : !DoorProximity.resumeScan(activity) ? R.string.door_proximity_unavailable
                     : DoorProximity.hasFreshPresence(activity, scope, device.id()) ? R.string.door_proximity_near
                     : DoorProximity.hasRecentReading(activity) ? R.string.door_proximity_not_near
@@ -62,7 +64,10 @@ final class DoorProximitySetup {
                 panel.action(R.string.door_proximity_notifications_settings,
                         view -> activity.startActivity(DoorProximity.notificationSettings(activity)));
             }
-            panel.action(R.string.door_proximity_check, view -> show(device, scope, back));
+            panel.action(R.string.door_proximity_check, view -> {
+                activity.refreshDoorArrival();
+                show(device, scope, back);
+            });
             panel.action(R.string.door_proximity_disable, view -> {
                 DoorProximity.disable(activity);
                 show(device, scope, back);
@@ -199,7 +204,7 @@ final class DoorProximitySetup {
             int threshold = candidate.strength() - 3;
             if (DoorProximity.configure(activity,
                     new DoorProximity.Binding(scope, device.id(), device.label(), candidate.address(), threshold))) {
-                toast(R.string.door_proximity_enabled);
+                activity.refreshDoorArrival();
                 returnToSetup.run();
             } else toast(R.string.door_proximity_unavailable);
         });

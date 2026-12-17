@@ -20,6 +20,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 
 import java.util.ArrayList;
@@ -37,6 +39,7 @@ public final class DoorProximity extends BroadcastReceiver {
     private static long scanStartedAt = -60_000;
     private static final long SCAN_RETRY_MS = 60_000;
     private static final long NOTICE_TIMEOUT_MS = 60_000;
+    private static final Handler NOTICE_HANDLER = new Handler(Looper.getMainLooper());
     private static final int REGISTERED = 0;
 
     record Binding(String scope, String id, String label, String address, int threshold) {}
@@ -93,16 +96,14 @@ public final class DoorProximity extends BroadcastReceiver {
                 .putInt("threshold", binding.threshold());
         if (automation) settings.putString("automation_lock", binding.id());
         settings.apply();
-        if (ensureScan(context)) return true;
-        disable(context);
-        return false;
+        return true;
     }
 
     @SuppressLint("MissingPermission")
     static boolean ensureScan(Context context) {
         var configured = binding(context);
         var scanner = backgroundPermission(context) ? scanner(context) : null;
-        if (configured == null || scanner == null) return false;
+        if (!DoorArrival.active(context) || configured == null || scanner == null) return false;
         if (scanRegistered) return true;
         try {
             scanStartedAt = SystemClock.elapsedRealtime();
@@ -117,6 +118,10 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     static boolean resumeScan(Context context) {
+        if (!DoorArrival.active(context) || !backgroundPermission(context)) {
+            endArrivalScan(context);
+            return false;
+        }
         long now = SystemClock.elapsedRealtime();
         if (scanRegistered && now - scanStartedAt >= SCAN_RETRY_MS && !hasRecentReading(context)) {
             stopScan(context);
@@ -131,9 +136,13 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     static void disable(Context context) {
-        stopScan(context);
+        DoorArrival.disable(context);
         preferences(context).edit().clear().apply();
-        cancelNotice(context);
+    }
+
+    static void endArrivalScan(Context context) {
+        stopScan(context);
+        clearPresence(context);
     }
 
     @SuppressLint("MissingPermission")
@@ -154,21 +163,24 @@ public final class DoorProximity extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
         if (!supported(context) || binding(context) == null) return;
         String action = intent.getAction();
-        if (Intent.ACTION_BOOT_COMPLETED.equals(action)) {
-            stopScan(context);
-            clearPresence(context);
-            ensureScan(context);
-        } else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
-                || BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
-            stopScan(context);
-            clearPresence(context);
-            if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)
-                    && intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
-                    != BluetoothAdapter.STATE_ON) {
+        if (Intent.ACTION_BOOT_COMPLETED.equals(action) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
+                || android.location.LocationManager.MODE_CHANGED_ACTION.equals(action)) {
+            DoorArrival.restore(context);
+        } else if (DoorArrival.ZONE.equals(action)) {
+            String entering = android.location.LocationManager.KEY_PROXIMITY_ENTERING;
+            if (intent.hasExtra(entering)) DoorArrival.transition(context, intent.getBooleanExtra(entering, false));
+        } else if (DoorArrival.EXPIRE.equals(action)) {
+            DoorArrival.expire(context);
+        } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
+            endArrivalScan(context);
+            if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_ON) {
+                ensureScan(context);
+            }
+        } else if (SCAN.equals(action) && backgroundPermission(context)) {
+            if (!DoorArrival.active(context)) {
+                endArrivalScan(context);
                 return;
             }
-            ensureScan(context);
-        } else if (SCAN.equals(action) && backgroundPermission(context)) {
             if (intent.hasExtra(BluetoothLeScanner.EXTRA_ERROR_CODE)) {
                 scanRegistered = false;
                 clearPresence(context);
@@ -250,6 +262,21 @@ public final class DoorProximity extends BroadcastReceiver {
                 .setTimeoutAfter(NOTICE_TIMEOUT_MS)
                 .setAutoCancel(true)
                 .build());
+        var app = context.getApplicationContext();
+        NOTICE_HANDLER.postDelayed(() -> expireNotice(app, nonce), DoorApproach.FRESH_MS);
+    }
+
+    private static void expireNotice(Context context, String nonce) {
+        var settings = preferences(context);
+        if (!nonce.equals(settings.getString("nonce", ""))) return;
+        long now = SystemClock.elapsedRealtime();
+        var presence = approach(settings);
+        if (!DoorArrival.active(context) || !presence.fresh(now)) {
+            cancelNotice(context);
+        } else {
+            long remaining = DoorApproach.FRESH_MS - (now - presence.lastStrong()) + 1;
+            NOTICE_HANDLER.postDelayed(() -> expireNotice(context, nonce), remaining);
+        }
     }
 
     static Binding consume(Context context, Intent intent, String scope) {
@@ -261,7 +288,7 @@ public final class DoorProximity extends BroadcastReceiver {
         long remaining = settings.getLong("expires", 0) - SystemClock.elapsedRealtime();
         if (binding == null || !binding.scope().equals(scope) || !backgroundPermission(context)
                 || nonce == null || !nonce.equals(settings.getString("nonce", "")) || remaining <= 0
-                || remaining > NOTICE_TIMEOUT_MS) return null;
+                || remaining > NOTICE_TIMEOUT_MS || !hasFreshPresence(context, scope, binding.id())) return null;
         cancelNotice(context);
         return binding;
     }
@@ -282,7 +309,7 @@ public final class DoorProximity extends BroadcastReceiver {
     static boolean hasFreshPresence(Context context, String scope, String id) {
         var current = binding(context);
         return current != null && current.scope().equals(scope) && current.id().equals(id)
-                && backgroundPermission(context) && scanner(context) != null
+                && DoorArrival.active(context) && backgroundPermission(context) && scanner(context) != null
                 && approach(preferences(context)).fresh(SystemClock.elapsedRealtime());
     }
 
@@ -299,6 +326,7 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     private static void cancelNotice(Context context) {
+        NOTICE_HANDLER.removeCallbacksAndMessages(null);
         preferences(context).edit().remove("nonce").remove("expires").apply();
         var manager = context.getSystemService(NotificationManager.class);
         if (manager != null) manager.cancel(NOTICE);

@@ -7,6 +7,15 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 public final class HomeAssistantTest {
+    @Test public void confirmsOnlyLockEventsWithHomeArrivalAndBiometrics() throws Exception {
+        var event = HomeAssistant.confirmedProximityData("lock.test_door");
+        assertEquals("lock.test_door", event.getString("entity_id"));
+        assertEquals("zone.home", event.getString("arrival_zone"));
+        assertTrue(event.getBoolean("ble_nearby"));
+        assertTrue(event.getBoolean("biometric_confirmed"));
+        assertThrows(IllegalArgumentException.class, () -> HomeAssistant.confirmedProximityData("switch.test"));
+    }
+
     @Test public void httpRequiresExplicitOptInAndPrivateAddress() {
         var access = "sample-fixture";
         new HomeAssistant("http://192.168.10.8:8123/", access, true);

@@ -76,6 +76,7 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.bluetooth.adapter.action.STATE_CHANGED" />
+                <action android:name="android.location.MODE_CHANGED" />
             </intent-filter>
         </receiver>
         <receiver android:name=".VentilationReminders" android:exported="false">

@@ -80,7 +80,7 @@ final class AutomationTriggerEditor {
         try {
             add(new JSONObject().put("trigger", "event")
                     .put("event_type", DoorProximity.AUTOMATION_EVENT)
-                    .put("event_data", new JSONObject().put("entity_id", entityId))
+                    .put("event_data", HomeAssistant.confirmedProximityData(entityId))
                     .put("alias", activity.getString(R.string.automation_bluetooth_proximity) + " · " + label));
         } catch (JSONException invalid) {
             throw new IllegalStateException(invalid);
@@ -192,6 +192,7 @@ final class AutomationTriggerEditor {
         var body = new NordicPanel(activity, R.string.automation_when, true);
         var status = body.status();
         status.setText(triggerLabel(trigger));
+        if (!proximityLock(trigger).isEmpty()) body.status().setText(R.string.automation_proximity_details);
         String type = typeOf(trigger);
         if (proximityLock(trigger).isEmpty() && !type.isBlank() && !type.equals("device") && !type.equals("tag")) {
             body.action(R.string.automation_edit_trigger, view -> {

@@ -1016,10 +1016,14 @@ final class HomeAssistant {
         return entries;
     }
 
-    void confirmAutomationProximity(String id) throws IOException, org.json.JSONException {
+    static JSONObject confirmedProximityData(String id) throws org.json.JSONException {
         if (!isLock(id)) throw new IllegalArgumentException("Invalid lock");
-        request("/api/events/" + DoorProximity.AUTOMATION_EVENT,
-                new JSONObject().put("entity_id", id).toString(), 16384);
+        return new JSONObject().put("entity_id", id).put("arrival_zone", "zone.home")
+                .put("ble_nearby", true).put("biometric_confirmed", true);
+    }
+
+    void confirmAutomationProximity(String id) throws IOException, org.json.JSONException {
+        request("/api/events/" + DoorProximity.AUTOMATION_EVENT, confirmedProximityData(id).toString(), 16384);
     }
 
     void scanAutomationTag(String tagId) throws IOException, org.json.JSONException {

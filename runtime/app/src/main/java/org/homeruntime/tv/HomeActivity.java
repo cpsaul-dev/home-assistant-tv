@@ -87,7 +87,7 @@ public class HomeActivity extends ComponentActivity {
     }
     private boolean loadingDevices;
     private final java.util.Set<String> powerCommands = new java.util.HashSet<>();
-    private boolean homeResumed;
+    private volatile boolean homeResumed;
     private boolean focusFirstDevice;
     private boolean dashboardDragMode;
     private HomeAssistant.HomeSnapshot displayedSnapshot;
@@ -266,6 +266,7 @@ public class HomeActivity extends ComponentActivity {
         if (binding != null && !binding.scope().equals(dashboardScope())) {
             DoorProximity.disable(this);
         } else if (binding != null) {
+            refreshDoorArrival();
             DoorProximity.resumeScan(this);
         }
         if (pending == null) return;
@@ -287,23 +288,66 @@ public class HomeActivity extends ComponentActivity {
         if (DoorProximity.usesAutomation(this, selected)) {
             var connection = assistant;
             if (connection == null || Build.VERSION.SDK_INT < 30) return;
-            verifyDoor(device, R.string.automation_confirm_proximity, () -> {
-                if (!sameOpening(connection, selected.scope())
-                        || !DoorProximity.hasFreshPresence(this, selected.scope(), selected.id())) {
-                    quickFeedback(R.string.door_proximity_unavailable);
-                    return;
-                }
-                worker.execute(() -> {
-                    try {
-                        connection.confirmAutomationProximity(selected.id());
-                    } catch (java.io.IOException | org.json.JSONException failure) {
-                        runOnUiThread(() -> {
-                            if (!isDestroyed()) quickFeedback(R.string.automation_trigger_connection);
+            verifyDoor(device, R.string.automation_confirm_proximity, () ->
+                    checkDoorPresence(connection, selected.scope(), selected.id(), nearby -> {
+                        if (!sameOpening(connection, selected.scope())) return;
+                        if (!nearby) {
+                            quickFeedback(R.string.door_proximity_not_confirmed);
+                            return;
+                        }
+                        deviceControls.execute(() -> {
+                            if (!homeResumed || assistant != connection || !selected.scope().equals(dashboardScope())) return;
+                            if (!DoorProximity.hasFreshPresence(this, selected.scope(), selected.id())) {
+                                runOnUiThread(() -> {
+                                    if (sameOpening(connection, selected.scope())) {
+                                        quickFeedback(R.string.door_proximity_not_confirmed);
+                                    }
+                                });
+                                return;
+                            }
+                            try {
+                                connection.confirmAutomationProximity(selected.id());
+                            } catch (java.io.IOException | org.json.JSONException failure) {
+                                runOnUiThread(() -> {
+                                    if (sameOpening(connection, selected.scope())) {
+                                        quickFeedback(R.string.automation_trigger_connection);
+                                    }
+                                });
+                            }
                         });
-                    }
-                });
-            });
+                    }));
         } else quickDoor(device, CardQuickAction.UNLOCK_AND_OPEN);
+    }
+
+    private boolean loadingDoorArrival;
+
+    void refreshDoorArrival() {
+        var binding = DoorProximity.binding(this);
+        var connection = assistant;
+        if (binding == null || !binding.scope().equals(dashboardScope())
+                || !DoorProximity.backgroundPermission(this)) return;
+        if (DoorArrival.hasZone(this)) {
+            DoorArrival.ensureRegistered(this);
+            return;
+        }
+        if (connection == null || loadingDoorArrival) return;
+        loadingDoorArrival = true;
+        worker.execute(() -> {
+            HomeAssistant.HomeZone zone = null;
+            try {
+                zone = connection.homeZone();
+            } catch (java.io.IOException | org.json.JSONException ignored) {
+                // Keep BLE off until Home Assistant provides a valid zone.
+            }
+            var home = zone;
+            runOnUiThread(() -> {
+                loadingDoorArrival = false;
+                if (!isDestroyed() && home != null && assistant == connection
+                        && binding.equals(DoorProximity.binding(this)) && binding.scope().equals(dashboardScope())) {
+                    DoorArrival.setZone(this, home);
+                }
+            });
+        });
     }
 
     @Override protected void onStart() {
@@ -3750,19 +3794,25 @@ public class HomeActivity extends ComponentActivity {
             quickFeedback(R.string.door_biometric_needed);
             return;
         }
-        verifyDoor(device, title, () -> {
+        verifyDoor(device, title, () -> checkDoorPresence(connection, scope, device.id(), nearby -> {
             if (!sameOpening(connection, scope)) return;
-            boolean nearby = HomeAssistant.isLock(device.id()) && DoorProximity.hasFreshPresence(this, scope, device.id());
-            if (!nearby) {
-                showRemoteConfirmation(connection, scope, device.label(), title, confirmLabel, accepted);
-            } else if (settings.getBoolean("use_home_location", false)) {
-                checkNearHome(connection, inside -> {
-                    if (!sameOpening(connection, scope)) return;
-                    if (inside && DoorProximity.hasFreshPresence(this, scope, device.id())) accepted.run();
-                    else showRemoteConfirmation(connection, scope, device.label(), title, confirmLabel, accepted);
-                });
-            } else accepted.run();
-        });
+            if (nearby) accepted.run();
+            else showRemoteConfirmation(connection, scope, device.label(), title, confirmLabel, accepted);
+        }));
+    }
+
+    private void checkDoorPresence(HomeAssistant connection, String scope, String id,
+                                   java.util.function.Consumer<Boolean> result) {
+        if (!sameOpening(connection, scope)) return;
+        if (!HomeAssistant.isLock(id) || !DoorProximity.hasFreshPresence(this, scope, id)) {
+            result.accept(false);
+        } else if (settings.getBoolean("use_home_location", false)) {
+            checkNearHome(connection, inside -> {
+                if (sameOpening(connection, scope)) {
+                    result.accept(inside && DoorProximity.hasFreshPresence(this, scope, id));
+                }
+            });
+        } else result.accept(true);
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
@@ -3773,8 +3823,7 @@ public class HomeActivity extends ComponentActivity {
         remoteOpening = dialog;
         var panel = new NordicPanel(this, title, true);
         panel.status().setText(getString(R.string.home_lock_confirm_remote, label));
-        var instruction = panel.status();
-        instruction.setText(R.string.door_remote_slide);
+        panel.status().setText(R.string.door_remote_slide);
         var slider = new androidx.appcompat.widget.AppCompatSeekBar(HomeVisual.cream(this).context) {
             @Override public boolean onTouchEvent(MotionEvent event) {
                 if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {

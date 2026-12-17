@@ -7,7 +7,7 @@
     <string name="door_biometric_needed">Configura la huella o una biometría fuerte en este móvil.</string>
     <string name="robot_clean_entire_home">Iniciar limpieza completa</string>
     <string name="door_proximity_title">Aviso al acercarme</string>
-    <string name="door_proximity_setup">Ponte a unos 50 cm por fuera de la puerta. Selecciona la señal Bluetooth de tu cerradura. Al tocar el aviso se abrirá la confirmación biométrica de Android.</string>
+    <string name="door_proximity_setup">Calibra la señal junto a la puerta. Al entrar en la zona de casa, Hogar busca la cerradura durante tres minutos. Toca el aviso y confirma con la huella.</string>
     <string name="door_proximity_disable">Desactivar avisos de proximidad</string>
     <string name="door_proximity_scan">Buscar la señal Bluetooth de la cerradura</string>
     <string name="door_proximity_searching">Buscando señales Bluetooth junto a la puerta…</string>
@@ -17,15 +17,14 @@
     <string name="door_proximity_candidate">%1$s · %2$s · %3$d dBm</string>
     <string name="door_proximity_confirm">Usar esta señal Bluetooth para sugerir «Desbloquear y abrir» en %1$s.</string>
     <string name="door_proximity_activate">Activar avisos de proximidad</string>
-    <string name="door_proximity_enabled">Avisos de proximidad activos</string>
     <string name="door_proximity_unavailable">La proximidad o la acción de apertura de la cerradura no está disponible.</string>
     <string name="door_proximity_bluetooth_needed">Activa Bluetooth para buscar la cerradura.</string>
     <string name="door_proximity_permissions">Permite los dispositivos cercanos, las notificaciones y la ubicación precisa con «Permitir siempre» en Ajustes de Android. Android requiere ese permiso para detectar proximidad Bluetooth en segundo plano. Hogar usa la señal de la cerradura para esta función.</string>
     <string name="door_proximity_settings">Abrir permisos de la app</string>
     <string name="door_proximity_retry">Reintentar</string>
-    <string name="automation_bluetooth_proximity">Proximidad Bluetooth · Confirmación biométrica</string>
+    <string name="automation_bluetooth_proximity">Llegada a casa · Bluetooth y huella</string>
     <string name="door_confirm_unlock">Confirmar desbloqueo</string>
-    <string name="door_confirm_open">Confirmar apertura</string>
+    <string name="door_confirm_open">Abrir</string>
     <string name="door_widget_title">Puerta</string>
     <string name="door_proximity_notifications_off">Android tiene bloqueados los avisos de cercanía de la puerta.</string>
     <string name="door_proximity_notifications_settings">Abrir ajustes de notificaciones</string>
@@ -33,4 +32,8 @@
     <string name="door_proximity_near">Señal de la cerradura detectada cerca.</string>
     <string name="door_proximity_not_near">Señal de la cerradura detectada por debajo del umbral de cercanía.</string>
     <string name="door_proximity_waiting">Esperando la señal Bluetooth de la cerradura.</string>
+    <string name="door_proximity_not_confirmed">No se pudo confirmar que estás cerca de la puerta. La automatización no se ejecutó.</string>
+    <string name="door_arrival_no_zone">No se ha podido activar la zona de casa. Comprueba la ubicación de Android y la conexión a Home Assistant.</string>
+    <string name="door_arrival_waiting">Búsqueda en espera. Hogar escucha durante tres minutos al entrar en la zona de casa.</string>
+    <string name="automation_proximity_details">Hogar envía el evento tras detectar que estás cerca de la cerradura y confirmar la huella. Home Assistant evalúa las condiciones antes de ejecutar la acción.</string>
 </resources>
