@@ -2215,7 +2215,7 @@ public class HomeActivity extends ComponentActivity {
         try {
             java.net.URI server = java.net.URI.create(settings.getString("url", ""));
             if (server.getHost() == null || server.getRawUserInfo() != null
-                    || !("http".equals(server.getScheme()) || "https".equals(server.getScheme()))) {
+                    || !HomeAssistant.serverTransportAllowed(server, settings.getBoolean("http", false))) {
                 status.setText(R.string.setup_required);
                 return;
             }
@@ -2419,6 +2419,9 @@ public class HomeActivity extends ComponentActivity {
         else backAction = this::showWelcome;
         NordicPanel form = new NordicPanel(this, R.string.connection, true);
         if (noServerFound) form.status().setText(R.string.home_search_no_server);
+        if (suggestedAddress.startsWith("http://") && !suggestedAddress.startsWith("http://127.0.0.1:")) {
+            form.status().setText(R.string.ha_invalid_url);
+        }
         EditText url = field(form, R.string.server_url, suggestedAddress, InputType.TYPE_TEXT_VARIATION_URI);
         EditText token = field(form, R.string.access_token, "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
         CheckBox allowHttp = new CheckBox(this);

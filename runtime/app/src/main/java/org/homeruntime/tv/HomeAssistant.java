@@ -52,14 +52,18 @@ final class HomeAssistant {
 
     HomeAssistant(String address, Credential credential, boolean allowHttp) {
         server = URI.create(address.trim());
-        boolean secure = "https".equals(server.getScheme());
-        if ((!secure && !(allowHttp && "http".equals(server.getScheme()) && privateIpv4(server.getHost())))
+        if (!serverTransportAllowed(server, allowHttp)
                 || server.getHost() == null || server.getRawUserInfo() != null
                 || server.getRawQuery() != null || server.getRawFragment() != null
                 || !("".equals(server.getRawPath()) || "/".equals(server.getRawPath()))) {
-            throw new IllegalArgumentException("Introduce la URL del servidor sin ruta. Usa HTTPS o autoriza HTTP hacia una IPv4 de tu red local.");
+            throw new IllegalArgumentException("Introduce la URL del servidor sin ruta. Usa HTTPS. HTTP solo está disponible para Casa Server en este dispositivo.");
         }
         this.credential = credential;
+    }
+
+    static boolean serverTransportAllowed(URI uri, boolean allowLocalHttp) {
+        return "https".equals(uri.getScheme())
+                || (allowLocalHttp && "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()));
     }
 
     private static Credential fixed(String token) {
@@ -1025,7 +1029,7 @@ final class HomeAssistant {
     static JSONObject confirmedProximityData(String id) throws org.json.JSONException {
         if (!isLock(id)) throw new IllegalArgumentException("Invalid lock");
         return new JSONObject().put("entity_id", id).put("arrival_zone", "zone.home")
-                .put("ble_nearby", true).put("biometric_confirmed", true);
+                .put("walking_detected", true).put("ble_nearby", true).put("biometric_confirmed", true);
     }
 
     void confirmAutomationProximity(String id) throws IOException, org.json.JSONException {

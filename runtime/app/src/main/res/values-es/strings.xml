@@ -59,7 +59,7 @@
     <string name="resolving_home">Buscando Home Assistant…</string>
     <string name="server_url">URL de Home Assistant</string>
     <string name="access_token">Token de acceso nuevo</string>
-    <string name="allow_http">Permitir HTTP sin cifrado en mi red local</string>
+    <string name="allow_http">Permitir HTTP solo para Casa Server en este dispositivo</string>
     <string name="connection_unverified">Home Assistant no respondió con este acceso. Revisa la dirección y el token.</string>
     <string name="token_store_error">No se pudo guardar el acceso en Android Keystore.</string>
     <string name="connection">Conexión</string>
@@ -173,7 +173,7 @@
     <string name="matter_log_empty">El registro no contiene errores de Matter.</string>
     <string name="ha_sign_in">Iniciar sesión en Home Assistant</string>
     <string name="ha_use_token">Usar un token de acceso</string>
-    <string name="ha_invalid_url">Introduce la URL del servidor. Permite HTTP solo para tu red local.</string>
+    <string name="ha_invalid_url">Usa una URL HTTPS para conectarte a Home Assistant.</string>
     <string name="home_automations">Automatizaciones</string>
     <string name="home_automation_run">Ejecutar automatización</string>
     <string name="home_location">Proximidad a casa</string>

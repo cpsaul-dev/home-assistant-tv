@@ -4,7 +4,7 @@ La automatización se guarda en Home Assistant con un identificador y tres bloqu
 
 | Entrada en Hogar | Disparador y condiciones | Resultado observable |
 | --- | --- | --- |
-| Proximidad Bluetooth | Dentro de la zona Casa, Hogar usa el reconocimiento de actividad de Android con el permiso de actividad física. Una estimación reciente de que el usuario camina activa una búsqueda BLE de hasta ocho segundos, con al menos cinco segundos de pausa antes de la siguiente. Cada ventana necesita una nueva estimación de movimiento. Al detectar que el usuario deja de caminar se interrumpe la búsqueda activa. Al salir de Casa se desactiva el reconocimiento de actividad de Hogar, se cancela la búsqueda y se retira el aviso. Dos lecturas fuertes de la señal calibrada confirman la cercanía. Los eventos se reciben en segundo plano, también con el móvil bloqueado. Al tocarlo, Hogar comprueba la biometría y que la lectura siga reciente. Envía el evento `hogar_proximidad_confirmada` con el identificador de la cerradura, `arrival_zone: zone.home`, `ble_nearby: true` y `biometric_confirmed: true`. Los disparadores nuevos filtran esos campos además del identificador. Las reglas anteriores que filtran por identificador siguen recibiendo el evento. Home Assistant evalúa las condiciones de la automatización. | La traza muestra el evento y el punto en que la regla continuó o se detuvo. La aceptación del evento indica recepción por Home Assistant. |
+| Proximidad Bluetooth | Dentro de la zona Casa, Hogar usa el reconocimiento de actividad de Android con el permiso de actividad física. Una estimación reciente de que el usuario camina activa una búsqueda BLE de hasta ocho segundos, con al menos cinco segundos de pausa antes de la siguiente. Cada ventana necesita una nueva estimación de movimiento. Al detectar que el usuario deja de caminar se interrumpe la búsqueda activa. Al salir de Casa se desactiva el reconocimiento de actividad de Hogar, se cancela la búsqueda y se retira el aviso. Dos lecturas fuertes de la señal calibrada confirman la cercanía. Los eventos se reciben en segundo plano, también con el móvil bloqueado. Al tocarlo, Hogar comprueba la biometría y que la lectura siga reciente. Envía el evento `hogar_proximidad_confirmada` con el identificador de la cerradura, `arrival_zone: zone.home`, `walking_detected: true`, `ble_nearby: true` y `biometric_confirmed: true`. Los disparadores nuevos filtran esos campos además del identificador. `walking_detected` se refiere al movimiento que activó la búsqueda BLE. El usuario puede detenerse para tocar el aviso y confirmar la huella. Las reglas anteriores que filtran por identificador siguen recibiendo el evento. Home Assistant evalúa las condiciones de la automatización. | La traza muestra el evento y el punto en que la regla continuó o se detuvo. La aceptación del evento indica recepción por Home Assistant. |
 | NFC | Hogar autentica la solicitud NFC. Para una etiqueta cuyo destino final controla Home Assistant, la confirmación incluye el deslizador y el botón. Las reglas con disparador de etiqueta reciben `tag_scanned` y Home Assistant evalúa sus condiciones. | La traza identifica el disparador de etiqueta. Si se cancela antes de enviar el evento, ese intento queda en el móvil. |
 | Ejecutar automatización en Hogar | Hogar solicita `automation.trigger` con `skip_condition: false`. Home Assistant evalúa las condiciones de la regla antes de ejecutar sus acciones. | La traza corresponde a una ejecución solicitada manualmente. El editor de Home Assistant también ofrece **Ejecutar acciones**, que omite las condiciones de la regla. |
 | Tarjeta y acción rápida de la cerradura | Son órdenes directas al dispositivo. En el móvil, desbloquear y abrir pasan por la biometría. Cuando falta proximidad reciente, hay que deslizar la barra hasta el final y pulsar el botón de apertura. Si la comprobación de ubicación está activada, una lectura imprecisa o fuera de la zona también requiere ese paso. | Se comprueba el estado de la entidad. La orden directa se refleja en la actividad de la cerradura y carece de una traza de automatización de Hogar. |
@@ -36,3 +36,19 @@ La acción combinada envía una sola orden de apertura. Su comportamiento mecán
 Home Assistant controla la evaluación de condiciones y conserva las trazas. Hogar conserva la calibración Bluetooth y la confirmación biométrica en el móvil. Una automatización anterior con una condición independiente sobre un localizador de Companion sigue dependiendo de ese localizador. Para prescindir de él, comprueba primero en Trazas que el móvil actualizado envía los campos de llegada y después configura la regla para filtrarlos, manteniendo las otras condiciones.
 
 [Disparadores](https://www.home-assistant.io/docs/automation/trigger/) · [Condiciones](https://www.home-assistant.io/docs/automation/condition/) · [Trazas](https://www.home-assistant.io/docs/automation/testing/)
+
+### Condición de movimiento en Home Assistant
+
+Para una automatización existente con varios disparadores, añadir esta condición junto a las actuales. Se aplica solo al evento de proximidad de Hogar, y deja pasar los demás disparadores para que sigan sujetos a sus condiciones existentes.
+
+```yaml
+- alias: "Proximidad de Hogar · movimiento detectado"
+  condition: template
+  value_template: >-
+    {{ trigger is not defined
+       or trigger.platform | default('') != 'event'
+       or trigger.event.event_type != 'hogar_proximidad_confirmada'
+       or trigger.event.data.get('walking_detected') is sameas true }}
+```
+
+Hogar 0.3.71 incluye el dato de movimiento. Un aviso originado por versiones anteriores no satisface esta condición.

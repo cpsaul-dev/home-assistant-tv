@@ -59,7 +59,7 @@
     <string name="resolving_home">Looking for Home Assistant…</string>
     <string name="server_url">Home Assistant URL</string>
     <string name="access_token">New access token</string>
-    <string name="allow_http">Allow unencrypted HTTP on my local network</string>
+    <string name="allow_http">Allow HTTP for Casa Server on this device only</string>
     <string name="connection_unverified">Home Assistant did not respond with these credentials. Check the address and token.</string>
     <string name="token_store_error">Could not save the credentials in Android Keystore.</string>
     <string name="connection">Connection</string>
@@ -178,7 +178,7 @@
     <string name="matter_log_empty">No Matter errors in the system log.</string>
     <string name="ha_sign_in">Sign in to Home Assistant</string>
     <string name="ha_use_token">Use an access token</string>
-    <string name="ha_invalid_url">Enter a server URL. Allow HTTP only for your local network.</string>
+    <string name="ha_invalid_url">Use an HTTPS URL to connect to Home Assistant.</string>
     <string name="home_automations">Automations</string>
     <string name="home_automation_run">Run automation</string>
     <string name="home_location">Home proximity</string>

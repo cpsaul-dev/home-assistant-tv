@@ -29,6 +29,7 @@ final class LocalHomeLogin {
     }
 
     LocalHomeLogin(String origin, String clientOrigin) {
+        new HomeAssistant(origin, () -> "", true);
         this.origin = origin.endsWith("/") ? origin.substring(0, origin.length() - 1) : origin;
         this.clientOrigin = clientOrigin;
     }
@@ -42,8 +43,7 @@ final class LocalHomeLogin {
         HttpURLConnection connection = null;
         try {
             var uri = java.net.URI.create(origin);
-            if (!"https".equals(uri.getScheme()) && !("http".equals(uri.getScheme())
-                    && HomeAssistant.privateIpv4(uri.getHost()))) return false;
+            if (!HomeAssistant.serverTransportAllowed(uri, true)) return false;
             connection = (HttpURLConnection) uri.resolve("/auth/providers").toURL().openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(2500);

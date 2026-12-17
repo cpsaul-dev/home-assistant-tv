@@ -58,6 +58,7 @@ public final class LocalLoginActivity extends ComponentActivity {
         var settings = web.getSettings();
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient() {

@@ -601,3 +601,10 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] Con el Honor bloqueado, caminar dentro de Casa lejos de la puerta, parar, volver a caminar un trayecto largo hasta la puerta y comprobar que el aviso solo aparece junto a la cerradura.
 - [ ] Verificar que salir de Casa retira el aviso y desactiva tanto el reconocimiento de actividad de Hogar como la búsqueda BLE. Repetir con el permiso de actividad física revocado.
 - [ ] Tocar el aviso, cancelar la huella y comprobar que no se envía el evento de apertura.
+
+## Hogar 0.3.71 · Condición de movimiento y transporte cifrado
+
+- [x] Compilar debug y release, pasar Android Lint y 38 pruebas unitarias. Verificar la firma e instalar en el Honor.
+- [x] Verificar que la app rechaza conexiones HTTP de red y que Casa Server conserva el acceso de bucle local en el mismo equipo.
+- [x] Guardar y volver a abrir «Desbloquear puerta» en Home Assistant. Verificar en Plantillas que la condición acepta el booleano verdadero y rechaza el campo ausente, falso o textual. No ejecutar la automatización durante la prueba.
+- [ ] En el Honor, autorizar «Actividad física» y repetir la prueba con el móvil bloqueado. Confirmar que la traza contiene `walking_detected` y que cancelar la huella no envía el evento.
