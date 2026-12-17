@@ -21,4 +21,9 @@ public final class DoorWalkWindowTest {
         assertFalse(DoorWalkWindow.canStart(0, 28_000, 32_999));
         assertTrue(DoorWalkWindow.canStart(0, 28_000, 33_000));
     }
+    @Test public void keepsAnInitialWindowForBleWhenWalkingStops() {
+        assertTrue(DoorWalkWindow.stopDelay(20_000, 21_000) == 3_000);
+        assertTrue(DoorWalkWindow.stopDelay(20_000, 24_000) == 0);
+        assertTrue(DoorWalkWindow.stopDelay(0, 24_000) == 0);
+    }
 }

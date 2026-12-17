@@ -14,6 +14,7 @@ import android.os.SystemClock;
 
 /** Schedules brief BLE scans when Android detects walking inside Home Assistant's home zone. */
 final class DoorArrival {
+    static final String LOG = "HogarDoor";
     static final String ZONE = "org.homeruntime.tv.DOOR_HOME_ZONE";
     static final String EXPIRE = "org.homeruntime.tv.DOOR_SCAN_EXPIRE";
     private static final String OLD_PULSE = "org.homeruntime.tv.DOOR_SCAN_PULSE";
@@ -106,7 +107,14 @@ final class DoorArrival {
         if (!DoorWalkWindow.accepts(sample, settings.getLong("last_motion", 0), now)) return;
         settings.edit().putLong("last_motion", sample).apply();
         if (!walking) {
-            stopPulse(context);
+            long delay = DoorWalkWindow.stopDelay(pulseStarted(context), now);
+            if (delay == 0) stopPulse(context);
+            else {
+                Context app = context.getApplicationContext();
+                MAIN.postDelayed(() -> {
+                    if (preferences(app).getLong("last_motion", 0) == sample) stopPulse(app);
+                }, delay);
+            }
             return;
         }
         expire(context);
@@ -116,8 +124,10 @@ final class DoorArrival {
         settings.edit().putLong("started", now).apply();
         if (!DoorProximity.ensureScan(context)) {
             settings.edit().remove("started").apply();
+            android.util.Log.d(LOG, "scan_unavailable");
             return;
         }
+        android.util.Log.d(LOG, "scan_started");
         Context app = context.getApplicationContext();
         MAIN.postDelayed(() -> expire(app), DoorWalkWindow.SCAN_MS);
         var alarm = app.getSystemService(AlarmManager.class);
@@ -138,6 +148,7 @@ final class DoorArrival {
         if (started == 0) return;
         preferences(context).edit().remove("started").putLong("stopped", SystemClock.elapsedRealtime()).apply();
         DoorProximity.finishPulse(context, started);
+        android.util.Log.d(LOG, "scan_stopped");
     }
 
     static void restore(Context context) {

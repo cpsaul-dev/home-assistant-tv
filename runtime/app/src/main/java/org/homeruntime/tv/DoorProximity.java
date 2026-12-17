@@ -105,7 +105,7 @@ public final class DoorProximity extends BroadcastReceiver {
         if (scanRegistered) return true;
         try {
             var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
-            var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build();
+            var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build();
             int result = scanner.startScan(List.of(filter), options, scanIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
             scanRegistered = result == REGISTERED || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED;
             return scanRegistered;
@@ -213,6 +213,7 @@ public final class DoorProximity extends BroadcastReceiver {
             approach = approach.sample(time, reading.getRssi(), binding.threshold());
         }
         if (approach.equals(prior)) return;
+        if (prior.lastReading() < started) android.util.Log.d(DoorArrival.LOG, "lock_reading");
         settings.edit().putLong("reading", approach.lastReading()).putInt("strong", approach.strongReadings())
                 .putInt("weak", approach.weakReadings()).putLong("last_strong", approach.lastStrong())
                 .putBoolean("near", approach.near()).putLong("notice", approach.lastNotice()).apply();
@@ -269,6 +270,7 @@ public final class DoorProximity extends BroadcastReceiver {
                 .setTimeoutAfter(NOTICE_TIMEOUT_MS)
                 .setAutoCancel(true)
                 .build());
+        android.util.Log.d(DoorArrival.LOG, "notice_posted");
         var app = context.getApplicationContext();
         NOTICE_HANDLER.postDelayed(() -> expireNotice(app, nonce), DoorApproach.FRESH_MS);
     }

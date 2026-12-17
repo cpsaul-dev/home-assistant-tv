@@ -616,3 +616,10 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] En «Desbloquear puerta», abrir las condiciones existentes de movimiento y de cercanía, cancelar la edición y comprobar que la regla de Home Assistant conserva sus condiciones y acciones.
 - [ ] Crear otra automatización con disparador de proximidad de Hogar. Añadir ambas condiciones, editar un nombre, guardar y comprobar en Home Assistant que ambas plantillas están presentes.
 - [ ] Añadir, editar y quitar varias condiciones de estado. Confirmar que guardar cambios de nombre o disparador no reescribe condiciones de Home Assistant que no se editaron.
+
+## Hogar 0.3.73 · Ventanas BLE al acercarse a la puerta
+
+- [x] Compilar debug y release, pasar Android Lint y las pruebas de cadencia, cotejar la firma e instalar en el Honor. El permiso de actividad física siguió concedido.
+- [x] Con 0.3.72 en el Honor, verificar el permiso de actividad, la recepción de eventos de movimiento y el fallo del aviso durante un recorrido. El historial Bluetooth muestra ventanas que terminaron alrededor de un segundo.
+- [ ] Con 0.3.73, comprobar en el Honor bloqueado y desbloqueado la secuencia de búsqueda, lectura y aviso. Repetir lejos de la puerta para comprobar que solo se publica con señal cercana.
+- [ ] Al detener el recorrido, comprobar que el escaneo termina y al salir de Casa se retira el aviso. Cancelar la huella y comprobar que la cerradura no se acciona.

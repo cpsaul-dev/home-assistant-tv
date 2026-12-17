@@ -73,12 +73,14 @@ final class DoorMotion {
         var result = ActivityRecognitionResult.extractResult(intent);
         if (result == null) return;
         var activity = result.getMostProbableActivity();
-        boolean walking = switch (activity.getType()) {
+        if (activity.getConfidence() < CONFIDENCE) return;
+        switch (activity.getType()) {
             case DetectedActivity.ON_FOOT, DetectedActivity.WALKING, DetectedActivity.RUNNING ->
-                    activity.getConfidence() >= CONFIDENCE;
-            default -> false;
-        };
-        DoorArrival.motion(context, result.getElapsedRealtimeMillis(), walking);
+                    DoorArrival.motion(context, result.getElapsedRealtimeMillis(), true);
+            case DetectedActivity.STILL, DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE ->
+                    DoorArrival.motion(context, result.getElapsedRealtimeMillis(), false);
+            default -> { }
+        }
     }
 
     private static PendingIntent token(Context context, int flags) {
