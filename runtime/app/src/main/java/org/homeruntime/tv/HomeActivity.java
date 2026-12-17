@@ -262,6 +262,7 @@ public class HomeActivity extends ComponentActivity {
         var pending = proximityIntent;
         proximityIntent = null;
         if (!isPhoneClient() || isQuickHome()) return;
+        HomeZoneAlerts.register(this);
         var binding = DoorProximity.binding(this);
         if (binding != null && !binding.scope().equals(dashboardScope())) {
             DoorProximity.disable(this);
@@ -1043,8 +1044,10 @@ public class HomeActivity extends ComponentActivity {
             panel.action(R.string.home_location, view -> showHomeLocation(() -> showSettings(back)));
             panel.action(R.string.ventilation_reminders, view -> showVentilation(() -> showSettings(back)));
         }
-        if (isPhoneClient()) panel.action(R.string.battery_alerts_title, view ->
-                showBatteryAlerts(() -> showSettings(back)));
+        if (isPhoneClient()) {
+            panel.action(R.string.zone_alert_settings, view -> showHomeZoneAlerts(() -> showSettings(back)));
+            panel.action(R.string.battery_alerts_title, view -> showBatteryAlerts(() -> showSettings(back)));
+        }
         panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         panel.action(R.string.devices_section, view -> showDeviceRegistry(() -> showSettings(back)));
         panel.action(R.string.home_hidden_tiles, view -> showHiddenTiles(() -> showSettings(back)));
@@ -3684,6 +3687,51 @@ public class HomeActivity extends ComponentActivity {
                 });
             }
         });
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void showHomeZoneAlerts(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.zone_alert_settings, true);
+        boolean enabled = HomeZoneAlerts.register(this);
+        panel.status().setText(enabled ? R.string.zone_alert_active : R.string.zone_alert_explanation);
+        if (HomeZoneAlerts.enabled(this)) {
+            panel.action(R.string.automation_disable, view -> {
+                HomeZoneAlerts.disable(this);
+                showHomeZoneAlerts(back);
+            });
+        }
+        if (!HomeZoneAlerts.permitted(this)) {
+            panel.status().setText(R.string.zone_alert_permissions);
+            panel.action(R.string.door_proximity_settings, view -> startActivity(new Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", getPackageName(), null))));
+        } else if (!enabled && assistant != null) {
+            var connection = assistant;
+            var scope = dashboardScope();
+            panel.action(R.string.automation_enable, view -> {
+                view.setEnabled(false);
+                worker.execute(() -> {
+                    HomeAssistant.HomeZone zone = null;
+                    try {
+                        zone = connection.homeZone();
+                    } catch (java.io.IOException | org.json.JSONException unavailable) {
+                        // The switch stays off without a valid Home Assistant zone.
+                    }
+                    var home = zone;
+                    runOnUiThread(() -> {
+                        if (isDestroyed() || !view.isAttachedToWindow()) return;
+                        if (home != null && connection == assistant && scope.equals(dashboardScope())
+                                && HomeZoneAlerts.enable(this, scope, home)) showHomeZoneAlerts(back);
+                        else {
+                            panel.status().setText(R.string.zone_alert_unavailable);
+                            view.setEnabled(true);
+                        }
+                    });
+                });
+            });
+        }
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
     }

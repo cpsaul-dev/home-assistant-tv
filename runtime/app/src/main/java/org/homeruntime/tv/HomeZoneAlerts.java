@@ -1,0 +1,242 @@
+package org.homeruntime.tv;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobParameters;
+import android.app.job.JobScheduler;
+import android.app.job.JobService;
+import android.content.BroadcastReceiver;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.location.LocationManager;
+import android.os.Build;
+import android.os.PersistableBundle;
+import android.os.SystemClock;
+
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+
+public final class HomeZoneAlerts extends JobService {
+    private static final String ZONE = "org.homeruntime.tv.AUTOMATION_HOME_ZONE";
+    private static final String APPROVE = "org.homeruntime.tv.APPROVE_LIGHTS_NOTICE";
+    private static final String CHANNEL = "casa_zone_automation";
+    private static final int DEPARTURE = 38104;
+    private static final int APPROVAL = 38105;
+    private static final int ARRIVAL = 38106;
+    private static final long REPORT_LIMIT = TimeUnit.MINUTES.toMillis(2);
+    private static final long NOTICE_LIMIT = TimeUnit.MINUTES.toMillis(4);
+    private final ConcurrentHashMap<JobParameters, Thread> jobs = new ConcurrentHashMap<>();
+    private static boolean registered;
+
+    private static SharedPreferences settings(Context context) {
+        return context.getSharedPreferences("home_zone_alerts", MODE_PRIVATE);
+    }
+
+    private static SharedPreferences connection(Context context) {
+        return context.getSharedPreferences("connection", MODE_PRIVATE);
+    }
+
+    static boolean enabled(Context context) {
+        return settings(context).getBoolean("enabled", false);
+    }
+
+    static boolean permitted(Context context) {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED
+                && context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                == PackageManager.PERMISSION_GRANTED && BatteryAlerts.notificationsAllowed(context);
+    }
+
+    static boolean enable(Context context, String scope, HomeAssistant.HomeZone zone) {
+        if (!permitted(context) || !scope.equals(HomeConnection.scope(connection(context)))
+                || !Double.isFinite(zone.latitude()) || Math.abs(zone.latitude()) > 90
+                || !Double.isFinite(zone.longitude()) || Math.abs(zone.longitude()) > 180
+                || !Double.isFinite(zone.radius()) || zone.radius() <= 0 || zone.radius() > Float.MAX_VALUE) return false;
+        disable(context);
+        settings(context).edit().putBoolean("enabled", true).putString("scope", scope)
+                .putLong("latitude", Double.doubleToRawLongBits(zone.latitude()))
+                .putLong("longitude", Double.doubleToRawLongBits(zone.longitude()))
+                .putFloat("radius", (float) zone.radius()).apply();
+        if (register(context)) return true;
+        disable(context);
+        return false;
+    }
+
+    @SuppressLint("MissingPermission")
+    static boolean register(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !enabled(context)) return false;
+        var preferences = settings(context);
+        if (!preferences.getString("scope", "").equals(HomeConnection.scope(connection(context)))) {
+            disable(context);
+            return false;
+        }
+        var manager = context.getSystemService(LocationManager.class);
+        if (!permitted(context) || manager == null || !manager.isLocationEnabled()) return false;
+        if (registered) return true;
+        try {
+            manager.addProximityAlert(Double.longBitsToDouble(preferences.getLong("latitude", 0)),
+                    Double.longBitsToDouble(preferences.getLong("longitude", 0)),
+                    preferences.getFloat("radius", 0), -1, zoneIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
+            registered = true;
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException unavailable) {
+            registered = false;
+        }
+        return registered;
+    }
+
+    static void disable(Context context) {
+        registered = false;
+        clearNotice(context);
+        settings(context).edit().clear().apply();
+        var pending = zoneIntent(context, PendingIntent.FLAG_NO_CREATE);
+        if (pending == null) return;
+        var manager = context.getSystemService(LocationManager.class);
+        try {
+            if (manager != null) manager.removeProximityAlert(pending);
+        } catch (SecurityException unavailable) {
+            // The token is also cancelled if the permission was revoked.
+        }
+        pending.cancel();
+    }
+
+    private static PendingIntent zoneIntent(Context context, int flags) {
+        return PendingIntent.getBroadcast(context, DEPARTURE,
+                new Intent(context, Signals.class).setAction(ZONE), flags | PendingIntent.FLAG_MUTABLE);
+    }
+
+    private static void clearNotice(Context context) {
+        settings(context).edit().remove("request").remove("expires").apply();
+        var notifications = context.getSystemService(NotificationManager.class);
+        if (notifications != null) notifications.cancel(DEPARTURE);
+        var scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler != null) {
+            scheduler.cancel(DEPARTURE);
+            scheduler.cancel(APPROVAL);
+            scheduler.cancel(ARRIVAL);
+        }
+    }
+
+    private static void transition(Context context, boolean entering) {
+        var preferences = settings(context);
+        if (!register(context)) return;
+        if (!preferences.contains("inside")) {
+            preferences.edit().putBoolean("inside", entering).apply();
+            return;
+        }
+        if (preferences.getBoolean("inside", false) == entering) return;
+        preferences.edit().putBoolean("inside", entering).apply();
+        clearNotice(context);
+        var id = UUID.randomUUID().toString().replace("-", "");
+        preferences.edit().putString("request", id)
+                .putLong("expires", SystemClock.elapsedRealtime() + REPORT_LIMIT).apply();
+        schedule(context, entering ? ARRIVAL : DEPARTURE, id);
+    }
+
+    private static boolean current(Context context, String id, boolean entering) {
+        var preferences = settings(context);
+        long remaining = preferences.getLong("expires", 0) - SystemClock.elapsedRealtime();
+        return enabled(context) && permitted(context) && !id.isEmpty()
+                && id.equals(preferences.getString("request", ""))
+                && preferences.getBoolean("inside", false) == entering && remaining > 0 && remaining <= NOTICE_LIMIT
+                && preferences.getString("scope", "").equals(HomeConnection.scope(connection(context)));
+    }
+
+    private static void schedule(Context context, int job, String id) {
+        var scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null) return;
+        var extras = new PersistableBundle();
+        extras.putString("request", id);
+        scheduler.schedule(new JobInfo.Builder(job, new ComponentName(context, HomeZoneAlerts.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExtras(extras).build());
+    }
+
+    public static final class Signals extends BroadcastReceiver {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!enabled(context)) return;
+            var action = intent.getAction();
+            if (ZONE.equals(action)) {
+                if (intent.hasExtra(LocationManager.KEY_PROXIMITY_ENTERING)) {
+                    transition(context, intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false));
+                }
+            } else if (APPROVE.equals(action)) {
+                var id = intent.getStringExtra("request");
+                if (id != null && current(context, id, false)) {
+                    var notifications = context.getSystemService(NotificationManager.class);
+                    if (notifications != null) notifications.cancel(DEPARTURE);
+                    schedule(context, APPROVAL, id);
+                }
+            } else {
+                registered = false;
+                clearNotice(context);
+                settings(context).edit().remove("inside").apply();
+                register(context);
+            }
+        }
+    }
+
+    @Override public boolean onStartJob(JobParameters parameters) {
+        var id = parameters.getExtras().getString("request", "");
+        boolean entering = parameters.getJobId() == ARRIVAL;
+        if (!current(this, id, entering)) return false;
+        var task = new Thread(() -> {
+            try {
+                var assistant = HomeConnection.open(connection(this));
+                if (!current(this, id, entering) || Thread.currentThread().isInterrupted()) return;
+                if (entering || parameters.getJobId() == APPROVAL) {
+                    if (entering) assistant.enterHomeZone(id);
+                    else assistant.confirmZoneNotice(id);
+                    if (current(this, id, entering)) settings(this).edit().remove("request").remove("expires").apply();
+                } else {
+                    int count = assistant.leaveHomeZone(id);
+                    if (count > 0 && jobs.containsKey(parameters)) {
+                        new android.os.Handler(getMainLooper()).post(() -> {
+                            if (current(this, id, false)) notifyLights(id, count);
+                        });
+                    }
+                }
+            } catch (Exception unavailable) {
+                // A departure without a matching server response must never produce an actionable notice.
+            } finally {
+                if (jobs.remove(parameters) != null) jobFinished(parameters, false);
+            }
+        }, "hogar-home-zone");
+        jobs.put(parameters, task);
+        task.start();
+        return true;
+    }
+
+    @Override public boolean onStopJob(JobParameters parameters) {
+        var task = jobs.remove(parameters);
+        if (task != null) task.interrupt();
+        return false;
+    }
+
+    private void notifyLights(String id, int count) {
+        var manager = getSystemService(NotificationManager.class);
+        if (manager == null || !permitted(this)) return;
+        manager.createNotificationChannel(new NotificationChannel(CHANNEL,
+                getText(R.string.zone_alert_settings), NotificationManager.IMPORTANCE_DEFAULT));
+        settings(this).edit().putLong("expires", SystemClock.elapsedRealtime() + NOTICE_LIMIT).apply();
+        var intent = new Intent(this, Signals.class).setAction(APPROVE).putExtra("request", id);
+        var confirm = PendingIntent.getBroadcast(this, APPROVAL, intent,
+                PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
+        var action = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
+                getText(R.string.zone_alert_turn_off), confirm).build();
+        manager.notify(DEPARTURE, new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_home_bulb)
+                .setContentTitle(getText(R.string.zone_alert_question))
+                .setContentText(getResources().getQuantityString(R.plurals.zone_alert_lights_on, count, count))
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setTimeoutAfter(NOTICE_LIMIT).addAction(action).build());
+    }
+}

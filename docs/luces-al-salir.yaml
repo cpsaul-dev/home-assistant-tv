@@ -1,0 +1,55 @@
+alias: Avisar de luces encendidas al salir de casa
+description: Hogar comunica la salida de la zona Casa y pide confirmación antes de apagar las luces.
+mode: parallel
+max: 5
+triggers:
+  - trigger: event
+    event_type: hogar_zona_casa
+    event_data:
+      zone: zone.home
+      transition: leave
+    alias: Hogar sale de la zona Casa
+conditions:
+  - condition: template
+    alias: Hogar identifica esta salida
+    value_template: >-
+      {{ trigger is defined and trigger.event is defined and
+         trigger.event.context.user_id is not none and
+         (trigger.event.data.get('request_id', '') | string) is match('^[a-f0-9]{32}$') }}
+actions:
+  - variables:
+      request_id: "{{ trigger.event.data.request_id }}"
+      user_id: "{{ trigger.event.context.user_id }}"
+      lights_on: >-
+        {% set result = namespace(ids=[]) %}
+        {% for light in states.light | selectattr('state', 'eq', 'on') %}
+          {% if not is_hidden_entity(light.entity_id) and light.attributes.entity_id is not defined %}
+            {% set result.ids = result.ids + [light.entity_id] %}
+          {% endif %}
+        {% endfor %}
+        {{ result.ids }}
+  - condition: template
+    alias: Hay luces visibles encendidas
+    value_template: "{{ lights_on | count > 0 }}"
+  - event: hogar_aviso_luces
+    event_data:
+      request_id: "{{ request_id }}"
+      count: "{{ lights_on | count }}"
+  - wait_for_trigger:
+      - trigger: event
+        event_type: hogar_accion_aviso
+        event_data:
+          request_id: "{{ request_id }}"
+          action: apagar_luces
+    timeout: '00:05:00'
+    continue_on_timeout: true
+  - condition: template
+    alias: Se pulsó Apagar luces
+    value_template: "{{ wait.completed and wait.trigger.event.context.user_id == user_id }}"
+  - variables:
+      still_on: "{{ expand(lights_on) | selectattr('state', 'eq', 'on') | map(attribute='entity_id') | list }}"
+  - condition: template
+    value_template: "{{ still_on | count > 0 }}"
+  - action: light.turn_off
+    target:
+      entity_id: "{{ still_on }}"

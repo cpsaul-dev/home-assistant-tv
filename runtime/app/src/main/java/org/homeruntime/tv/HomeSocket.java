@@ -60,6 +60,18 @@ final class HomeSocket {
         });
     }
 
+    static int zoneNotice(String address, String token, String requestId, Publish publish)
+            throws IOException, JSONException {
+        var command = new JSONObject().put("type", "subscribe_events").put("event_type", "hogar_aviso_luces");
+        var response = exchange(address, token, command, 5, publish, message -> {
+            var data = message.optJSONObject("data");
+            if (data == null || !requestId.equals(data.optString("request_id"))) return null;
+            int count = data.optInt("count", 0);
+            return count > 0 ? data : null;
+        });
+        return response.getInt("count");
+    }
+
     private interface EventResult {
         JSONObject read(JSONObject event) throws JSONException;
     }

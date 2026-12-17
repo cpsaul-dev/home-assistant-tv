@@ -305,6 +305,8 @@ final class AutomationTriggerEditor {
                 bluetoothProximity.run();
             });
         }
+        addZoneChoice(body, choices, dialog, R.string.zone_trigger_enter, "enter");
+        addZoneChoice(body, choices, dialog, R.string.zone_trigger_leave, "leave");
         body.categoryRow(choices, typeLabel("tag"), view -> {
             try {
                 add(new JSONObject().put("trigger", "tag").put("tag_id", UUID.randomUUID().toString()));
@@ -328,6 +330,21 @@ final class AutomationTriggerEditor {
                 configure(type, new JSONObject(), this::add);
             });
         }
+    }
+
+    private void addZoneChoice(NordicPanel body, LinearLayout choices, Dialog dialog, int label,
+                               String transition) {
+        body.categoryRow(choices, activity.getString(label), view -> {
+            try {
+                add(new JSONObject().put("trigger", "event")
+                        .put("event_type", HomeAssistant.HOME_ZONE_EVENT)
+                        .put("event_data", HomeAssistant.zoneTransitionData(transition))
+                        .put("alias", activity.getString(label)));
+                dialog.dismiss();
+            } catch (JSONException invalid) {
+                throw new IllegalStateException(invalid);
+            }
+        });
     }
 
     private void add(JSONObject trigger) {

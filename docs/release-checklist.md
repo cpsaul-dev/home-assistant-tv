@@ -547,7 +547,19 @@ El widget «Puerta» abre la ficha de la cerradura visible asociada a la proximi
 - [x] Compilaciones debug y release, Android Lint y pruebas unitarias, incluida la validación del contenido del evento de llegada. Firma cotejada con Hogar 0.3.64.
 - [ ] Repetir con la APK final las pruebas instrumentadas de llegada, señal fuerte, salida y caducidad. La compilación previa del detector pasó esos casos. El emulador de la APK final no terminó la ejecución.
 
+- [x] En el HONOR físico, actualizar de 0.3.64 a 0.3.65 y verificar que aparece el aviso de Hogar junto a la puerta. En una lectura pasiva de 16 segundos, el móvil detectó 46 anunciantes BLE y ninguno en formato iBeacon. Se retiró el diagnóstico temporal. Al alejarse, el aviso ya no figuraba entre las notificaciones activas. La expiración por distancia aún requiere una medición dentro de la misma ventana BLE.
 - [ ] En un HONOR físico con la cerradura calibrada, salir y volver a la zona Casa. Antes de llegar a la puerta no debe haber aviso. Cerca de la cerradura debe aparecer una sola solicitud de huella.
 - [ ] Probar una llegada sin aproximarse a la cerradura y esperar tres minutos. Comprobar que la búsqueda termina. Repetir saliendo de la zona durante la ventana.
 - [ ] En la traza de Home Assistant, comprobar `arrival_zone`, `ble_nearby` y `biometric_confirmed` al aceptar la huella. Cancelarla debe dejar la cerradura sin accionar.
-- [ ] Al migrar una automatización existente que comprueba un localizador de Companion, validar primero el nuevo evento y después actualizar el filtro de llegada preservando las demás condiciones y la acción.
+- [x] En la instalación real de Home Assistant, guardar y recargar «Desbloquear puerta» con una condición que exige el evento de Hogar, la zona de llegada, la cercanía BLE y la huella. Se preservaron la comprobación de cerradura bloqueada y la acción de desbloquear.
+- [x] En el editor de plantillas de Home Assistant, comprobar que el evento esperado pasa y que fallan otra zona, BLE ausente, huella ausente, el evento antiguo y la ejecución sin disparador. La prueba no emitió eventos ni accionó la cerradura.
+- [ ] Capturar el evento de llegada del HONOR físico en Trazas y confirmar el recorrido de desbloqueo con Hogar, sin depender del localizador de Companion.
+
+## Hogar 0.3.66 · Aviso de luces al salir
+
+El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa los controles de ajustes de Hogar y abre los ajustes de permisos de Android cuando faltan la ubicación precisa en segundo plano o las notificaciones. Hogar informa a Home Assistant mediante el evento `hogar_zona_casa`, con `zone: zone.home`, `transition: enter` o `transition: leave` y un identificador de la transición. Usa el radio de Casa y no envía coordenadas. La primera lectura al activar la detección establece el estado inicial. La [automatización](luces-al-salir.yaml) conserva la lista de luces visibles encendidas al salir y espera la confirmación del mismo usuario. El aviso desaparece si se vuelve a entrar en Casa.
+
+- [x] Compilar las variantes debug y release, pasar Android Lint y las pruebas unitarias, y cotejar la firma del APK 0.3.66 con la de 0.3.65.
+- [x] En Home Assistant real, guardar la automatización y simular una salida con todas las luces visibles apagadas. La traza se detuvo antes de emitir un aviso o apagar luces.
+- [ ] En un emulador o un móvil, verificar los eventos de entrada y salida de Casa. Salir de Casa con una luz visible encendida. Confirmar que llega «¿Apagar las luces?» y funciona «Apagar luces».
+- [ ] Confirmar que al ignorar el aviso, al volver a Casa o al cambiar de servidor, no se envía la confirmación. Comprobar el flujo de cercanía de la cerradura con la nueva versión.

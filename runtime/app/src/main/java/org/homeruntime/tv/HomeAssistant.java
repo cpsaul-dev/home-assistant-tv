@@ -1026,6 +1026,39 @@ final class HomeAssistant {
         request("/api/events/" + DoorProximity.AUTOMATION_EVENT, confirmedProximityData(id).toString(), 16384);
     }
 
+    int leaveHomeZone(String requestId) throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        String data = zoneTransitionData("leave").put("request_id", requestId).toString();
+        var attempted = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            return HomeSocket.zoneNotice(server.resolve("/api/websocket").toString(), token, requestId, () -> {
+                attempted.set(true);
+                request("/api/events/" + HOME_ZONE_EVENT, data, 16384);
+            });
+        } catch (IOException unavailable) {
+            if (Thread.currentThread().isInterrupted()) throw unavailable;
+            // Zone automations still receive the event if the session cannot listen for an answer.
+            if (!attempted.get()) request("/api/events/" + HOME_ZONE_EVENT, data, 16384);
+            return 0;
+        }
+    }
+
+    void enterHomeZone(String requestId) throws IOException, org.json.JSONException {
+        request("/api/events/" + HOME_ZONE_EVENT, zoneTransitionData("enter").put("request_id", requestId).toString(), 16384);
+    }
+
+    static final String HOME_ZONE_EVENT = "hogar_zona_casa";
+
+    static JSONObject zoneTransitionData(String transition) throws org.json.JSONException {
+        return new JSONObject().put("zone", "zone.home").put("transition", transition);
+    }
+
+    void confirmZoneNotice(String requestId) throws IOException, org.json.JSONException {
+        var data = new JSONObject().put("request_id", requestId).put("action", "apagar_luces");
+        request("/api/events/hogar_accion_aviso", data.toString(), 16384);
+    }
+
     void scanAutomationTag(String tagId) throws IOException, org.json.JSONException {
         var data = new JSONObject().put("tag_id", tagId).put("device_id", JSONObject.NULL);
         request("/api/events/tag_scanned", data.toString(), 16384);

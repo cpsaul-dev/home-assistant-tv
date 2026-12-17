@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="zone_alert_settings">Automatizaciones de ubicación</string>
+    <string name="zone_alert_active">Hogar comunica a Home Assistant cuándo entras o sales de Casa.</string>
+    <string name="zone_alert_explanation">Activa esta opción para que Hogar comunique a tus automatizaciones las entradas y salidas de la zona Casa.</string>
+    <string name="zone_alert_permissions">Permite la ubicación precisa todo el tiempo y las notificaciones en los ajustes de Android.</string>
+    <string name="zone_alert_unavailable">No se pudieron activar los avisos. Revisa la ubicación y la conexión con Home Assistant.</string>
+    <string name="zone_alert_question">¿Apagar las luces?</string>
+    <string name="zone_alert_turn_off">Apagar luces</string>
+    <plurals name="zone_alert_lights_on">
+        <item quantity="one">Queda una luz encendida.</item>
+        <item quantity="many">Quedan %d luces encendidas.</item>
+        <item quantity="other">Quedan %d luces encendidas.</item>
+    </plurals>
+    <string name="zone_trigger_enter">Entrar en la zona Casa</string>
+    <string name="zone_trigger_leave">Salir de la zona Casa</string>
+</resources>
