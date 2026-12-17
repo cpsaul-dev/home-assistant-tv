@@ -12,11 +12,13 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 
-/** Opens a bounded BLE window when Android reports arrival in Home Assistant's home zone. */
+/** Schedules brief BLE scans while Android reports presence in Home Assistant's home zone. */
 final class DoorArrival {
     static final String ZONE = "org.homeruntime.tv.DOOR_HOME_ZONE";
     static final String EXPIRE = "org.homeruntime.tv.DOOR_SCAN_EXPIRE";
-    private static final long WINDOW_MS = 3 * 60_000L;
+    static final String PULSE = "org.homeruntime.tv.DOOR_SCAN_PULSE";
+    private static final long SCAN_MS = 12_000;
+    private static final long INTERVAL_MS = 60_000;
     private static final float MIN_RADIUS_METRES = 150;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean registered;
@@ -66,34 +68,74 @@ final class DoorArrival {
         return registered;
     }
 
+    static boolean inside(Context context) {
+        var manager = context.getSystemService(LocationManager.class);
+        return preferences(context).getBoolean("inside", false) && DoorProximity.backgroundPermission(context)
+                && manager != null && manager.isLocationEnabled();
+    }
+
+    static long pulseStarted(Context context) {
+        return preferences(context).getLong("started", 0);
+    }
+
     static boolean active(Context context) {
-        long remaining = preferences(context).getLong("deadline", 0) - SystemClock.elapsedRealtime();
-        return remaining > 0 && remaining <= WINDOW_MS;
+        long started = pulseStarted(context);
+        long elapsed = SystemClock.elapsedRealtime() - started;
+        return started > 0 && elapsed >= 0 && elapsed < SCAN_MS && inside(context);
     }
 
     static void transition(Context context, boolean entering) {
         if (!hasZone(context) || !DoorProximity.backgroundPermission(context)) return;
-        var settings = preferences(context);
-        if (entering == settings.getBoolean("inside", false)) return;
-        settings.edit().putBoolean("inside", entering).apply();
-        if (!entering) {
+        preferences(context).edit().putBoolean("inside", entering).apply();
+        if (entering) resume(context);
+        else closeWindow(context);
+    }
+
+    static void resume(Context context) {
+        if (!inside(context)) {
+            closeWindow(context);
+        } else if (SystemClock.elapsedRealtime() >= preferences(context).getLong("next", 0)) {
+            pulse(context);
+        }
+    }
+
+    static void pulse(Context context) {
+        if (!inside(context)) {
             closeWindow(context);
             return;
         }
-        long deadline = SystemClock.elapsedRealtime() + WINDOW_MS;
-        settings.edit().putLong("deadline", deadline).apply();
-        Context app = context.getApplicationContext();
-        MAIN.postDelayed(() -> expire(app), WINDOW_MS);
-        var alarm = app.getSystemService(AlarmManager.class);
+        long now = SystemClock.elapsedRealtime();
+        var settings = preferences(context);
+        if (now < settings.getLong("next", 0)) return;
+        expire(context);
+        var alarm = context.getSystemService(AlarmManager.class);
+        long next = now + INTERVAL_MS;
+        settings.edit().putLong("next", next).apply();
         if (alarm != null) {
-            alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, deadline,
-                    signal(app, EXPIRE, PendingIntent.FLAG_UPDATE_CURRENT));
+            alarm.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, next,
+                    signal(context, PULSE, PendingIntent.FLAG_UPDATE_CURRENT));
         }
-        DoorProximity.ensureScan(app);
+        if (DoorProximity.scanner(context) == null) return;
+        settings.edit().putLong("started", now).apply();
+        if (!DoorProximity.ensureScan(context)) {
+            settings.edit().remove("started").apply();
+            return;
+        }
+        Context app = context.getApplicationContext();
+        MAIN.postDelayed(() -> expire(app), SCAN_MS);
+        if (alarm != null) {
+            alarm.set(AlarmManager.ELAPSED_REALTIME, now + SCAN_MS,
+                    signal(context, EXPIRE, PendingIntent.FLAG_UPDATE_CURRENT));
+        }
     }
 
     static void expire(Context context) {
-        if (!active(context)) closeWindow(context);
+        if (active(context)) return;
+        long started = pulseStarted(context);
+        preferences(context).edit().remove("started").apply();
+        MAIN.removeCallbacksAndMessages(null);
+        cancel(context, EXPIRE);
+        if (started > 0) DoorProximity.finishPulse(context, started);
     }
 
     static void restore(Context context) {
@@ -120,15 +162,19 @@ final class DoorArrival {
     }
 
     private static void closeWindow(Context context) {
-        preferences(context).edit().remove("deadline").apply();
+        preferences(context).edit().remove("deadline").remove("started").remove("next").apply();
         MAIN.removeCallbacksAndMessages(null);
-        var pending = signal(context, EXPIRE, PendingIntent.FLAG_NO_CREATE);
-        if (pending != null) {
-            var alarm = context.getSystemService(AlarmManager.class);
-            if (alarm != null) alarm.cancel(pending);
-            pending.cancel();
-        }
+        cancel(context, EXPIRE);
+        cancel(context, PULSE);
         DoorProximity.endArrivalScan(context);
+    }
+
+    private static void cancel(Context context, String action) {
+        var pending = signal(context, action, PendingIntent.FLAG_NO_CREATE);
+        if (pending == null) return;
+        var alarm = context.getSystemService(AlarmManager.class);
+        if (alarm != null) alarm.cancel(pending);
+        pending.cancel();
     }
 
     private static PendingIntent signal(Context context, String action, int flags) {

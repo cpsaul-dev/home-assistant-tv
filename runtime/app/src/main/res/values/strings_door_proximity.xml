@@ -7,7 +7,7 @@
     <string name="door_biometric_needed">Set up a strong biometric, such as a fingerprint, on this phone.</string>
     <string name="robot_clean_entire_home">Start whole-home cleaning</string>
     <string name="door_proximity_title">Notify me near the door</string>
-    <string name="door_proximity_setup">Calibrate the signal by the door. When you enter the home zone, Hogar scans for the lock for three minutes. Tap the alert and confirm with biometrics.</string>
+    <string name="door_proximity_setup">Calibrate the signal by the door. Hogar briefly scans for the lock at intervals while you are in the home zone. Tap the alert and confirm with biometrics.</string>
     <string name="door_proximity_disable">Turn off proximity notifications</string>
     <string name="door_proximity_scan">Find the lock’s Bluetooth signal</string>
     <string name="door_proximity_searching">Looking for Bluetooth signals near the door…</string>
@@ -34,6 +34,7 @@
     <string name="door_proximity_waiting">Waiting for the lock’s Bluetooth signal.</string>
     <string name="door_proximity_not_confirmed">Could not verify that you are near the door. The automation was not run.</string>
     <string name="door_arrival_no_zone">The home zone could not be activated. Check Android location and the Home Assistant connection.</string>
-    <string name="door_arrival_waiting">Scan idle. Hogar scans for three minutes after entering the home zone.</string>
+    <string name="door_arrival_waiting">Waiting to enter the home zone.</string>
+    <string name="door_arrival_between_scans">In the home zone. Waiting for the next Bluetooth scan.</string>
     <string name="automation_proximity_details">Hogar sends the event after detecting proximity to the lock and confirming biometrics. Home Assistant checks the conditions before running the action.</string>
 </resources>

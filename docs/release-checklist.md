@@ -587,3 +587,9 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 
 - [x] Compilar debug y release, ejecutar Lint y las pruebas, y cotejar la firma del APK.
 - [ ] En un móvil, tirar hacia abajo al comienzo de Inicio. Verificar el indicador de formas animadas de Material 3 Expressive, la actualización de la tarjeta al cambiar una luz en Home Assistant y la retirada del indicador al terminar o fallar la consulta.
+
+## Hogar 0.3.69 · Proximidad Bluetooth dentro de Casa
+
+- [ ] Con el Honor bloqueado y dentro de Casa desde hace más de tres minutos, acercarse a la puerta hasta recibir el aviso.
+- [ ] Mientras el teléfono siga junto a la puerta, comprobar que el aviso no se repite en cada búsqueda. Alejarse y volver para comprobar que se rearma.
+- [ ] Con el aviso activo, comprobar que tocarlo abre el flujo de huella. Cancelar la huella y comprobar que la automatización no se ejecuta. Repetir con una lectura caducada y al salir de Casa.

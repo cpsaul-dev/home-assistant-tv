@@ -36,8 +36,6 @@ public final class DoorProximity extends BroadcastReceiver {
     private static final int NOTICE = 42;
     private static final int SCANNER = 43;
     private static boolean scanRegistered;
-    private static long scanStartedAt = -60_000;
-    private static final long SCAN_RETRY_MS = 60_000;
     private static final long NOTICE_TIMEOUT_MS = 60_000;
     private static final Handler NOTICE_HANDLER = new Handler(Looper.getMainLooper());
     private static final int REGISTERED = 0;
@@ -106,7 +104,6 @@ public final class DoorProximity extends BroadcastReceiver {
         if (!DoorArrival.active(context) || configured == null || scanner == null) return false;
         if (scanRegistered) return true;
         try {
-            scanStartedAt = SystemClock.elapsedRealtime();
             var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
             var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build();
             int result = scanner.startScan(List.of(filter), options, scanIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
@@ -118,15 +115,8 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     static boolean resumeScan(Context context) {
-        if (!DoorArrival.active(context) || !backgroundPermission(context)) {
-            endArrivalScan(context);
-            return false;
-        }
-        long now = SystemClock.elapsedRealtime();
-        if (scanRegistered && now - scanStartedAt >= SCAN_RETRY_MS && !hasRecentReading(context)) {
-            stopScan(context);
-        }
-        return ensureScan(context);
+        DoorArrival.resume(context);
+        return DoorArrival.active(context) && ensureScan(context);
     }
 
     static boolean hasRecentReading(Context context) {
@@ -143,6 +133,20 @@ public final class DoorProximity extends BroadcastReceiver {
     static void endArrivalScan(Context context) {
         stopScan(context);
         clearPresence(context);
+    }
+
+    static void finishPulse(Context context, long started) {
+        stopScan(context);
+        var settings = preferences(context);
+        if (approach(settings).lastReading() >= started) {
+            settings.edit().remove("empty_pulses").apply();
+        } else if (settings.getInt("empty_pulses", 0) == 0) {
+            settings.edit().putInt("empty_pulses", 1).apply();
+        } else {
+            settings.edit().remove("empty_pulses").remove("near").remove("last_strong")
+                    .remove("strong").remove("weak").apply();
+            cancelNotice(context);
+        }
     }
 
     @SuppressLint("MissingPermission")
@@ -169,16 +173,18 @@ public final class DoorProximity extends BroadcastReceiver {
         } else if (DoorArrival.ZONE.equals(action)) {
             String entering = android.location.LocationManager.KEY_PROXIMITY_ENTERING;
             if (intent.hasExtra(entering)) DoorArrival.transition(context, intent.getBooleanExtra(entering, false));
+        } else if (DoorArrival.PULSE.equals(action)) {
+            DoorArrival.pulse(context);
         } else if (DoorArrival.EXPIRE.equals(action)) {
             DoorArrival.expire(context);
         } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {
             endArrivalScan(context);
             if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_ON) {
-                ensureScan(context);
+                resumeScan(context);
             }
         } else if (SCAN.equals(action) && backgroundPermission(context)) {
             if (!DoorArrival.active(context)) {
-                endArrivalScan(context);
+                DoorArrival.expire(context);
                 return;
             }
             if (intent.hasExtra(BluetoothLeScanner.EXTRA_ERROR_CODE)) {
@@ -195,6 +201,7 @@ public final class DoorProximity extends BroadcastReceiver {
         if (binding == null || readings == null) return;
         var settings = preferences(context);
         long now = SystemClock.elapsedRealtime();
+        long started = DoorArrival.pulseStarted(context);
         var prior = approach(settings);
         var approach = prior;
         readings.sort(java.util.Comparator.comparingLong(ScanResult::getTimestampNanos));
@@ -202,7 +209,7 @@ public final class DoorProximity extends BroadcastReceiver {
             var device = reading.getDevice();
             if (device == null || !binding.address().equals(device.getAddress())) continue;
             long time = reading.getTimestampNanos() / 1_000_000;
-            if (time > now || now - time > DoorApproach.FRESH_MS) continue;
+            if (time < started || time > now || now - time > DoorApproach.FRESH_MS) continue;
             approach = approach.sample(time, reading.getRssi(), binding.threshold());
         }
         if (approach.equals(prior)) return;
@@ -271,7 +278,7 @@ public final class DoorProximity extends BroadcastReceiver {
         if (!nonce.equals(settings.getString("nonce", ""))) return;
         long now = SystemClock.elapsedRealtime();
         var presence = approach(settings);
-        if (!DoorArrival.active(context) || !presence.fresh(now)) {
+        if (!DoorArrival.inside(context) || !presence.fresh(now)) {
             cancelNotice(context);
         } else {
             long remaining = DoorApproach.FRESH_MS - (now - presence.lastStrong()) + 1;
@@ -309,7 +316,7 @@ public final class DoorProximity extends BroadcastReceiver {
     static boolean hasFreshPresence(Context context, String scope, String id) {
         var current = binding(context);
         return current != null && current.scope().equals(scope) && current.id().equals(id)
-                && DoorArrival.active(context) && backgroundPermission(context) && scanner(context) != null
+                && DoorArrival.inside(context) && scanner(context) != null
                 && approach(preferences(context)).fresh(SystemClock.elapsedRealtime());
     }
 
@@ -321,7 +328,7 @@ public final class DoorProximity extends BroadcastReceiver {
 
     private static void clearPresence(Context context) {
         preferences(context).edit().remove("reading").remove("strong").remove("weak")
-                .remove("last_strong").remove("near").remove("notice").apply();
+                .remove("last_strong").remove("near").remove("notice").remove("empty_pulses").apply();
         cancelNotice(context);
     }
 

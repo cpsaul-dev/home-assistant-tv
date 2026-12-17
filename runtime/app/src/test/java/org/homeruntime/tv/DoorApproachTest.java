@@ -32,7 +32,17 @@ public final class DoorApproachTest {
         assertFalse(near.fresh(1000));
         var soon = away.sample(4000, -60, -63).sample(5000, -61, -63);
         assertEquals(2000, soon.lastNotice());
-        var returned = soon.sample(64000, -60, -63).sample(65000, -60, -63);
+        var leftAgain = soon.sample(6000, -72, -63).sample(7000, -73, -63);
+        var returned = leftAgain.sample(64000, -60, -63).sample(65000, -60, -63);
         assertEquals(65000, returned.lastNotice());
+    }
+
+    @Test public void renewsPresenceAcrossScansWithoutRepeatedNotices() {
+        var near = DoorApproach.EMPTY.sample(1000, -60, -63).sample(2000, -61, -63);
+        var first = near.sample(61_000, -60, -63);
+        assertFalse(first.fresh(61_000));
+        var second = first.sample(62_000, -61, -63);
+        assertTrue(second.fresh(62_000));
+        assertEquals(2000, second.lastNotice());
     }
 }

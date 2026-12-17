@@ -54,9 +54,10 @@ final class DoorProximitySetup {
                     : DoorProximity.scanner(activity) == null ? R.string.door_proximity_bluetooth_needed
                     : !notificationsAllowed() ? R.string.door_proximity_notifications_off
                     : !DoorArrival.ready() ? R.string.door_arrival_no_zone
-                    : !DoorArrival.active(activity) ? R.string.door_arrival_waiting
-                    : !DoorProximity.resumeScan(activity) ? R.string.door_proximity_unavailable
+                    : !DoorArrival.inside(activity) ? R.string.door_arrival_waiting
                     : DoorProximity.hasFreshPresence(activity, scope, device.id()) ? R.string.door_proximity_near
+                    : !DoorArrival.active(activity) ? R.string.door_arrival_between_scans
+                    : !DoorProximity.resumeScan(activity) ? R.string.door_proximity_unavailable
                     : DoorProximity.hasRecentReading(activity) ? R.string.door_proximity_not_near
                     : R.string.door_proximity_waiting;
             panel.status().setText(state);
