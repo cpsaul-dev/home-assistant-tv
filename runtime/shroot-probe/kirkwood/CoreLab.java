@@ -153,10 +153,10 @@ public final class CoreLab extends Service {
                     return;
                 }
             }
-            if (!check(command, List.of("path", "corelab"), root, log, "library_lookup")) return;
-            if (!check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check")) return;
-            if (!check(command, List.of("exec", "corelab", "--", "/usr/local/bin/python3", "--version"),
-                    root, log, "python_check")) return;
+            if (!startupCheck(continuous, root, () -> check(command, List.of("path", "corelab"), root, log, "library_lookup"))) return;
+            if (!startupCheck(continuous, root, () -> check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check"))) return;
+            if (!startupCheck(continuous, root, () -> check(command, List.of("exec", "corelab", "--", "/usr/local/bin/python3", "--version"),
+                    root, log, "python_check"))) return;
             var config = configDirectory(root, selectedLayout);
             Files.createDirectories(config.toPath());
             var configuration = new File(config, "configuration.yaml").toPath();
@@ -165,7 +165,14 @@ public final class CoreLab extends Service {
                     + "  server_port: 39127\nonboarding:\napi:\nconfig:\nfrontend:\n")
                     .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
             if (continuous && new File(config, ".storage/http").isFile()) {
-                applyLanSetting(command, root, config, log);
+                if (getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)
+                        && localAddress().isEmpty()) {
+                    report(log, "waiting_for_lan");
+                    for (int i = 0; i < 60 && !stopping && localAddress().isEmpty(); i++) Thread.sleep(500);
+                    if (stopping) return;
+                    if (localAddress().isEmpty()) report(log, "starting_loopback_only");
+                }
+                if (!startupCheck(true, root, () -> applyLanSetting(command, root, config, log))) return;
             }
             Thread matterWorker = null;
             boolean hasMatterLibrary = new File(root, "matter-library/names/matter-gnu.json").isFile();
@@ -465,38 +472,56 @@ public final class CoreLab extends Service {
         return links == null ? List.of() : links.getDnsServers();
     }
 
-    private void applyLanSetting(List<String> command, File root, File config, File log)
-            throws IOException, org.json.JSONException, InterruptedException {
-        String address = "";
-        if (getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)) {
-            var connectivity = getSystemService(android.net.ConnectivityManager.class);
-            var active = connectivity.getActiveNetwork();
-            var links = active == null ? null : connectivity.getLinkProperties(active);
-            if (links != null) {
-                for (var link : links.getLinkAddresses()) {
-                    var candidate = link.getAddress();
-                    if (candidate instanceof java.net.Inet4Address && candidate.isSiteLocalAddress()) {
-                        address = candidate.getHostAddress();
-                        break;
-                    }
+    private boolean startupCheck(boolean continuous, File root, StartupChecks.Probe probe)
+            throws IOException, InterruptedException {
+        boolean ready = StartupChecks.run(continuous, () -> stopping, probe, attempt -> {
+            markStarting();
+            ServerDiagnostics.record(root, "core", "startup_retry=" + attempt);
+        }, Thread::sleep);
+        if (!ready && !stopping) ServerDiagnostics.record(root, "core", "startup_check_failed");
+        return ready;
+    }
+
+    private String localAddress() {
+        var connectivity = getSystemService(android.net.ConnectivityManager.class);
+        var active = connectivity.getActiveNetwork();
+        var links = active == null ? null : connectivity.getLinkProperties(active);
+        if (links != null) {
+            for (var link : links.getLinkAddresses()) {
+                var candidate = link.getAddress();
+                if (candidate instanceof java.net.Inet4Address && candidate.isSiteLocalAddress()) {
+                    return candidate.getHostAddress();
                 }
             }
         }
+        return "";
+    }
+
+    private boolean applyLanSetting(List<String> command, File root, File config, File log)
+            throws IOException, InterruptedException {
+        String address = getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)
+                ? localAddress() : "";
         String helper;
         try (var source = getAssets().open("lan-access.py")) {
             helper = new String(source.readAllBytes(), StandardCharsets.UTF_8);
         }
+        int port;
+        try { port = configuredPort(root); }
+        catch (org.json.JSONException invalid) { throw new IOException("Invalid port configuration", invalid); }
         var arguments = List.of("exec", "corelab", "--network", "host", "--bind-create",
                 config.getAbsolutePath(), "/config", "--", "/usr/local/bin/python3", "-c",
-                helper, "/config", Integer.toString(configuredPort(root)), address);
+                helper, "/config", Integer.toString(port), address);
         var update = run(command, arguments, root, log);
-        if (!update.waitFor(30, TimeUnit.SECONDS)) {
+        if (!update.waitFor(90, TimeUnit.SECONDS)) {
             update.destroyForcibly();
-            throw new IOException("LAN policy timed out");
+            if (!update.waitFor(5, TimeUnit.SECONDS)) throw new IllegalStateException("LAN helper still active");
+            report(log, "lan_policy_timeout");
+            return false;
         }
         int result = update.exitValue();
         report(log, "lan_policy_exit=" + result);
-        if (result != 0 && result != 11) throw new IOException("LAN policy rejected configuration");
+        if (result >= 12 && result <= 19) throw new SecurityException("LAN policy rejected configuration");
+        return result == 0 || result == 11;
     }
 
     private boolean unpackPreparedLibrary(File root, File log) throws IOException, InterruptedException {
@@ -547,6 +572,7 @@ public final class CoreLab extends Service {
         var child = run(command, args, root, log);
         if (!child.waitFor(30, TimeUnit.SECONDS)) {
             child.destroyForcibly();
+            if (!child.waitFor(5, TimeUnit.SECONDS)) throw new IllegalStateException("Probe still active");
             report(log, name + "_timeout");
             return false;
         }

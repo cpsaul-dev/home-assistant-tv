@@ -683,3 +683,11 @@ Evidencia en Honor 0.3.82. Tras actualizar, 54 búsquedas iniciadas y 54 cerrada
 - [x] Abrir luz, cerradura, hervidor, robot, opciones, mapa, programación y editor de automatizaciones con datos simulados.
 - [ ] Interrumpir desplazamiento de categorías y apertura de Habitaciones en hardware. Verificar bordes y foco en TV y letra grande en móvil.
 - [ ] Alternar redes durante el refresco y cambiar de mapa con una petición en curso. Comprobar el resultado con servidor real.
+
+## Casa Server 0.2.17 · Recuperación durante el arranque
+
+- [x] Probar StartupChecksTest en Java 11. Comprobar recuperación tras error de E/S y resultado negativo, límite de cuatro intentos, comprobación puntual sin reintentos, cancelación durante la espera y rechazo inmediato de un error de seguridad.
+- [x] Comparar el certificado y los 22 archivos de assets y lib con la actualización oficial 0.2.16. Se conserva el formato de actualización para instalaciones ya preparadas.
+- [ ] Reiniciar un Streamer con arranque automático y red local activados. Confirmar que arranca sin abrir la aplicación y comprobar el puerto configurado, la disponibilidad de Matter y el túnel.
+- [ ] Repetir con DHCP lento. Examinar los eventos waiting_for_lan, lan_policy_timeout, startup_retry y startup_check_failed. Sin dirección privada tras 30 segundos, comprobar acceso por bucle local. Si la red llega después de aplicar la configuración, puede requerirse reiniciar el servicio para recuperar el acceso LAN.
+- [ ] Detener manualmente durante la espera y comprobar que el servicio no reaparece hasta el siguiente inicio autorizado.
