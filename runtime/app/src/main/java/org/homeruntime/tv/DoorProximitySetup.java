@@ -103,6 +103,10 @@ final class DoorProximitySetup {
             DoorStepService.setEnabled(activity, !enabled);
             back.run();
         });
+        if (enabled) {
+            panel.action(R.string.door_steps_indicator_settings, view ->
+                    activity.startActivity(DoorStepService.notificationSettings(activity)));
+        }
         panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.show();
     }

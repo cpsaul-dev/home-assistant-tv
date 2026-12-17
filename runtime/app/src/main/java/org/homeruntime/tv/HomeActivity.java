@@ -297,34 +297,36 @@ public class HomeActivity extends ComponentActivity {
         if (DoorProximity.usesAutomation(this, selected)) {
             var connection = assistant;
             if (connection == null || Build.VERSION.SDK_INT < 30) return;
-            verifyDoor(device, R.string.automation_confirm_proximity, () ->
-                    checkDoorPresence(connection, selected.scope(), selected.id(), nearby -> {
-                        if (!sameOpening(connection, selected.scope())) return;
-                        if (!nearby) {
-                            quickFeedback(R.string.door_proximity_not_confirmed);
+            verifyDoor(device, R.string.automation_confirm_proximity, () -> {
+                if (!sameOpening(connection, selected.scope())) return;
+                DoorProximity.confirmAfterBiometric(this, selected, presence -> {
+                    if (!sameOpening(connection, selected.scope())) return;
+                    if (presence == null || !presence.valid(this)) {
+                        quickFeedback(R.string.door_proximity_not_confirmed);
+                        return;
+                    }
+                    deviceControls.execute(() -> {
+                        if (!homeResumed || assistant != connection || !selected.scope().equals(dashboardScope())) return;
+                        if (!presence.valid(this)) {
+                            runOnUiThread(() -> {
+                                if (sameOpening(connection, selected.scope())) {
+                                    quickFeedback(R.string.door_proximity_not_confirmed);
+                                }
+                            });
                             return;
                         }
-                        deviceControls.execute(() -> {
-                            if (!homeResumed || assistant != connection || !selected.scope().equals(dashboardScope())) return;
-                            if (!DoorProximity.hasFreshPresence(this, selected.scope(), selected.id())) {
-                                runOnUiThread(() -> {
-                                    if (sameOpening(connection, selected.scope())) {
-                                        quickFeedback(R.string.door_proximity_not_confirmed);
-                                    }
-                                });
-                                return;
-                            }
-                            try {
-                                connection.confirmAutomationProximity(selected.id());
-                            } catch (java.io.IOException | org.json.JSONException failure) {
-                                runOnUiThread(() -> {
-                                    if (sameOpening(connection, selected.scope())) {
-                                        quickFeedback(R.string.automation_trigger_connection);
-                                    }
-                                });
-                            }
-                        });
-                    }));
+                        try {
+                            connection.confirmAutomationProximity(selected.id());
+                        } catch (java.io.IOException | org.json.JSONException failure) {
+                            runOnUiThread(() -> {
+                                if (sameOpening(connection, selected.scope())) {
+                                    quickFeedback(R.string.automation_trigger_connection);
+                                }
+                            });
+                        }
+                    });
+                });
+            });
         } else quickDoor(device, CardQuickAction.UNLOCK_AND_OPEN);
     }
 

@@ -647,3 +647,10 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] En un Honor compatible, habilitar «Detector físico de pasos» desde «Aviso al acercarme». Verificar que aparece un indicador silencioso en Casa y que se retira al salir o al desactivar el modo.
 - [ ] Con el móvil bloqueado, caminar dentro de Casa. Comprobar que los pasos activan ventanas BLE. Parar y verificar que se termina la ventana. Repetir con el móvil desbloqueado.
 - [ ] Conservar el umbral ajustado. Comprobar que llegar a la puerta produce el aviso y que a distancia no aparece. Al tocarlo, comprobar que el diálogo de huella sigue siendo obligatorio y cancelarlo.
+
+## Hogar 0.3.78 · Revalidar la señal después de la huella
+
+- [x] Compilar debug y release, pasar Android Lint y las pruebas de caducidad, y cotejar la firma del APK. Revisar la regla vigente en Home Assistant y sus trazas sin enviar una orden.
+- [ ] Desde un aviso de proximidad, completar la huella después de que caduque la lectura original. Con la misma cerradura y dentro de Casa, verificar que una lectura BLE nueva permite que Home Assistant reciba el evento.
+- [ ] Repetir saliendo de Casa o alejándose de la señal durante la confirmación. Verificar que la automatización no se ejecuta. Probar también el aviso con el móvil bloqueado y desbloqueado.
+- [ ] En «Detector físico de pasos», abrir «Ocultar indicador de pasos» y cambiar solo ese canal. Comprobar que el detector continúa disponible y que el aviso de puerta sigue habilitado.

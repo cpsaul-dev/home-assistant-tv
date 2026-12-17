@@ -54,6 +54,7 @@
     <string name="door_steps_description">Hogar uses the phone’s step detector inside the home zone. Android shows a silent indicator while it runs. The door alert still requires Bluetooth proximity.</string>
     <string name="door_steps_enable">Use hardware step detector</string>
     <string name="door_steps_disable">Disable hardware step detector</string>
+    <string name="door_steps_indicator_settings">Hide the step indicator</string>
     <string name="door_steps_indicator">Detecting steps in the home zone</string>
     <string name="door_motion_permission_title">Physical activity permission</string>
     <string name="door_motion_granted">Android has granted Hogar the physical activity permission.</string>

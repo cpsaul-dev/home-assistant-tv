@@ -138,7 +138,8 @@ public final class DoorProximity extends BroadcastReceiver {
                         });
                     }
                 };
-                scanner.startScan(List.of(filter), options, stepScan);
+                var walkingOptions = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+                scanner.startScan(List.of(filter), walkingOptions, stepScan);
                 scanRegistered = true;
                 return true;
             }
@@ -367,11 +368,95 @@ public final class DoorProximity extends BroadcastReceiver {
         }
     }
 
+    record Presence(Binding binding, long reading) {
+        boolean valid(Context context) {
+            return eligible(context, binding) && recent(reading, SystemClock.elapsedRealtime());
+        }
+
+        static boolean recent(long reading, long now) {
+            return reading > 0 && reading <= now && now - reading <= DoorApproach.FRESH_MS;
+        }
+    }
+
+    private static boolean eligible(Context context, Binding binding) {
+        return binding != null && binding.equals(binding(context)) && DoorArrival.inside(context)
+                && DoorMotion.allowed(context) && scanner(context) != null;
+    }
+
     static boolean hasFreshPresence(Context context, String scope, String id) {
         var current = binding(context);
         return current != null && current.scope().equals(scope) && current.id().equals(id)
-                && DoorArrival.inside(context) && DoorMotion.allowed(context) && scanner(context) != null
-                && approach(preferences(context)).fresh(SystemClock.elapsedRealtime());
+                && eligible(context, current) && approach(preferences(context)).fresh(SystemClock.elapsedRealtime());
+    }
+
+    @SuppressLint("MissingPermission")
+    static void confirmAfterBiometric(Context context, Binding expected,
+                                       java.util.function.Consumer<Presence> result) {
+        var app = context.getApplicationContext();
+        if (!eligible(app, expected)) {
+            result.accept(null);
+            return;
+        }
+        var previous = approach(preferences(app));
+        if (previous.fresh(SystemClock.elapsedRealtime())) {
+            result.accept(new Presence(expected, previous.lastStrong()));
+            return;
+        }
+
+        DoorArrival.stopPulse(app);
+        var scanner = scanner(app);
+        if (scanner == null) {
+            result.accept(null);
+            return;
+        }
+        var handler = new Handler(Looper.getMainLooper());
+        long started = SystemClock.elapsedRealtime();
+        class Confirmation extends ScanCallback {
+            private boolean finished;
+            private DoorApproach measurements = DoorApproach.EMPTY;
+
+            @Override public void onScanResult(int type, ScanResult reading) {
+                handler.post(() -> {
+                    if (finished) return;
+                    if (!eligible(app, expected)) {
+                        finish(null);
+                        return;
+                    }
+                    var device = reading.getDevice();
+                    long sample = reading.getTimestampNanos() / 1_000_000L;
+                    long now = SystemClock.elapsedRealtime();
+                    if (device == null || !expected.address().equals(device.getAddress())
+                            || sample < started || !Presence.recent(sample, now)) return;
+                    measurements = measurements.sample(sample, reading.getRssi(), expected.threshold());
+                    if (measurements.fresh(now)) finish(new Presence(expected, measurements.lastStrong()));
+                });
+            }
+
+            @Override public void onScanFailed(int code) {
+                handler.post(() -> finish(null));
+            }
+
+            private void finish(Presence presence) {
+                if (finished) return;
+                finished = true;
+                handler.removeCallbacksAndMessages(null);
+                try {
+                    scanner.stopScan(this);
+                } catch (IllegalStateException | SecurityException unavailable) {
+                    // Android may already have stopped the scan.
+                }
+                result.accept(presence);
+            }
+        }
+        var confirmation = new Confirmation();
+        try {
+            var filter = new ScanFilter.Builder().setDeviceAddress(expected.address()).build();
+            var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+            scanner.startScan(List.of(filter), options, confirmation);
+            handler.postDelayed(() -> confirmation.finish(null), 6_000);
+        } catch (IllegalStateException | SecurityException unavailable) {
+            confirmation.finish(null);
+        }
     }
 
     private static DoorApproach approach(SharedPreferences settings) {

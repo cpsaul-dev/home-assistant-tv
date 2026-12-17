@@ -61,6 +61,12 @@ public final class DoorStepService extends Service implements SensorEventListene
         context.stopService(new Intent(context, DoorStepService.class));
     }
 
+    static Intent notificationSettings(Context context) {
+        return new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.getPackageName())
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, CHANNEL);
+    }
+
     static boolean running() {
         return running;
     }
