@@ -74,8 +74,13 @@ final class DoorProximitySetup {
                 panel.action(R.string.door_proximity_notifications_settings,
                         view -> activity.startActivity(DoorProximity.notificationSettings(activity)));
             }
-            panel.action(R.string.door_proximity_check, view ->
-                    checkCalibration(binding, panel.status(), (Button) view));
+            var checkMessage = panel.status();
+            checkMessage.setVisibility(android.view.View.GONE);
+            panel.action(R.string.door_proximity_check, view -> {
+                checkMessage.setVisibility(android.view.View.VISIBLE);
+                checkCalibration(binding, checkMessage, (Button) view);
+            });
+            panel.action(R.string.door_range_adjust, view -> adjustRange(binding, () -> show(device, scope, back)));
             panel.action(R.string.door_proximity_disable, view -> {
                 DoorProximity.disable(activity);
                 show(device, scope, back);
@@ -86,8 +91,81 @@ final class DoorProximitySetup {
         panel.show();
     }
 
-    @SuppressLint("MissingPermission")
+    private record SignalMeasurements(DoorApproach approach, java.util.List<Integer> strengths, String name) {}
+
     private void checkCalibration(DoorProximity.Binding binding, TextView message, Button button) {
+        readCalibratedSignal(binding, message, button, measurements -> {
+            var approach = measurements.approach();
+            int state = approach.fresh(android.os.SystemClock.elapsedRealtime())
+                    ? R.string.door_proximity_near
+                    : approach.lastReading() != 0 ? R.string.door_proximity_not_near
+                    : R.string.door_proximity_calibrated_missing;
+            message.setText(state);
+        });
+    }
+
+    private void adjustRange(DoorProximity.Binding binding, Runnable back) {
+        activity.setPanelBack(back);
+        var panel = new NordicPanel(activity, R.string.door_range_adjust, true);
+        panel.status().setText(activity.getString(R.string.door_range_current, binding.threshold()));
+        var result = panel.status();
+        result.setText(R.string.door_range_instructions);
+        var nearby = new java.util.ArrayList<Integer>();
+        var away = new java.util.ArrayList<Integer>();
+        var measureNear = panel.action(R.string.door_range_measure_near, null);
+        var measureAway = panel.action(R.string.door_range_measure_away, null);
+        Button save = panel.primaryAction(R.string.door_range_save, view -> {
+            var threshold = DoorRangeCalibration.threshold(nearby, away);
+            if (threshold.isPresent() && DoorProximity.updateThreshold(activity, binding, threshold.getAsInt())) {
+                result.setText(activity.getString(R.string.door_range_saved, threshold.getAsInt()));
+                view.setEnabled(false);
+            } else result.setText(R.string.door_proximity_unavailable);
+        });
+        save.setEnabled(false);
+        measureAway.setEnabled(false);
+        measureNear.setOnClickListener(view -> {
+            save.setEnabled(false);
+            measureAway.setEnabled(false);
+            nearby.clear();
+            away.clear();
+            readCalibratedSignal(binding, result, measureNear, measurements -> {
+                nearby.addAll(measurements.strengths());
+                if (nearby.size() < 2) {
+                    result.setText(R.string.door_range_insufficient);
+                    return;
+                }
+                String name = measurements.name().isBlank()
+                        ? activity.getString(R.string.door_proximity_device) : measurements.name();
+                String suffix = binding.address().substring(binding.address().length() - 5);
+                result.setText(activity.getString(R.string.door_range_near_result, name, suffix,
+                        java.util.Collections.min(nearby)));
+                measureAway.setEnabled(true);
+            });
+        });
+        measureAway.setOnClickListener(view -> {
+            save.setEnabled(false);
+            if (nearby.size() < 2) return;
+            readCalibratedSignal(binding, result, measureAway, measurements -> {
+                away.clear();
+                away.addAll(measurements.strengths());
+                var threshold = DoorRangeCalibration.threshold(nearby, away);
+                if (threshold.isEmpty()) {
+                    result.setText(R.string.door_range_overlap);
+                    return;
+                }
+                String distant = away.isEmpty() ? activity.getString(R.string.door_range_no_signal)
+                        : activity.getString(R.string.door_range_dbm, java.util.Collections.max(away));
+                result.setText(activity.getString(R.string.door_range_recommended, distant, threshold.getAsInt()));
+                save.setEnabled(true);
+            });
+        });
+        panel.navigationAction(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void readCalibratedSignal(DoorProximity.Binding binding, TextView message, Button button,
+                                      java.util.function.Consumer<SignalMeasurements> completed) {
         stop();
         scanner = DoorProximity.scanner(activity);
         if (scanner == null) {
@@ -99,33 +177,36 @@ final class DoorProximitySetup {
         message.setText(R.string.door_proximity_searching);
         class Calibration extends ScanCallback {
             private DoorApproach approach = DoorApproach.EMPTY;
+            private final java.util.List<Integer> strengths = new java.util.ArrayList<>();
+            private String name = "";
 
             @Override public void onScanResult(int type, ScanResult result) {
                 activity.runOnUiThread(() -> {
-                    if (callback != this || !message.isAttachedToWindow()) return;
-                    approach = approach.sample(result.getTimestampNanos() / 1_000_000L,
-                            result.getRssi(), binding.threshold());
+                    if (callback != this || !message.isAttachedToWindow()
+                            || !binding.address().equals(result.getDevice().getAddress())) return;
+                    long sample = result.getTimestampNanos() / 1_000_000L;
+                    if (sample <= approach.lastReading()) return;
+                    int strength = result.getRssi();
+                    strengths.add(strength);
+                    approach = approach.sample(sample, strength, binding.threshold());
+                    var record = result.getScanRecord();
+                    if (record != null && record.getDeviceName() != null) name = record.getDeviceName();
                 });
             }
 
             @Override public void onScanFailed(int code) {
-                activity.runOnUiThread(() -> finish(R.string.door_proximity_unavailable));
-            }
-
-            private void finish(int state) {
-                if (callback != this) return;
-                stop();
-                message.setText(state);
+                activity.runOnUiThread(() -> {
+                    if (callback != this) return;
+                    stop();
+                    message.setText(R.string.door_proximity_unavailable);
+                });
             }
 
             private void complete() {
-                int state = approach.fresh(android.os.SystemClock.elapsedRealtime())
-                        ? R.string.door_proximity_near
-                        : approach.lastReading() != 0 ? R.string.door_proximity_not_near
-                        : R.string.door_proximity_calibrated_missing;
-                finish(state);
+                if (callback != this) return;
+                stop();
+                completed.accept(new SignalMeasurements(approach, java.util.List.copyOf(strengths), name));
             }
-
         }
         var check = new Calibration();
         callback = check;

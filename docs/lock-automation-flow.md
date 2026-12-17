@@ -56,3 +56,7 @@ Hogar 0.3.71 incluye el dato de movimiento. Un aviso originado por versiones ant
 ### Reutilizar las condiciones en Hogar
 
 En «Solo si», añadir «Hogar detectó movimiento» o «Hogar confirmó Casa, cercanía y huella». Ambas plantillas se guardan en la automatización de Home Assistant y requieren el evento del disparador de proximidad Bluetooth de Hogar. Tocar una condición para editarla o quitarla. El permiso de actividad física queda accesible desde Ajustes de Hogar y desde el disparador de proximidad cuando falta.
+
+### Ajustar la distancia del aviso
+
+En Ajustes de Hogar, abre «Aviso al acercarme» y «Ajustar distancia del aviso». Mide la señal guardada junto a la puerta y en el punto donde el aviso debe seguir oculto. Hogar propone un umbral cuando las lecturas permiten distinguir ambos puntos. Al guardar, cambia solo el umbral y se descarta la lectura anterior. La confirmación biométrica y las condiciones de Home Assistant siguen aplicándose.

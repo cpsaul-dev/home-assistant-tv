@@ -634,3 +634,9 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 
 - [x] Compilar debug y release, pasar Android Lint y las pruebas unitarias, cotejar la firma e instalar en el Honor.
 - [ ] En el Honor, abrir Ajustes, Aviso al acercarme y Comprobar señal Bluetooth. Probar cerca de la cerradura y a distancia. Verificar los estados cerca, señal débil y señal ausente sin enviar una orden a Home Assistant ni cambiar la calibración.
+
+## Hogar 0.3.76 · Ajuste del umbral sin cambiar de señal
+
+- [x] Compilar debug y release, pasar Android Lint y las pruebas de separación de lecturas, cotejar la firma e instalar en el Honor.
+- [ ] Medir la dirección Bluetooth guardada junto a la puerta y en el punto donde el aviso debe seguir oculto. Guardar el umbral solo si las mediciones se separan. Verificar que se conservan la dirección y la automatización y que se invalida la cercanía anterior.
+- [ ] Con el Honor desbloqueado y bloqueado, verificar en recorridos separados que el aviso aparece solo junto a la puerta. Abrir la solicitud de huella, cancelarla y comprobar que la cerradura no se acciona.

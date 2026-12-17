@@ -141,7 +141,7 @@ final class DoorArrival {
         if (!active(context)) stopPulse(context);
     }
 
-    private static void stopPulse(Context context) {
+    static void stopPulse(Context context) {
         long started = pulseStarted(context);
         MAIN.removeCallbacksAndMessages(null);
         cancel(context, EXPIRE);

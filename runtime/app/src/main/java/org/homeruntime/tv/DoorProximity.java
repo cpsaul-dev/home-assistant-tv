@@ -97,6 +97,14 @@ public final class DoorProximity extends BroadcastReceiver {
         return true;
     }
 
+    static boolean updateThreshold(Context context, Binding expected, int threshold) {
+        if (!expected.equals(binding(context)) || !backgroundPermission(context)) return false;
+        DoorArrival.stopPulse(context);
+        clearPresence(context);
+        preferences(context).edit().putInt("threshold", threshold).apply();
+        return true;
+    }
+
     @SuppressLint("MissingPermission")
     static boolean ensureScan(Context context) {
         var configured = binding(context);
