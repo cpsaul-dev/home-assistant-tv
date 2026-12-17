@@ -1112,6 +1112,12 @@ public class HomeActivity extends ComponentActivity {
             if (DoorProximity.supported(this)) {
                 panel.action(R.string.door_motion_permission_title,
                         view -> showDoorMotionPermission(() -> showSettings(back)));
+                var binding = DoorProximity.binding(this);
+                if (binding != null && binding.scope().equals(dashboardScope())) {
+                    var lock = new HomeAssistant.Device(binding.id(), binding.label(), "", null, false);
+                    panel.action(R.string.door_proximity_title, view ->
+                            proximitySetup.show(lock, binding.scope(), () -> showSettings(back)));
+                }
             }
             panel.action(R.string.battery_alerts_title, view -> showBatteryAlerts(() -> showSettings(back)));
         }

@@ -629,3 +629,8 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [x] Compilar debug y release, pasar Android Lint y pruebas, cotejar la firma e instalar en el Honor. Verificar que Android registra el evento de inicio de marcha.
 - [ ] En el Honor, verificar que Hogar se suscribe al inicio de marcha solo en Casa y que el evento activa una ventana BLE incluso antes de la siguiente estimación periódica.
 - [ ] Con el Honor desbloqueado y, en una aproximación separada, bloqueado, verificar la lectura de la cerradura y la publicación del aviso. Cancelar la huella y confirmar que no se envía el evento de apertura.
+
+## Hogar 0.3.75 · Prueba de la señal calibrada
+
+- [x] Compilar debug y release, pasar Android Lint y las pruebas unitarias, cotejar la firma e instalar en el Honor.
+- [ ] En el Honor, abrir Ajustes, Aviso al acercarme y Comprobar señal Bluetooth. Probar cerca de la cerradura y a distancia. Verificar los estados cerca, señal débil y señal ausente sin enviar una orden a Home Assistant ni cambiar la calibración.

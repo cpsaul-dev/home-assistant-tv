@@ -3,6 +3,7 @@ package org.homeruntime.tv;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.bluetooth.le.ScanCallback;
+import android.bluetooth.le.ScanFilter;
 import android.bluetooth.le.ScanResult;
 import android.bluetooth.le.ScanSettings;
 import android.content.Intent;
@@ -10,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Button;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.contract.ActivityResultContracts;
 
@@ -32,6 +35,7 @@ final class DoorProximitySetup {
     private final androidx.activity.result.ActivityResultLauncher<String[]> permissions;
     private android.bluetooth.le.BluetoothLeScanner scanner;
     private ScanCallback callback;
+    private Button calibrationCheck;
     private Runnable permissionResult;
 
     DoorProximitySetup(HomeActivity activity) {
@@ -70,11 +74,8 @@ final class DoorProximitySetup {
                 panel.action(R.string.door_proximity_notifications_settings,
                         view -> activity.startActivity(DoorProximity.notificationSettings(activity)));
             }
-            panel.action(R.string.door_proximity_check, view -> {
-                activity.refreshDoorArrival();
-                DoorProximity.resumeScan(activity);
-                show(device, scope, back);
-            });
+            panel.action(R.string.door_proximity_check, view ->
+                    checkCalibration(binding, panel.status(), (Button) view));
             panel.action(R.string.door_proximity_disable, view -> {
                 DoorProximity.disable(activity);
                 show(device, scope, back);
@@ -83,6 +84,60 @@ final class DoorProximitySetup {
         panel.action(R.string.door_proximity_scan, view -> start(device, scope, back));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    @SuppressLint("MissingPermission")
+    private void checkCalibration(DoorProximity.Binding binding, TextView message, Button button) {
+        stop();
+        scanner = DoorProximity.scanner(activity);
+        if (scanner == null) {
+            message.setText(R.string.door_proximity_bluetooth_needed);
+            return;
+        }
+        calibrationCheck = button;
+        button.setEnabled(false);
+        message.setText(R.string.door_proximity_searching);
+        class Calibration extends ScanCallback {
+            private DoorApproach approach = DoorApproach.EMPTY;
+
+            @Override public void onScanResult(int type, ScanResult result) {
+                activity.runOnUiThread(() -> {
+                    if (callback != this || !message.isAttachedToWindow()) return;
+                    approach = approach.sample(result.getTimestampNanos() / 1_000_000L,
+                            result.getRssi(), binding.threshold());
+                });
+            }
+
+            @Override public void onScanFailed(int code) {
+                activity.runOnUiThread(() -> finish(R.string.door_proximity_unavailable));
+            }
+
+            private void finish(int state) {
+                if (callback != this) return;
+                stop();
+                message.setText(state);
+            }
+
+            private void complete() {
+                int state = approach.fresh(android.os.SystemClock.elapsedRealtime())
+                        ? R.string.door_proximity_near
+                        : approach.lastReading() != 0 ? R.string.door_proximity_not_near
+                        : R.string.door_proximity_calibrated_missing;
+                finish(state);
+            }
+
+        }
+        var check = new Calibration();
+        callback = check;
+        var filter = new ScanFilter.Builder().setDeviceAddress(binding.address()).build();
+        var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
+        try {
+            scanner.startScan(List.of(filter), options, check);
+            handler.postDelayed(check::complete, SCAN_MS);
+        } catch (IllegalStateException | SecurityException unavailable) {
+            stop();
+            message.setText(R.string.door_proximity_unavailable);
+        }
     }
 
     private void start(HomeAssistant.Device device, String scope, Runnable back) {
@@ -256,6 +311,8 @@ final class DoorProximitySetup {
     @SuppressLint("MissingPermission")
     void stop() {
         handler.removeCallbacksAndMessages(null);
+        if (calibrationCheck != null) calibrationCheck.setEnabled(true);
+        calibrationCheck = null;
         var active = callback;
         callback = null;
         if (scanner != null && active != null) {
