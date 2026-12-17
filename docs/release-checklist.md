@@ -667,3 +667,10 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] Tras un aviso, dejar caducar la lectura sin recibir muestras débiles. Volver a caminar transcurrido el minuto de espera. Exigir dos lecturas suficientes y un único aviso nuevo. Repetir con pantalla bloqueada y desbloqueada.
 - [ ] Verificar que una señal débil, una sola lectura suficiente y una segunda visita dentro del minuto no generan otro aviso. Cancelar la huella y comprobar que la puerta permanece bloqueada.
 - [ ] Actualizar dentro de Casa. Si se desconoce la zona, comprobar una lectura de red al abrir Hogar. Rechazar datos caducados, imprecisos o de fuera y respetar las transiciones recibidas mientras se espera. Verificar que la inicialización de la puerta no emite eventos de llegada al servidor.
+
+## Cierre de búsquedas BLE de puerta · Hogar 0.3.82
+
+- [ ] En un teléfono con detector físico, contar búsquedas activas de Hogar antes de caminar y después de parar. Repetir con la pantalla bloqueada, con la pantalla encendida y con un recorrido de más de ocho segundos. Comprobar que no se acumulan búsquedas.
+- [ ] Confirmar que salir de Casa o parar el servicio cancela la búsqueda original y descarta las respuestas tardías. Verificar que se conserva la señal, el umbral y la huella.
+
+Evidencia en Honor 0.3.82. Tras actualizar, 54 búsquedas iniciadas y 54 cerradas. El primer ciclo posterior duró 3984 ms, recibió tres resultados y dejó 55 iniciadas y 55 cerradas. Pruebas de sesión, sustitución y pérdida de permiso superadas. La entrega del aviso al cruzar el umbral requiere una prueba física independiente.

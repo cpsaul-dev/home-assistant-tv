@@ -36,7 +36,7 @@ public final class DoorProximity extends BroadcastReceiver {
     private static final int NOTICE = 42;
     private static final int SCANNER = 43;
     private static boolean scanRegistered;
-    private static ScanCallback stepScan;
+    private static final DoorScanSession<ScanCallback> stepScan = new DoorScanSession<>();
     private static final long NOTICE_TIMEOUT_MS = 60_000;
     private static final Handler NOTICE_HANDLER = new Handler(Looper.getMainLooper());
     private static final int REGISTERED = 0;
@@ -109,7 +109,7 @@ public final class DoorProximity extends BroadcastReceiver {
     @SuppressLint("MissingPermission")
     static boolean ensureScan(Context context) {
         var configured = binding(context);
-        var scanner = backgroundPermission(context) ? scanner(context) : null;
+        var scanner = backgroundPermission(context) ? scanner(context.getApplicationContext()) : null;
         if (!DoorArrival.active(context) || configured == null || scanner == null) return false;
         if (scanRegistered) return true;
         try {
@@ -117,7 +117,7 @@ public final class DoorProximity extends BroadcastReceiver {
             var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build();
             if (DoorStepService.running()) {
                 var app = context.getApplicationContext();
-                stepScan = new ScanCallback() {
+                var callback = new ScanCallback() {
                     @Override public void onScanResult(int type, ScanResult result) {
                         showStepResults(List.of(result));
                     }
@@ -128,13 +128,13 @@ public final class DoorProximity extends BroadcastReceiver {
 
                     private void showStepResults(List<ScanResult> results) {
                         NOTICE_HANDLER.post(() -> {
-                            if (stepScan == this && DoorArrival.active(app)) receiveReadings(app, results);
+                            if (stepScan.owns(this) && DoorArrival.active(app)) receiveReadings(app, results);
                         });
                     }
 
                     @Override public void onScanFailed(int code) {
                         NOTICE_HANDLER.post(() -> {
-                            if (stepScan == this) {
+                            if (stepScan.owns(this)) {
                                 android.util.Log.i(DoorArrival.LOG, "scan_failed");
                                 DoorArrival.stopPulse(app);
                             }
@@ -142,7 +142,10 @@ public final class DoorProximity extends BroadcastReceiver {
                     }
                 };
                 var walkingOptions = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build();
-                scanner.startScan(List.of(filter), walkingOptions, stepScan);
+                // Service, receiver and timeout can use different Android contexts.
+                // Keep the scanner which registered this callback until the pulse ends.
+                stepScan.bind(callback, () -> scanner.stopScan(callback));
+                scanner.startScan(List.of(filter), walkingOptions, callback);
                 scanRegistered = true;
                 return true;
             }
@@ -150,7 +153,7 @@ public final class DoorProximity extends BroadcastReceiver {
             scanRegistered = result == REGISTERED || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED;
             return scanRegistered;
         } catch (IllegalStateException | SecurityException unavailable) {
-            stepScan = null;
+            stopStepScan();
             return false;
         }
     }
@@ -190,22 +193,21 @@ public final class DoorProximity extends BroadcastReceiver {
         }
     }
 
+    private static void stopStepScan() {
+        try {
+            stepScan.close();
+        } catch (IllegalStateException | SecurityException unavailable) {
+            android.util.Log.i(DoorArrival.LOG, "scan_stop_unavailable");
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private static void stopScan(Context context) {
         scanRegistered = false;
-        var callback = stepScan;
-        stepScan = null;
-        if (callback != null) {
-            var scanner = scanner(context);
-            try {
-                if (scanner != null) scanner.stopScan(callback);
-            } catch (IllegalStateException | SecurityException unavailable) {
-                // A disabled scanner no longer delivers results.
-            }
-        }
+        stopStepScan();
         var pending = scanIntent(context, PendingIntent.FLAG_NO_CREATE);
         if (pending != null) {
-            var scanner = scanner(context);
+            var scanner = scanner(context.getApplicationContext());
             try {
                 if (scanner != null) scanner.stopScan(pending);
             } catch (IllegalStateException | SecurityException unavailable) {
@@ -235,7 +237,7 @@ public final class DoorProximity extends BroadcastReceiver {
             if (intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR) == BluetoothAdapter.STATE_ON) {
                 resumeScan(context);
             }
-        } else if (SCAN.equals(action) && backgroundPermission(context)) {
+        } else if (SCAN.equals(action) && backgroundPermission(context) && !stepScan.active()) {
             if (!DoorArrival.active(context)) {
                 DoorArrival.expire(context);
                 return;
