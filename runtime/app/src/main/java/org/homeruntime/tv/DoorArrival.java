@@ -21,6 +21,8 @@ final class DoorArrival {
     private static final float MIN_RADIUS_METRES = 150;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static boolean registered;
+    private static android.os.CancellationSignal initialFix;
+    private static long lastAttempt = -1;
 
     private DoorArrival() { }
 
@@ -65,6 +67,55 @@ final class DoorArrival {
             registered = false;
         }
         return registered;
+    }
+
+    // A replacement APK resets the geofence. Android may not send ENTER
+    // until the user actually leaves and returns. Never replay a zone event.
+    @SuppressLint("MissingPermission")
+    static void resolveUnknownZone(HomeActivity activity) {
+        if (Build.VERSION.SDK_INT < 31 || !registered || initialFix != null
+                || !DoorProximity.backgroundPermission(activity)) return;
+        var app = activity.getApplicationContext();
+        var prefs = preferences(app);
+        if (prefs.contains("inside") || !hasZone(app)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (lastAttempt >= 0 && now - lastAttempt < 60_000) return;
+        var manager = app.getSystemService(LocationManager.class);
+        var binding = DoorProximity.binding(app);
+        if (manager == null || binding == null) return;
+        var cancel = new android.os.CancellationSignal();
+        try {
+            if (!manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) return;
+            initialFix = cancel;
+            lastAttempt = now;
+            var handler = new Handler(Looper.getMainLooper());
+            Runnable timeout = () -> {
+                if (initialFix == cancel) {
+                    initialFix = null;
+                    cancel.cancel();
+                }
+            };
+            handler.postDelayed(timeout, 8_000);
+            manager.getCurrentLocation(LocationManager.NETWORK_PROVIDER, cancel, app.getMainExecutor(), point -> {
+                handler.removeCallbacks(timeout);
+                if (initialFix != cancel) return;
+                initialFix = null;
+                if (point == null || point.isMock() || !point.hasAccuracy() || !registered
+                        || prefs.contains("inside") || !hasZone(app)
+                        || !binding.equals(DoorProximity.binding(app))) return;
+                var distance = new float[1];
+                android.location.Location.distanceBetween(point.getLatitude(), point.getLongitude(),
+                        Double.longBitsToDouble(prefs.getLong("latitude", 0)),
+                        Double.longBitsToDouble(prefs.getLong("longitude", 0)), distance);
+                long age = SystemClock.elapsedRealtime() - point.getElapsedRealtimeNanos() / 1_000_000L;
+                if (DoorWalkWindow.insideZone(age, distance[0], point.getAccuracy(), prefs.getFloat("radius", 0))) {
+                    transition(app, true);
+                }
+            });
+        } catch (IllegalArgumentException | SecurityException unavailable) {
+            initialFix = null;
+            cancel.cancel();
+        }
     }
 
     static boolean inside(Context context) {
@@ -124,10 +175,10 @@ final class DoorArrival {
         settings.edit().putLong("started", now).apply();
         if (!DoorProximity.ensureScan(context)) {
             settings.edit().remove("started").apply();
-            android.util.Log.d(LOG, "scan_unavailable");
+            android.util.Log.i(LOG, "scan_unavailable");
             return;
         }
-        android.util.Log.d(LOG, "scan_started");
+        android.util.Log.i(LOG, "scan_started");
         Context app = context.getApplicationContext();
         MAIN.postDelayed(() -> expire(app), DoorWalkWindow.SCAN_MS);
         var alarm = app.getSystemService(AlarmManager.class);
@@ -148,7 +199,7 @@ final class DoorArrival {
         if (started == 0) return;
         preferences(context).edit().remove("started").putLong("stopped", SystemClock.elapsedRealtime()).apply();
         DoorProximity.finishPulse(context, started);
-        android.util.Log.d(LOG, "scan_stopped");
+        android.util.Log.i(LOG, "scan_stopped");
     }
 
     static void restore(Context context) {
@@ -175,6 +226,10 @@ final class DoorArrival {
     }
 
     private static void closeWindow(Context context) {
+        if (initialFix != null) {
+            initialFix.cancel();
+            initialFix = null;
+        }
         preferences(context).edit().remove("deadline").remove("next").remove("started")
                 .remove("last_motion").remove("stopped").apply();
         MAIN.removeCallbacksAndMessages(null);

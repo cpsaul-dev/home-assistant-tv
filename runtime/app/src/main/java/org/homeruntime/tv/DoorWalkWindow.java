@@ -8,6 +8,11 @@ final class DoorWalkWindow {
 
     private DoorWalkWindow() { }
 
+    static boolean insideZone(long age, float distance, float accuracy, float radius) {
+        return age >= 0 && age <= 15_000 && distance >= 0 && accuracy > 0
+                && Float.isFinite(radius) && distance + 2 * accuracy <= radius;
+    }
+
     static boolean accepts(long sample, long previous, long now) {
         return sample > previous && sample <= now && now - sample <= MAX_SAMPLE_AGE_MS;
     }

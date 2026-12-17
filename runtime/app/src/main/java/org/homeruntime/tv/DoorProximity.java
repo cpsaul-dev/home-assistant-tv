@@ -134,7 +134,10 @@ public final class DoorProximity extends BroadcastReceiver {
 
                     @Override public void onScanFailed(int code) {
                         NOTICE_HANDLER.post(() -> {
-                            if (stepScan == this) DoorArrival.stopPulse(app);
+                            if (stepScan == this) {
+                                android.util.Log.i(DoorArrival.LOG, "scan_failed");
+                                DoorArrival.stopPulse(app);
+                            }
                         });
                     }
                 };
@@ -266,7 +269,13 @@ public final class DoorProximity extends BroadcastReceiver {
             approach = approach.sample(time, reading.getRssi(), binding.threshold());
         }
         if (approach.equals(prior)) return;
-        if (prior.lastReading() < started) android.util.Log.d(DoorArrival.LOG, "lock_reading");
+        if (prior.lastReading() < started) android.util.Log.i(DoorArrival.LOG, "lock_reading");
+        if (approach.strongReadings() == 1 && prior.strongReadings() != 1) {
+            android.util.Log.i(DoorArrival.LOG, "threshold_reached");
+        }
+        if (approach.near() && !prior.near() && approach.lastNotice() == prior.lastNotice()) {
+            android.util.Log.i(DoorArrival.LOG, "notice_cooldown");
+        }
         settings.edit().putLong("reading", approach.lastReading()).putInt("strong", approach.strongReadings())
                 .putInt("weak", approach.weakReadings()).putLong("last_strong", approach.lastStrong())
                 .putBoolean("near", approach.near()).putLong("notice", approach.lastNotice()).apply();
@@ -298,7 +307,10 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     private static void notifyNear(Context context, Binding binding) {
-        if (!notificationsAllowed(context)) return;
+        if (!notificationsAllowed(context)) {
+            android.util.Log.i(DoorArrival.LOG, "notice_channel_off");
+            return;
+        }
         var manager = context.getSystemService(NotificationManager.class);
         var nonce = UUID.randomUUID().toString();
         preferences(context).edit().putString("nonce", nonce)
@@ -323,7 +335,7 @@ public final class DoorProximity extends BroadcastReceiver {
                 .setTimeoutAfter(NOTICE_TIMEOUT_MS)
                 .setAutoCancel(true)
                 .build());
-        android.util.Log.d(DoorArrival.LOG, "notice_posted");
+        android.util.Log.i(DoorArrival.LOG, "notice_posted");
         var app = context.getApplicationContext();
         NOTICE_HANDLER.postDelayed(() -> expireNotice(app, nonce), DoorApproach.FRESH_MS);
     }

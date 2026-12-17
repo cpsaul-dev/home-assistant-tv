@@ -661,3 +661,9 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] En Ajustes comprueba Pantalla de inicio, Dispositivos e integraciones, Avisos y permisos, Conexión y servidor y Ayuda y diagnóstico. En TV se omite Avisos y permisos. En tablet se omiten los avisos exclusivos del teléfono.
 - [ ] Entra en Fondo y vuelve dos veces. El foco vuelve primero a Fondo y después a Pantalla de inicio. Comprueba también el retorno desde la configuración de conexión sin guardar cambios.
 - [ ] Revisa que Aviso al acercarme aparezca solo con una cerradura vinculada al servidor actual. Comprueba que consultar los permisos no inicia una calibración ni ejecuta una acción.
+
+## Segundo acercamiento a la puerta · Hogar 0.3.81
+
+- [ ] Tras un aviso, dejar caducar la lectura sin recibir muestras débiles. Volver a caminar transcurrido el minuto de espera. Exigir dos lecturas suficientes y un único aviso nuevo. Repetir con pantalla bloqueada y desbloqueada.
+- [ ] Verificar que una señal débil, una sola lectura suficiente y una segunda visita dentro del minuto no generan otro aviso. Cancelar la huella y comprobar que la puerta permanece bloqueada.
+- [ ] Actualizar dentro de Casa. Si se desconoce la zona, comprobar una lectura de red al abrir Hogar. Rechazar datos caducados, imprecisos o de fuera y respetar las transiciones recibidas mientras se espera. Verificar que la inicialización de la puerta no emite eventos de llegada al servidor.

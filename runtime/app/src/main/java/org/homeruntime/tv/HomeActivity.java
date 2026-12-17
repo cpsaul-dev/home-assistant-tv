@@ -277,6 +277,7 @@ public class HomeActivity extends ComponentActivity {
         } else if (binding != null) {
             refreshDoorArrival();
             DoorProximity.resumeScan(this);
+            DoorArrival.resolveUnknownZone(this);
         }
         if (pending == null) return;
         if (DoorWidget.isEntry(pending)) {
@@ -356,6 +357,7 @@ public class HomeActivity extends ComponentActivity {
                 if (!isDestroyed() && home != null && assistant == connection
                         && binding.equals(DoorProximity.binding(this)) && binding.scope().equals(dashboardScope())) {
                     DoorArrival.setZone(this, home);
+                    DoorArrival.resolveUnknownZone(this);
                 }
             });
         });

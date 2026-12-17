@@ -26,4 +26,13 @@ public final class DoorWalkWindowTest {
         assertTrue(DoorWalkWindow.stopDelay(20_000, 24_000) == 0);
         assertTrue(DoorWalkWindow.stopDelay(0, 24_000) == 0);
     }
+
+    @Test public void onlyTrustsRecentAccurateFixInsideTheRegisteredZone() {
+        assertTrue(DoorWalkWindow.insideZone(15000, 50, 50, 150));
+        assertFalse(DoorWalkWindow.insideZone(15001, 50, 50, 150));
+        assertFalse(DoorWalkWindow.insideZone(-1, 50, 50, 150));
+        assertFalse(DoorWalkWindow.insideZone(0, 51, 50, 150));
+        assertFalse(DoorWalkWindow.insideZone(0, 1, 0, 150));
+        assertFalse(DoorWalkWindow.insideZone(0, 200, 1, 150));
+    }
 }

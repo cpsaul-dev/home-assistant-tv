@@ -15,10 +15,12 @@ record DoorApproach(long lastReading, int strongReadings, int weakReadings,
     DoorApproach sample(long now, int rssi, int threshold) {
         if (now <= lastReading) return this;
         boolean continuous = now - lastReading <= SAMPLE_GAP_MS;
-        boolean stillNear = near;
+        // Walking scans can miss the departure entirely. A stale visit must
+        // not suppress the next approach or authorize a single new sample.
+        boolean stillNear = fresh(now);
         int strong = 0;
         int weak = 0;
-        long confirmed = lastStrong;
+        long confirmed = stillNear ? lastStrong : 0;
         long notice = lastNotice;
 
         if (rssi >= threshold) {
