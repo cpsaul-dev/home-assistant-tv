@@ -674,3 +674,12 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [ ] Confirmar que salir de Casa o parar el servicio cancela la búsqueda original y descarta las respuestas tardías. Verificar que se conserva la señal, el umbral y la huella.
 
 Evidencia en Honor 0.3.82. Tras actualizar, 54 búsquedas iniciadas y 54 cerradas. El primer ciclo posterior duró 3984 ms, recibió tres resultados y dejó 55 iniciadas y 55 cerradas. Pruebas de sesión, sustitución y pérdida de permiso superadas. La entrega del aviso al cruzar el umbral requiere una prueba física independiente.
+
+## Animaciones · Hogar 0.3.83
+
+[Inventario y pruebas](design/animaciones-0383.md)
+
+- [x] Abrir y cerrar Habitaciones con y sin animadores en móvil emulado. Volver de segundo plano después de refrescar y comparar la cuadrícula.
+- [x] Abrir luz, cerradura, hervidor, robot, opciones, mapa, programación y editor de automatizaciones con datos simulados.
+- [ ] Interrumpir desplazamiento de categorías y apertura de Habitaciones en hardware. Verificar bordes y foco en TV y letra grande en móvil.
+- [ ] Alternar redes durante el refresco y cambiar de mapa con una petición en curso. Comprobar el resultado con servidor real.

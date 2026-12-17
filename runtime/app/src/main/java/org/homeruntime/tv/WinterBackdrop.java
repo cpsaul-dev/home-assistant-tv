@@ -48,12 +48,12 @@ final class WinterBackdrop extends View {
         float width = getWidth();
         float height = getHeight();
         boolean effects = motion && ValueAnimator.areAnimatorsEnabled();
-        boolean animated = effects && isShown() && hasWindowFocus();
+        boolean animated = effects && isShown() && hasWindowFocus() && getWindowVisibility() == VISIBLE;
         long now = SystemClock.uptimeMillis();
         if (animated && previousFrame != 0) elapsed += Math.min(now - previousFrame, 64L) / 1000.0;
         previousFrame = animated ? now : 0;
         double time = elapsed;
-        float drift = (float) Math.sin(time / 15);
+        float drift = effects ? (float) Math.sin(time / 15) : 0f;
         float scale = Math.max(width / photo.getWidth(), height / photo.getHeight()) * (motion ? 1.035f : 1f);
         float bitmapWidth = photo.getWidth() * scale;
         float bitmapHeight = photo.getHeight() * scale;
@@ -75,6 +75,12 @@ final class WinterBackdrop extends View {
             }
             if (animated) postInvalidateDelayed(33);
         }
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        previousFrame = 0;
+        if (visible) invalidate();
     }
 
     @Override public void onWindowFocusChanged(boolean hasWindowFocus) {

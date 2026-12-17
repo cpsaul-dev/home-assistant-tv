@@ -447,6 +447,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onPause() {
         homeResumed = false;
+        if (devicePanel != null) devicePanel.showDashboardRefresh(false);
         stopDashboardLights();
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
@@ -2735,6 +2736,7 @@ public class HomeActivity extends ComponentActivity {
                     return;
                 }
                 if (networkGeneration != dashboardNetworkGeneration) {
+                    devicePanel.showDashboardRefresh(false);
                     refresh.setEnabled(true);
                     if (homeResumed) {
                         refreshHandler.removeCallbacks(refreshVisibleHome);

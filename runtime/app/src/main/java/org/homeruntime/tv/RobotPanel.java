@@ -377,8 +377,6 @@ final class RobotPanel {
         render();
         var scroll = new ScrollView(themed);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setVerticalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(dp(HomeVisual.SECTION_GAP));
         scroll.addView(content);
         var shell = column();
         shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -424,15 +422,14 @@ final class RobotPanel {
         cleaningOptions.addView(title);
         title.setTextSize(20);
         mapPreview = new ImageView(themed);
-        mapPreview.setAdjustViewBounds(true);
         mapPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        mapPreview.setMaxHeight(dp(285));
         mapPreview.setPadding(dp(8), dp(8), dp(8), dp(8));
         mapPreview.setBackground(shape(tonal, HomeVisual.SHEET_RADIUS, border));
         mapPreview.setContentDescription(activity.getText(R.string.robot_current_map));
         mapPreview.setOnClickListener(view -> openMap.run());
         mapPreview.setVisibility(View.GONE);
-        var previewPlacement = new LinearLayout.LayoutParams(-1, -2);
+        int previewHeight = Math.min(285, Math.max(160, activity.getResources().getConfiguration().screenHeightDp / 3));
+        var previewPlacement = new LinearLayout.LayoutParams(-1, dp(previewHeight));
         previewPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
         overview.addView(mapPreview, previewPlacement);
         showCleaningOptions = button(activity.getText(R.string.robot_cleaning_options), false);
@@ -466,7 +463,7 @@ final class RobotPanel {
     }
 
     private void openCleaningOptions() {
-        if (optionsVisible()) return;
+        if (optionsDialog != null) return;
         var sheet = new com.google.android.material.bottomsheet.BottomSheetDialog(themed);
         optionsDialog = sheet;
         var body = column();
@@ -486,13 +483,14 @@ final class RobotPanel {
         sheet.setContentView(body);
         sheet.setDismissWithAnimation(true);
         sheet.setOnDismissListener(ignored -> {
+            if (optionsDialog != sheet) return;
             optionsDialog = null;
             if (dialog.isShowing()) {
-                showCleaningOptions.requestFocus();
+                if (!showCleaningOptions.isInTouchMode()) showCleaningOptions.requestFocus();
                 loadMapPreview();
             }
         });
-        sheet.show();
+        sheet.getBehavior().setSkipCollapsed(true);
         var container = sheet.findViewById(com.google.android.material.R.id.design_bottom_sheet);
         if (container != null) {
             var height = container.getLayoutParams();
@@ -503,6 +501,7 @@ final class RobotPanel {
             container.setBackgroundTintList(ColorStateList.valueOf(surface));
         }
         sheet.getBehavior().setState(com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED);
+        sheet.show();
     }
 
     private void loadMapPreview() {
@@ -518,9 +517,13 @@ final class RobotPanel {
         if (!source.equals(previewSource)) {
             previewSource = source;
             nextPreview = 0;
-            mapPreview.setImageDrawable(null);
-            mapPreview.setVisibility(View.GONE);
-            mapButton.setVisibility(View.VISIBLE);
+            // Keep the map link and the controls below it stable while decoding.
+            var placeholder = AppCompatResources.getDrawable(activity, R.drawable.ic_robot_map).mutate();
+            placeholder.setTint(visual.muted);
+            mapPreview.setScaleType(ImageView.ScaleType.CENTER);
+            mapPreview.setImageDrawable(placeholder);
+            mapPreview.setVisibility(View.VISIBLE);
+            mapButton.setVisibility(View.GONE);
         }
         long now = SystemClock.elapsedRealtime();
         if (previewLoading || now < nextPreview) return;
@@ -536,11 +539,14 @@ final class RobotPanel {
             var bitmap = image;
             activity.runOnUiThread(() -> {
                 previewLoading = false;
-                if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()
-                        || !source.equals(previewSource) || bitmap == null) return;
+                if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
+                if (!source.equals(previewSource)) {
+                    loadMapPreview();
+                    return;
+                }
+                if (bitmap == null) return;
+                mapPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 mapPreview.setImageBitmap(bitmap);
-                mapPreview.setVisibility(View.VISIBLE);
-                mapButton.setVisibility(View.GONE);
             });
         });
     }

@@ -165,27 +165,7 @@ final class NordicPanel {
             setClipToPadding(television);
             row.setClipToPadding(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
-            setHorizontalFadingEdgeEnabled(!television);
-            setFadingEdgeLength(HomeVisual.dp(activity, HomeVisual.CONTROL_GAP));
-        }
-
-        @Override protected float getLeftFadingEdgeStrength() {
-            return fadesOverPill(false) ? super.getLeftFadingEdgeStrength() : 0f;
-        }
-
-        @Override protected float getRightFadingEdgeStrength() {
-            return fadesOverPill(true) ? super.getRightFadingEdgeStrength() : 0f;
-        }
-
-        private boolean fadesOverPill(boolean right) {
-            int edge = getScrollX() + (right ? getWidth() : 0);
-            for (int i = 0; i < row.getChildCount(); i++) {
-                View pill = row.getChildAt(i);
-                if (pill.getVisibility() != VISIBLE) continue;
-                int boundary = row.getLeft() + (right ? pill.getRight() : pill.getLeft());
-                if (right ? boundary > edge : boundary < edge) return true;
-            }
-            return false;
+            setHorizontalFadingEdgeEnabled(false);
         }
 
         final int contentViewportWidth() {
@@ -206,9 +186,9 @@ final class NordicPanel {
                 if (last.getVisibility() != VISIBLE) continue;
                 int left = row.getLeft() + last.getLeft() - getScrollX();
                 int right = row.getLeft() + last.getRight() - getScrollX();
-                if (rtl && left < 0 && right > 0) smoothScrollTo(0, 0);
+                if (rtl && left < 0 && right > 0) settleAt(0);
                 if (!rtl && left < getWidth() && right > getWidth()) {
-                    smoothScrollTo(row.getRight() - getWidth(), 0);
+                    settleAt(row.getRight() - getWidth());
                 }
                 return;
             }
@@ -221,9 +201,14 @@ final class NordicPanel {
                     towardEnd = false;
                     removeCallbacks(finishAtLastCategory);
                 }
-                case android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                case android.view.MotionEvent.ACTION_UP -> {
                     dragging = false;
                     scheduleLastCategory();
+                }
+                case android.view.MotionEvent.ACTION_CANCEL -> {
+                    dragging = false;
+                    towardEnd = false;
+                    removeCallbacks(finishAtLastCategory);
                 }
             }
             return super.dispatchTouchEvent(event);
@@ -231,9 +216,14 @@ final class NordicPanel {
 
         @Override protected void onScrollChanged(int x, int y, int previousX, int previousY) {
             super.onScrollChanged(x, y, previousX, previousY);
-            if (television || x == previousX) return;
+            if (television || x == previousX || !isAttachedToWindow()) return;
             towardEnd = getLayoutDirection() == LAYOUT_DIRECTION_RTL ? x < previousX : x > previousX;
             scheduleLastCategory();
+        }
+
+        private void settleAt(int x) {
+            if (ValueAnimator.areAnimatorsEnabled()) smoothScrollTo(x, 0);
+            else scrollTo(x, 0);
         }
 
         private void scheduleLastCategory() {
@@ -557,6 +547,11 @@ final class NordicPanel {
 
     private void animateRoomTo(float end, Runnable finished) {
         stopRoomAnimation();
+        if (roomProgress == end || !ValueAnimator.areAnimatorsEnabled()) {
+            applyRoomProgress(end);
+            if (finished != null) finished.run();
+            return;
+        }
         var animation = ValueAnimator.ofFloat(roomProgress, end);
         roomAnimation = animation;
         animation.setDuration(Math.round(180 * Math.abs(end - roomProgress)));
@@ -1294,6 +1289,7 @@ final class NordicPanel {
         updateBackContrast(quickHome);
         ScrollView scroll = new ScrollView(activity);
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
+        scroll.setClipToOutline(true);
         scroll.addView(content);
         dialog.setContentView(scroll);
         android.view.Window window = dialog.getWindow();
@@ -1321,6 +1317,7 @@ final class NordicPanel {
         var scroll = new ScrollView(activity);
         compactDialogScroll = scroll;
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
+        scroll.setClipToOutline(true);
         scroll.addView(content);
         dialog.setContentView(scroll);
         var window = dialog.getWindow();
@@ -1502,13 +1499,10 @@ final class NordicPanel {
             applySafeArea(view, insets);
             return insets;
         });
-        scroll.post(() -> {
-            // Menus reuse the wallpaper container. A newly attached scroll view
-            // also needs the insets already delivered to that window.
-            var insets = androidx.core.view.ViewCompat.getRootWindowInsets(scroll);
-            if (insets != null) applySafeArea(scroll, insets);
-            androidx.core.view.ViewCompat.requestApplyInsets(scroll);
-        });
+        // A reused wallpaper may already have received the window insets.
+        // Match it before measuring the first frame, then track changes normally.
+        var currentInsets = androidx.core.view.ViewCompat.getRootWindowInsets(activity.getWindow().getDecorView());
+        if (currentInsets != null) applySafeArea(scroll, currentInsets);
         FrameLayout frame = new FrameLayout(activity);
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
         int maximumWidth = fullPage ? 960 : centered ? 550 : 760;
@@ -1560,8 +1554,18 @@ final class NordicPanel {
         scroll.addView(frame);
         if (homeActions != null) {
             dashboardScroll = scroll;
-            scroll.setVerticalFadingEdgeEnabled(true);
-            scroll.setFadingEdgeLength(dp(18));
+            scroll.setVerticalFadingEdgeEnabled(false);
+            scroll.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) { }
+                @Override public void onViewDetachedFromWindow(View view) {
+                    if (dashboardScroll != view) return;
+                    stopRoomAnimation();
+                    roomProgress = 0f;
+                    roomDrawer = null;
+                    roomDismissArea = null;
+                    dashboardRefresh = null;
+                }
+            });
         }
         if (landscape != 0) {
             scroll.setBackgroundColor(fullPage ? 0x4010151c : Color.TRANSPARENT);
@@ -1655,6 +1659,7 @@ final class NordicPanel {
         } else {
             layers.removeViews(1, layers.getChildCount() - 1);
             layers.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+            androidx.core.view.ViewCompat.requestApplyInsets(scroll);
         }
     }
 

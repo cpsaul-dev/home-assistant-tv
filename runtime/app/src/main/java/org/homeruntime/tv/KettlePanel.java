@@ -314,7 +314,11 @@ final class KettlePanel {
     private void openEditor(Kettle.Control control, JSONObject entity) {
         handler.removeCallbacks(poll);
         var editor = new Dialog(activity);
-        editor.setOnDismissListener(ignored -> handler.postDelayed(poll, 12_000));
+        editor.setOnDismissListener(ignored -> {
+            if (!dialog.isShowing() || activity.isDestroyed()) return;
+            handler.removeCallbacks(poll);
+            handler.postDelayed(poll, 12_000);
+        });
         var options = new NordicPanel(activity, control.label, true, quickHome);
         if (control.domain.equals("select")) {
             var choices = Kettle.attributes(entity).optJSONArray("options");

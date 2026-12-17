@@ -67,8 +67,6 @@ final class KettleSheet {
         }
         var scroll = new ScrollView(activity);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setVerticalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(dp(14));
         sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout body = column();
         int inset = dp(fullPage ? HomeVisual.PAGE_INSET : SHEET_SIDE_PADDING);

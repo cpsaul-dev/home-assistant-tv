@@ -29,6 +29,7 @@ final class MobileDevicePage {
 
     static void show(Dialog dialog, LinearLayout page, HomeVisual visual) {
         var window = dialog.getWindow();
+        window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(visual.surface));
         page.setBackgroundColor(visual.surface);
         WindowCompat.setDecorFitsSystemWindows(window, false);
         ViewCompat.setOnApplyWindowInsetsListener(page, (view, insets) -> {
