@@ -175,6 +175,8 @@ public final class DoorProximity extends BroadcastReceiver {
             if (intent.hasExtra(entering)) DoorArrival.transition(context, intent.getBooleanExtra(entering, false));
         } else if (DoorMotion.UPDATE.equals(action)) {
             DoorMotion.receive(context, intent);
+        } else if (DoorMotion.TRANSITION.equals(action)) {
+            DoorMotion.receiveTransition(context, intent);
         } else if (DoorArrival.EXPIRE.equals(action)) {
             DoorArrival.expire(context);
         } else if (BluetoothAdapter.ACTION_STATE_CHANGED.equals(action)) {

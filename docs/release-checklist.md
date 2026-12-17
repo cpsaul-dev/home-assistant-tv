@@ -621,5 +621,11 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 
 - [x] Compilar debug y release, pasar Android Lint y las pruebas de cadencia, cotejar la firma e instalar en el Honor. El permiso de actividad física siguió concedido.
 - [x] Con 0.3.72 en el Honor, verificar el permiso de actividad, la recepción de eventos de movimiento y el fallo del aviso durante un recorrido. El historial Bluetooth muestra ventanas que terminaron alrededor de un segundo.
-- [ ] Con 0.3.73, comprobar en el Honor bloqueado y desbloqueado la secuencia de búsqueda, lectura y aviso. Repetir lejos de la puerta para comprobar que solo se publica con señal cercana.
+- [x] Repetir el acercamiento con 0.3.73 y el permiso concedido. Android entregó eventos de actividad, pero el recorrido no produjo una búsqueda o un aviso verificable.
 - [ ] Al detener el recorrido, comprobar que el escaneo termina y al salir de Casa se retira el aviso. Cancelar la huella y comprobar que la cerradura no se acciona.
+
+## Hogar 0.3.74 · Inicio de marcha
+
+- [x] Compilar debug y release, pasar Android Lint y pruebas, cotejar la firma e instalar en el Honor. Verificar que Android registra el evento de inicio de marcha.
+- [ ] En el Honor, verificar que Hogar se suscribe al inicio de marcha solo en Casa y que el evento activa una ventana BLE incluso antes de la siguiente estimación periódica.
+- [ ] Con el Honor desbloqueado y, en una aproximación separada, bloqueado, verificar la lectura de la cerradura y la publicación del aviso. Cancelar la huella y confirmar que no se envía el evento de apertura.
