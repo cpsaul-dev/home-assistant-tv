@@ -91,7 +91,7 @@ final class DoorArrival {
 
     static void resume(Context context) {
         if (inside(context) && DoorMotion.allowed(context)) {
-            DoorMotion.register(context);
+            if (!DoorStepService.start(context)) DoorMotion.register(context);
         } else {
             closeWindow(context);
         }
@@ -181,6 +181,7 @@ final class DoorArrival {
         cancel(context, EXPIRE);
         cancel(context, OLD_PULSE);
         DoorMotion.unregister(context);
+        DoorStepService.stop(context);
         DoorProximity.endArrivalScan(context);
     }
 

@@ -60,3 +60,7 @@ En «Solo si», añadir «Hogar detectó movimiento» o «Hogar confirmó Casa, 
 ### Ajustar la distancia del aviso
 
 En Ajustes de Hogar, abre «Aviso al acercarme» y «Ajustar distancia del aviso». Mide la señal guardada junto a la puerta y en el punto donde el aviso debe seguir oculto. Hogar propone un umbral cuando las lecturas permiten distinguir ambos puntos. Al guardar, cambia solo el umbral y se descarta la lectura anterior. La confirmación biométrica y las condiciones de Home Assistant siguen aplicándose.
+
+### Detector físico de pasos
+
+Dentro de «Aviso al acercarme», el modo opcional «Detector físico de pasos» usa el sensor de pasos que puede despertar el teléfono. Android muestra un indicador silencioso mientras el servicio está activo en Casa. Cada paso puede iniciar una ventana breve de Bluetooth. El servicio se detiene al salir de la zona o desactivar el modo. El aviso de puerta sigue dependiendo de la señal calibrada y el umbral guardado. La huella y las condiciones de la automatización siguen siendo obligatorias.

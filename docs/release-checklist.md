@@ -640,3 +640,10 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [x] Compilar debug y release, pasar Android Lint y las pruebas de separación de lecturas, cotejar la firma e instalar en el Honor.
 - [ ] Medir la dirección Bluetooth guardada junto a la puerta y en el punto donde el aviso debe seguir oculto. Guardar el umbral solo si las mediciones se separan. Verificar que se conservan la dirección y la automatización y que se invalida la cercanía anterior.
 - [ ] Con el Honor desbloqueado y bloqueado, verificar en recorridos separados que el aviso aparece solo junto a la puerta. Abrir la solicitud de huella, cancelarla y comprobar que la cerradura no se acciona.
+
+## Hogar 0.3.77 · Detector físico de pasos
+
+- [x] Compilar debug y release, pasar Android Lint y las pruebas unitarias, cotejar la firma e instalar en el Honor con el modo desactivado.
+- [ ] En un Honor compatible, habilitar «Detector físico de pasos» desde «Aviso al acercarme». Verificar que aparece un indicador silencioso en Casa y que se retira al salir o al desactivar el modo.
+- [ ] Con el móvil bloqueado, caminar dentro de Casa. Comprobar que los pasos activan ventanas BLE. Parar y verificar que se termina la ventana. Repetir con el móvil desbloqueado.
+- [ ] Conservar el umbral ajustado. Comprobar que llegar a la puerta produce el aviso y que a distancia no aparece. Al tocarlo, comprobar que el diálogo de huella sigue siendo obligatorio y cancelarlo.

@@ -36,6 +36,7 @@ public final class DoorProximity extends BroadcastReceiver {
     private static final int NOTICE = 42;
     private static final int SCANNER = 43;
     private static boolean scanRegistered;
+    private static ScanCallback stepScan;
     private static final long NOTICE_TIMEOUT_MS = 60_000;
     private static final Handler NOTICE_HANDLER = new Handler(Looper.getMainLooper());
     private static final int REGISTERED = 0;
@@ -114,10 +115,38 @@ public final class DoorProximity extends BroadcastReceiver {
         try {
             var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
             var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build();
+            if (DoorStepService.running()) {
+                var app = context.getApplicationContext();
+                stepScan = new ScanCallback() {
+                    @Override public void onScanResult(int type, ScanResult result) {
+                        showStepResults(List.of(result));
+                    }
+
+                    @Override public void onBatchScanResults(List<ScanResult> results) {
+                        showStepResults(List.copyOf(results));
+                    }
+
+                    private void showStepResults(List<ScanResult> results) {
+                        NOTICE_HANDLER.post(() -> {
+                            if (stepScan == this && DoorArrival.active(app)) receiveReadings(app, results);
+                        });
+                    }
+
+                    @Override public void onScanFailed(int code) {
+                        NOTICE_HANDLER.post(() -> {
+                            if (stepScan == this) DoorArrival.stopPulse(app);
+                        });
+                    }
+                };
+                scanner.startScan(List.of(filter), options, stepScan);
+                scanRegistered = true;
+                return true;
+            }
             int result = scanner.startScan(List.of(filter), options, scanIntent(context, PendingIntent.FLAG_UPDATE_CURRENT));
             scanRegistered = result == REGISTERED || result == ScanCallback.SCAN_FAILED_ALREADY_STARTED;
             return scanRegistered;
         } catch (IllegalStateException | SecurityException unavailable) {
+            stepScan = null;
             return false;
         }
     }
@@ -160,6 +189,16 @@ public final class DoorProximity extends BroadcastReceiver {
     @SuppressLint("MissingPermission")
     private static void stopScan(Context context) {
         scanRegistered = false;
+        var callback = stepScan;
+        stepScan = null;
+        if (callback != null) {
+            var scanner = scanner(context);
+            try {
+                if (scanner != null) scanner.stopScan(callback);
+            } catch (IllegalStateException | SecurityException unavailable) {
+                // A disabled scanner no longer delivers results.
+            }
+        }
         var pending = scanIntent(context, PendingIntent.FLAG_NO_CREATE);
         if (pending != null) {
             var scanner = scanner(context);
@@ -200,15 +239,18 @@ public final class DoorProximity extends BroadcastReceiver {
             if (intent.hasExtra(BluetoothLeScanner.EXTRA_ERROR_CODE)) {
                 scanRegistered = false;
                 clearPresence(context);
-            } else receiveReadings(context, intent);
+            } else {
+                var readings = readResults(intent);
+                if (readings != null) receiveReadings(context, readings);
+            }
         }
     }
 
     @SuppressLint("MissingPermission")
-    private void receiveReadings(Context context, Intent intent) {
+    private static void receiveReadings(Context context, List<ScanResult> results) {
         var binding = binding(context);
-        var readings = readResults(intent);
-        if (binding == null || readings == null) return;
+        if (binding == null) return;
+        var readings = new ArrayList<>(results);
         var settings = preferences(context);
         long now = SystemClock.elapsedRealtime();
         long started = DoorArrival.pulseStarted(context);

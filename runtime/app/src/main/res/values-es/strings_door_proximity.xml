@@ -50,6 +50,11 @@
     <string name="door_arrival_no_zone">No se ha podido activar la zona de casa. Comprueba la ubicación de Android y la conexión a Home Assistant.</string>
     <string name="door_arrival_waiting">Esperando a entrar en la zona de Casa.</string>
     <string name="door_motion_waiting">En la zona de Casa. Esperando a que camines.</string>
+    <string name="door_steps_title">Detector físico de pasos</string>
+    <string name="door_steps_description">Hogar usa el detector físico del móvil dentro de Casa. Android muestra un indicador silencioso mientras está activo. El aviso de puerta sigue necesitando cercanía Bluetooth.</string>
+    <string name="door_steps_enable">Usar detector físico de pasos</string>
+    <string name="door_steps_disable">Desactivar detector físico de pasos</string>
+    <string name="door_steps_indicator">Detección de pasos en Casa</string>
     <string name="door_motion_permission_title">Permiso de actividad física</string>
     <string name="door_motion_granted">Android ha concedido a Hogar el permiso de actividad física.</string>
     <string name="door_motion_permission">Permite la actividad física para que Hogar detecte cuándo caminas dentro de Casa.</string>

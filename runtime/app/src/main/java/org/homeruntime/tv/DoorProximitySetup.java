@@ -81,6 +81,9 @@ final class DoorProximitySetup {
                 checkCalibration(binding, checkMessage, (Button) view);
             });
             panel.action(R.string.door_range_adjust, view -> adjustRange(binding, () -> show(device, scope, back)));
+            if (DoorMotion.allowed(activity) && DoorStepService.supported(activity)) {
+                panel.action(R.string.door_steps_title, view -> showStepMode(() -> show(device, scope, back)));
+            }
             panel.action(R.string.door_proximity_disable, view -> {
                 DoorProximity.disable(activity);
                 show(device, scope, back);
@@ -88,6 +91,19 @@ final class DoorProximitySetup {
         }
         panel.action(R.string.door_proximity_scan, view -> start(device, scope, back));
         panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void showStepMode(Runnable back) {
+        activity.setPanelBack(back);
+        var panel = new NordicPanel(activity, R.string.door_steps_title, true);
+        panel.status().setText(R.string.door_steps_description);
+        boolean enabled = DoorStepService.enabled(activity);
+        panel.primaryAction(enabled ? R.string.door_steps_disable : R.string.door_steps_enable, view -> {
+            DoorStepService.setEnabled(activity, !enabled);
+            back.run();
+        });
+        panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.show();
     }
 

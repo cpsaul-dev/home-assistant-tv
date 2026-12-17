@@ -50,6 +50,11 @@
     <string name="door_arrival_no_zone">The home zone could not be activated. Check Android location and the Home Assistant connection.</string>
     <string name="door_arrival_waiting">Waiting to enter the home zone.</string>
     <string name="door_motion_waiting">In the home zone. Waiting for you to start walking.</string>
+    <string name="door_steps_title">Hardware step detector</string>
+    <string name="door_steps_description">Hogar uses the phone’s step detector inside the home zone. Android shows a silent indicator while it runs. The door alert still requires Bluetooth proximity.</string>
+    <string name="door_steps_enable">Use hardware step detector</string>
+    <string name="door_steps_disable">Disable hardware step detector</string>
+    <string name="door_steps_indicator">Detecting steps in the home zone</string>
     <string name="door_motion_permission_title">Physical activity permission</string>
     <string name="door_motion_granted">Android has granted Hogar the physical activity permission.</string>
     <string name="door_motion_permission">Allow physical activity so Hogar can detect when you walk inside the home zone.</string>
