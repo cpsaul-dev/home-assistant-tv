@@ -36,6 +36,8 @@
     <string name="door_arrival_no_zone">No se ha podido activar la zona de casa. Comprueba la ubicación de Android y la conexión a Home Assistant.</string>
     <string name="door_arrival_waiting">Esperando a entrar en la zona de Casa.</string>
     <string name="door_motion_waiting">En la zona de Casa. Esperando a que camines.</string>
+    <string name="door_motion_permission_title">Permiso de actividad física</string>
+    <string name="door_motion_granted">Android ha concedido a Hogar el permiso de actividad física.</string>
     <string name="door_motion_permission">Permite la actividad física para que Hogar detecte cuándo caminas dentro de Casa.</string>
     <string name="door_motion_allow">Permitir actividad física</string>
     <string name="door_motion_unavailable">Android no pudo activar la detección de pasos. Comprueba los servicios de Google Play y vuelve a intentarlo.</string>

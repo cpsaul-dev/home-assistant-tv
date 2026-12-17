@@ -608,3 +608,11 @@ El ajuste «Automatizaciones de ubicación» está en Ajustes del móvil. Usa lo
 - [x] Verificar que la app rechaza conexiones HTTP de red y que Casa Server conserva el acceso de bucle local en el mismo equipo.
 - [x] Guardar y volver a abrir «Desbloquear puerta» en Home Assistant. Verificar en Plantillas que la condición acepta el booleano verdadero y rechaza el campo ausente, falso o textual. No ejecutar la automatización durante la prueba.
 - [ ] En el Honor, autorizar «Actividad física» y repetir la prueba con el móvil bloqueado. Confirmar que la traza contiene `walking_detected` y que cancelar la huella no envía el evento.
+
+## Hogar 0.3.72 · Condiciones reutilizables
+
+- [x] Compilar debug y release, pasar Android Lint y la prueba de las plantillas. Verificar la firma e instalar en el Honor.
+- [ ] Con Actividad física desactivada, verificar el acceso desde Ajustes y desde un disparador de proximidad. Autorizar el permiso y comprobar que la automatización conserva sus cambios de edición y su calibración.
+- [ ] En «Desbloquear puerta», abrir las condiciones existentes de movimiento y de cercanía, cancelar la edición y comprobar que la regla de Home Assistant conserva sus condiciones y acciones.
+- [ ] Crear otra automatización con disparador de proximidad de Hogar. Añadir ambas condiciones, editar un nombre, guardar y comprobar en Home Assistant que ambas plantillas están presentes.
+- [ ] Añadir, editar y quitar varias condiciones de estado. Confirmar que guardar cambios de nombre o disparador no reescribe condiciones de Home Assistant que no se editaron.

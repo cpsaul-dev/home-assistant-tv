@@ -126,6 +126,24 @@ final class DoorProximitySetup {
         permissions.launch(new String[]{Manifest.permission.ACTIVITY_RECOGNITION});
     }
 
+    void showMotionPermission(Runnable complete) {
+        var dialog = new android.app.Dialog(activity);
+        var panel = new NordicPanel(activity, R.string.door_motion_permission_title, true);
+        boolean granted = DoorMotion.allowed(activity);
+        panel.status().setText(granted ? R.string.door_motion_granted : R.string.door_motion_permission);
+        if (!granted) {
+            panel.primaryAction(R.string.door_motion_allow, view -> {
+                dialog.dismiss();
+                requestMotion(complete);
+            });
+        }
+        panel.action(R.string.door_proximity_settings, view -> activity.startActivity(new Intent(
+                android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", activity.getPackageName(), null))));
+        panel.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
+        panel.showCompactDialog(dialog);
+    }
+
     private boolean notificationsAllowed() {
         return DoorProximity.notificationsAllowed(activity);
     }

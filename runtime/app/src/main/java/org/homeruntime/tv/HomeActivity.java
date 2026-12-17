@@ -1109,6 +1109,10 @@ public class HomeActivity extends ComponentActivity {
         }
         if (isPhoneClient()) {
             panel.action(R.string.zone_alert_settings, view -> showHomeZoneAlerts(() -> showSettings(back)));
+            if (DoorProximity.supported(this)) {
+                panel.action(R.string.door_motion_permission_title,
+                        view -> showDoorMotionPermission(() -> showSettings(back)));
+            }
             panel.action(R.string.battery_alerts_title, view -> showBatteryAlerts(() -> showSettings(back)));
         }
         panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
@@ -3571,6 +3575,10 @@ public class HomeActivity extends ComponentActivity {
 
     private void quickFeedback(int message) {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show();
+    }
+
+    void showDoorMotionPermission(Runnable complete) {
+        proximitySetup.showMotionPermission(complete);
     }
 
     void configureAutomationProximity(String id, String label, View source, Runnable back) {

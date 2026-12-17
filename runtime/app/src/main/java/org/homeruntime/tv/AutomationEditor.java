@@ -447,8 +447,13 @@ final class AutomationEditor {
         var triggerEditor = config.has("use_blueprint") || starts == null ? null
                 : new AutomationTriggerEditor(activity, assistant, worker, catalog, panel, starts);
         if (triggerEditor == null) summarize(starts, "trigger", "platform");
+        else if (activity.isPhoneClient() && DoorProximity.supported(activity)) {
+            var form = panel;
+            triggerEditor.setBluetoothProximity(() -> bluetoothProximity(null, form, previous, triggerEditor));
+            triggerEditor.addMotionPermissionControl();
+        }
         section(R.string.automation_condition);
-        summarize(block(config, "conditions", "condition"), "condition", "condition");
+        var conditions = conditionEditor(config);
         section(R.string.automation_then);
         summarize(block(config, "actions", "action"), "action", "service");
         panel.primaryAction(R.string.automation_save, view -> {
@@ -460,6 +465,7 @@ final class AutomationEditor {
                 var updated = new JSONObject(config.toString());
                 updated.remove("id");
                 String label = input(name);
+                if (conditions != null) conditions.saveInto(updated);
                 if (triggerEditor != null) {
                     updated.remove("trigger");
                     updated.put("triggers", triggerEditor.value());
@@ -496,27 +502,9 @@ final class AutomationEditor {
         section(R.string.automation_when);
         var triggers = new AutomationTriggerEditor(activity, assistant, worker, catalog, panel,
                 configuredTriggers(config));
-        var existingConditions = block(config, "conditions", "condition");
-        var existingState = existingConditions != null && existingConditions.length() == 1
-                ? existingConditions.optJSONObject(0) : null;
-        var conditionTarget = existingState != null && existingState.length() == 3
-                && "state".equals(existingState.optString("condition"))
-                && existingState.opt("state") instanceof String
-                ? catalog.stream().filter(entry -> entry.id().equals(existingState.optString("entity_id")))
-                        .findFirst().orElse(null) : null;
-        boolean editableCondition = conditionTarget != null || (existingConditions != null
-                ? existingConditions.length() == 0 : !config.has("conditions") && !config.has("condition"));
+        if (activity.isPhoneClient() && DoorProximity.supported(activity)) triggers.addMotionPermissionControl();
         section(R.string.automation_condition);
-        Picker condition = editableCondition ? picker(R.string.automation_no_condition, catalog, true) : null;
-        EditText requiredState = condition == null ? null : field(R.string.automation_required_state, false);
-        if (condition != null) {
-            requiredState.setVisibility(View.GONE);
-            condition.changed = () -> requiredState.setVisibility(condition.value == null ? View.GONE : View.VISIBLE);
-            if (conditionTarget != null) {
-                condition.select(conditionTarget);
-                requiredState.setText(existingState.optString("state"));
-            }
-        } else summarize(existingConditions, "condition", "condition");
+        var conditions = conditionEditor(config);
         section(R.string.automation_target_device);
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
@@ -555,8 +543,7 @@ final class AutomationEditor {
         }
         panel.primaryAction(R.string.automation_save, view -> {
             String label = input(name);
-            if (label.isEmpty() || target.value == null || service[0].isEmpty()
-                    || (condition != null && condition.value != null && input(requiredState).isEmpty())) {
+            if (label.isEmpty() || target.value == null || service[0].isEmpty()) {
                 status.setText(R.string.automation_check_fields);
                 return;
             }
@@ -574,15 +561,7 @@ final class AutomationEditor {
                 updated.remove("trigger");
                 updated.remove("action");
                 if (!updated.has("mode")) updated.put("mode", "single");
-                if (condition != null) {
-                    updated.remove("condition");
-                    var conditions = new JSONArray();
-                    if (condition.value != null) {
-                        conditions.put(new JSONObject().put("condition", "state")
-                                .put("entity_id", condition.value.id()).put("state", input(requiredState)));
-                    }
-                    updated.put("conditions", conditions);
-                }
+                if (conditions != null) conditions.saveInto(updated);
                 save(id, updated.put("alias", label).put("triggers", triggers.value()).put("actions", steps),
                         (Button) view, triggers.afterSave(label, this::show));
             } catch (org.json.JSONException invalid) {
@@ -591,6 +570,15 @@ final class AutomationEditor {
         });
         if (creating) panel.action(R.string.automation_advanced, view -> advanced(id, config, previous));
         finish(previous);
+    }
+
+    private AutomationConditionEditor conditionEditor(JSONObject config) {
+        var existing = block(config, "conditions", "condition");
+        if (config.has("use_blueprint") || (existing == null && (config.has("condition") || config.has("conditions")))) {
+            summarize(existing, "condition", "condition");
+            return null;
+        }
+        return new AutomationConditionEditor(activity, panel, catalog, existing, this::chooseOption);
     }
 
     private static JSONObject serviceCall(String service, String entity) throws JSONException {

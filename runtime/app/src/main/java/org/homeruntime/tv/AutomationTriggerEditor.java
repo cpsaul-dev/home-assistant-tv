@@ -71,6 +71,22 @@ final class AutomationTriggerEditor {
         refreshRows();
     }
 
+    private Button motionPermission;
+
+    void addMotionPermissionControl() {
+        motionPermission = panel.compactAction(panel.content, R.string.door_motion_allow,
+                view -> activity.showDoorMotionPermission(this::refreshMotionPermission));
+        refreshMotionPermission();
+    }
+
+    private void refreshMotionPermission() {
+        if (motionPermission != null) {
+            boolean needsMotion = triggers.stream().anyMatch(trigger -> !proximityLock(trigger).isEmpty())
+                    && !DoorMotion.allowed(activity);
+            motionPermission.setVisibility(needsMotion ? View.VISIBLE : View.GONE);
+        }
+    }
+
     void setBluetoothProximity(Runnable configure) {
         bluetoothProximity = configure;
     }
@@ -134,6 +150,7 @@ final class AutomationTriggerEditor {
     }
 
     private void refreshRows() {
+        refreshMotionPermission();
         rows.removeAllViews();
         if (triggers.isEmpty()) {
             var manual = new TextView(activity);

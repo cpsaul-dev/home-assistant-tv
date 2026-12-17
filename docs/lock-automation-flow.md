@@ -52,3 +52,7 @@ Para una automatización existente con varios disparadores, añadir esta condici
 ```
 
 Hogar 0.3.71 incluye el dato de movimiento. Un aviso originado por versiones anteriores no satisface esta condición.
+
+### Reutilizar las condiciones en Hogar
+
+En «Solo si», añadir «Hogar detectó movimiento» o «Hogar confirmó Casa, cercanía y huella». Ambas plantillas se guardan en la automatización de Home Assistant y requieren el evento del disparador de proximidad Bluetooth de Hogar. Tocar una condición para editarla o quitarla. El permiso de actividad física queda accesible desde Ajustes de Hogar y desde el disparador de proximidad cuando falta.

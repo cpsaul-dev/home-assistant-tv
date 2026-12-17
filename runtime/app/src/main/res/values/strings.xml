@@ -209,6 +209,15 @@
 
 
     <string name="automation_condition">Only if</string>
+    <string name="automation_add_condition">Add condition</string>
+    <string name="automation_edit_condition">Edit condition</string>
+    <string name="automation_remove_condition">Remove condition</string>
+    <string name="automation_condition_state">Entity state</string>
+    <string name="automation_condition_movement">Hogar detected movement</string>
+    <string name="automation_condition_presence">Hogar confirmed home zone, proximity and biometrics</string>
+    <string name="automation_condition_template">Condition template</string>
+    <string name="automation_condition_entity">Condition entity</string>
+    <string name="automation_condition_proximity_help">This condition reads the event from the Hogar Bluetooth proximity trigger.</string>
     <string name="automation_no_condition">No condition</string>
     <string name="automation_required_state">Required state</string>
     <string name="automation_then">Action</string>
