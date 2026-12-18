@@ -739,3 +739,10 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Probar en emulador con servidor HTTPS simulado la llamada bidireccional, los controles compactos, la ausencia de apertura sin biometría y el despliegue de Diagnóstico de audio. Cerrar el emulador.
 - [x] Calidad Android y 11 pruebas JS. Simulación local de las bandas y ganancia con la muestra de cinco segundos, sin adjuntar datos al repositorio. La reducción estimada de fondo con las bandas en modo normal pasa de 2,46 a 5,94 dB al añadir la ganancia de pausas intensa.
 - [ ] Verificar en Honor la huella y cancelación en llamada y acción rápida. Comparar habla suave y ruido durante una conversación real.
+
+## Hogar 0.3.91 · Filtro por bandas
+
+- [x] Probar WebRTC en el emulador Android con un servidor local simulado y audio sintético en ambos sentidos. Confirmar que el procesador recibe bloques al contestar y al reactivar Mejorar voz. Colgar y cerrar el emulador.
+- [x] Ejecutar 13 pruebas JS, incluidas reconstrucción de impulso, silencio, cambio de intensidad y limitación independiente de graves.
+- [x] Procesar localmente la mezcla de cinco segundos de voz simulada y ruido real en Chromium con Web Audio. En Intensa, variación RMS de −24,5 dB en la pausa final, −10,8 dB en el tramo del impacto y −2,5 dB en la frase posterior. Sin archivos de audio en el repositorio.
+- [ ] Comprobar latencia, consonantes y voces bajas durante una conversación real en el Honor.

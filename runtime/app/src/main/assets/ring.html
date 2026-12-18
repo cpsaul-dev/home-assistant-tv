@@ -1,5 +1,5 @@
 <!doctype html>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; media-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; media-src blob:">
 <audio autoplay></audio>
 <script>
 const audio = document.querySelector("audio");
@@ -222,7 +222,7 @@ function incomingAudio(track) {
                 last = node;
                 return node;
             }
-            band("highpass",40,-3);
+            band("highpass",130,-3);
             // Neutral until a persistent tone is confirmed. Limit simultaneous cuts.
             const filters = Array.from({length:6},()=>band("peaking",1000,1));
             band("highshelf",5800,0,-3);
@@ -249,12 +249,35 @@ function incomingAudio(track) {
             }) : null;
             const tick = humTracker(analyser,filters,ctx,profile,measure);
             watchdog = setTimeout(fallback,2000);
-            ctx.resume().then(() => {
+            ctx.resume().then(async () => {
                 if (graph !== ctx) return;
+                const output = ctx.createGain();
+                let bands, strength = profile.level;
+                function legacy() {
+                    if (bands) {
+                        bands.onprocessorerror = null;
+                        last.disconnect(bands);
+                        bands.disconnect();
+                        bands = null;
+                    }
+                    level.connect(output);
+                }
+                try {
+                    await ctx.audioWorklet.addModule("ring-bands.js");
+                    if (graph !== ctx) return;
+                    bands = new AudioWorkletNode(ctx,"intercom-bands",{
+                        channelCount:1,channelCountMode:"explicit",outputChannelCount:[1],
+                        processorOptions:{level:strength}
+                    });
+                    last.connect(bands);
+                    bands.connect(output);
+                    bands.onprocessorerror = () => { if (graph === ctx) legacy(); };
+                } catch {
+                    if (graph !== ctx) return;
+                    legacy();
+                }
                 clearTimeout(watchdog);
                 if (ctx.state !== "running") return fallback();
-                const output = ctx.createGain();
-                level.connect(output);
                 output.connect(ctx.destination);
                 ctx.compare = original => {
                     output.gain.value = original ? 0 : 1;
@@ -269,6 +292,10 @@ function incomingAudio(track) {
                     if (now >= nextScan) {
                         hum = tick();
                         nextScan = now+0.245;
+                    }
+                    if (bands) {
+                        if (strength !== profile.level) bands.port.postMessage(strength=profile.level);
+                        return;
                     }
                     meter.getFloatTimeDomainData(block);
                     let energy = 0;

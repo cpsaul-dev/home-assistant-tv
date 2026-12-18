@@ -179,3 +179,53 @@ test("Residual attenuation requires hum, follows strength and releases immediate
         assert.equal(gain(-54,2.4,false,level),1);
     }
 });
+
+const bandsCode = readFileSync(new URL("../../main/assets/ring-bands.js",import.meta.url),"utf8");
+function bandProcessor(sampleRate,level) {
+    let Processor;
+    runInNewContext(bandsCode,{
+        sampleRate,
+        AudioWorkletProcessor:class {constructor(){this.port={};}},
+        registerProcessor(name,impl){assert.equal(name,"intercom-bands");Processor=impl;}
+    });
+    const instance=new Processor({processorOptions:{level}});
+    return {instance,run(input) {
+        const output=new Float32Array(input.length);
+        for(let i=0;i<input.length;i+=128)
+            instance.process([[input.subarray(i,i+128)]],[[output.subarray(i,i+128)]]);
+        assert.ok(output.every(Number.isFinite));
+        return output;
+    }};
+}
+
+test("Band filter reconstructs quiet transients and stays silent with no input",()=>{
+    for(const rate of [44100,48000,96000]) {
+        const {instance,run}=bandProcessor(rate,2);
+        const block=new Float32Array(128);
+        instance.process([[]],[[block]]);
+        assert.ok(block.every(v=>v===0));
+        const impulse=new Float32Array(4096);
+        impulse[10]=0.1;
+        const output=run(impulse);
+        assert.ok(Math.abs(output[1034]-0.1)<1e-6);
+        output[1034]=0;
+        assert.ok(output.every(v=>Math.abs(v)<1e-6));
+    }
+});
+
+test("Intercom learns steady noise, changes depth live and limits bass separately from speech",()=>{
+    const {instance,run}=bandProcessor(48000,0);
+    const tone=(hz,amp)=>Float32Array.from({length:24576},(_,i)=>amp*Math.sin(i*2*Math.PI*hz/48000));
+    const rms=a=>Math.sqrt(a.reduce((n,x)=>n+x*x,0)/a.length);
+    const hum=tone(250,0.005);
+    const soft=rms(run(hum).slice(-4096));
+    instance.port.onmessage({data:2});
+    const strong=rms(run(hum).slice(-4096));
+    assert.ok(strong<soft*0.3);
+    const bass=tone(188,0.5), speech=tone(1500,0.04);
+    const mixed=run(bass.map((x,i)=>x+speech[i])).slice(-8192);
+    const magnitude=hz=>2*Math.hypot(...[Math.sin,Math.cos].map(fn=>
+        mixed.reduce((sum,v,i)=>sum+v*fn(2*Math.PI*hz*i/48000),0)))/mixed.length;
+    assert.ok(magnitude(188)<0.1);
+    assert.ok(magnitude(1500)>0.03);
+});

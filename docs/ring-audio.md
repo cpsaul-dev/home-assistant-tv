@@ -39,3 +39,9 @@ En Interfono → Configuración de la tarjeta → Ajustar audio → Diagnóstico
 ## Ruido entre frases · 0.3.90
 
 Cuando hay al menos tres filtros activos de interferencia eléctrica, la aplicación estima el nivel de fondo de los últimos 2,4 segundos. Entre frases puede reducirlo hasta 4, 9 o 14 dB según la intensidad elegida. La salida recibe 24 ms de retardo adicional con Mejorar voz para reaccionar a los cambios de nivel. Si se suspenden las mediciones, la ganancia vuelve automáticamente a su valor normal. Esta reducción puede afectar a voces muy bajas. Durante la llamada se puede alternar Mejorar voz para comparar.
+
+## Reducción por bandas · 0.3.91
+
+Mejorar voz usa un procesador local de audio entrante en ring-bands.js. Aprende el ruido de los intervalos de baja energía en cada llamada. Analiza ventanas de 1024 muestras con salto de 256 y limita los golpes por separado por debajo de 380 Hz, de 380 a 800 Hz, de 800 a 5000 Hz y por encima de 5000 Hz. A 48 kHz el procesador añade unos 21 ms. Los niveles Suave, Normal e Intensa conservan la selección guardada y ajustan la reducción y los límites. Si se oye una voz débil, conviene probar Suave. El análisis se reinicia al desactivar y volver a activar la mejora.
+
+Si WebView no admite el procesador, se utiliza la reducción entre frases anterior. La calibración continúa midiendo la entrada original. Grabar muestra sigue usando la pista entrante sin filtros. El perfil espectral de la llamada permanece en memoria y se descarta al cerrarla.

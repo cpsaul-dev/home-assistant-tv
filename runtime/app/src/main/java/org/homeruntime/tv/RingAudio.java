@@ -53,16 +53,20 @@ final class RingAudio extends RingSocket {
         this.state = state;
     }
 
-    @android.annotation.SuppressLint("SetJavaScriptEnabled")
-    void connect(HomeAssistant ha, Executor worker) throws Exception {
-        byte[] html;
-        try (var file = host.getAssets().open("ring.html");
+    private byte[] asset(String name) throws java.io.IOException {
+        try (var file = host.getAssets().open(name);
              var buffer = new java.io.ByteArrayOutputStream()) {
             byte[] chunk = new byte[4096];
             int count;
             while ((count = file.read(chunk)) != -1) buffer.write(chunk,0,count);
-            html = buffer.toByteArray();
+            return buffer.toByteArray();
         }
+    }
+
+    @android.annotation.SuppressLint("SetJavaScriptEnabled")
+    void connect(HomeAssistant ha, Executor worker) throws Exception {
+        byte[] html = asset("ring.html");
+        byte[] bands = asset("ring-bands.js");
         page = new WebView(host);
         host.addContentView(page,new ViewGroup.LayoutParams(1,1));
         var config = page.getSettings();
@@ -75,6 +79,8 @@ final class RingAudio extends RingSocket {
             @Override public WebResourceResponse shouldInterceptRequest(WebView w, WebResourceRequest request) {
                 if (request.isForMainFrame() && ORIGIN.equals(request.getUrl().toString()))
                     return new WebResourceResponse("text/html","UTF-8",new java.io.ByteArrayInputStream(html));
+                if (!request.isForMainFrame() && (ORIGIN+"ring-bands.js").equals(request.getUrl().toString()))
+                    return new WebResourceResponse("application/javascript","UTF-8",new java.io.ByteArrayInputStream(bands));
                 return new WebResourceResponse("text/plain","utf-8",null);
             }
             @Override public void onPageFinished(WebView w, String url) {
