@@ -4,10 +4,10 @@
     <string name="ring_ready">Waiting for calls</string>
     <string name="ring_connecting">Connecting…</string>
     <string name="ring_answer">Listen and talk</string>
-    <string name="ring_mute">Mute microphone</string>
-    <string name="ring_unmute">Unmute microphone</string>
-    <string name="ring_speaker">Use speaker</string>
-    <string name="ring_earpiece">Use earpiece</string>
+    <string name="ring_mute">Mute</string>
+    <string name="ring_unmute">Unmute</string>
+    <string name="ring_speaker">Speaker</string>
+    <string name="ring_earpiece">Earpiece</string>
     <string name="ring_door">Open entrance</string>
     <string name="ring_hang">Hang up</string>
     <string name="ring_done">Call ended</string>
@@ -54,7 +54,7 @@
     <string name="ring_stop_preview">Stop listening</string>
     <string name="ring_tune_failed">Could not measure audio. Try again when the intercom is active.</string>
     <string name="ring_sample_record">Record sample (5 s)</string>
-    <string name="ring_sample_hint">Record only the hum, without conversations. Phone mic off. Audio stays here until you save it.</string>
+    <string name="ring_sample_hint">Record only the hum, without conversations. Phone mic off.</string>
     <string name="ring_sample_seconds">Recording… %1$d s</string>
     <string name="ring_sample_ready">Sample ready · 5 seconds without filters</string>
     <string name="ring_sample_play">Play sample</string>
@@ -65,4 +65,6 @@
     <string name="ring_sample_error">Could not save the sample</string>
     <string name="ring_sample_failed">Could not record. Try again with the intercom active.</string>
     <string name="ring_sample_silent">Could not play sample</string>
+    <string name="ring_diagnostics">Audio diagnostics</string>
+    <string name="ring_collapse">Hide diagnostics</string>
 </resources>

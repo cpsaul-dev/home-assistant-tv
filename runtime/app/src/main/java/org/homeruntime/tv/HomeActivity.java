@@ -453,7 +453,7 @@ public class HomeActivity extends ComponentActivity {
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         if (nfcActions != null) nfcActions.pause();
-        ringFingerprint.cancel();
+
         super.onPause();
     }
 
@@ -3534,30 +3534,14 @@ public class HomeActivity extends ComponentActivity {
         }
         var cancel = new android.os.CancellationSignal();
         doorAuthentication = cancel;
-        var prompt = new android.hardware.biometrics.BiometricPrompt.Builder(this)
-                .setTitle(getString(title))
-                .setSubtitle(device.label())
-                .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG)
-                .setConfirmationRequired(true)
-                .setNegativeButton(getText(R.string.setup_guide_back), getMainExecutor(), (dialog, button) -> {
-                    if (doorAuthentication == cancel) doorAuthentication = null;
-                })
-                .build();
-        prompt.authenticate(cancel, getMainExecutor(), new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-            @Override public void onAuthenticationSucceeded(
-                    android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) {
-                if (doorAuthentication != cancel) return;
-                doorAuthentication = null;
-                if (!isDestroyed() && homeResumed) accepted.run();
-            }
-
-            @Override public void onAuthenticationError(int code, CharSequence message) {
-                if (doorAuthentication == cancel) doorAuthentication = null;
-            }
+        DoorPrompt.show(this,title,device.label(),cancel,ok -> {
+            if (doorAuthentication != cancel) return;
+            doorAuthentication = null;
+            if (ok && !isDestroyed() && homeResumed) accepted.run();
         });
     }
 
-    private final RingFingerprint ringFingerprint = new RingFingerprint();
+
 
     private void quickDoor(HomeAssistant.Device device, CardQuickAction action) {
         switch (action) {
@@ -3569,7 +3553,7 @@ public class HomeActivity extends ComponentActivity {
                 var connection = assistant;
                 if (connection != null && !lockCommandRunning && Build.VERSION.SDK_INT >= 30) {
                     var scope = dashboardScope();
-                    ringFingerprint.request(this, () -> {
+                    verifyDoor(device, R.string.ring_door, () -> {
                         if (assistant == connection && scope.equals(dashboardScope())) quickRing(connection, device);
                     });
                 }

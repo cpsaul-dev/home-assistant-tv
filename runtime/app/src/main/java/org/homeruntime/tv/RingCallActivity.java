@@ -22,9 +22,10 @@ public final class RingCallActivity extends Activity {
     private AudioManager route;
     private int oldMode;
     private boolean oldSpeaker, muted, connected, incoming, resumed, opening;
-    private TextView status;
+    private TextView status, hint;
     static final String VOICE = "ring_improve_voice";
     private Button improve;
+    private android.widget.LinearLayout controls;
     private Button listen, toggle, mute, speaker, door, hang;
     private final Runnable timeout = () -> end(R.string.ring_failed);
 
@@ -46,26 +47,31 @@ public final class RingCallActivity extends Activity {
         status = panel.status();
         status.setText(R.string.ring_connecting);
         listen = panel.primaryAction(R.string.ring_answer, v -> permission(1));
-        mute = panel.action(R.string.ring_mute,v -> {
+        controls = new NordicPanel.EqualHeightRow(this);
+        var position = new android.widget.LinearLayout.LayoutParams(-1,-2);
+        position.topMargin = HomeVisual.dp(this,HomeVisual.CONTROL_GAP);
+        panel.content.addView(controls,position);
+        mute = panel.compactAction(controls,R.string.ring_mute,v -> {
             muted = !muted;
             audio.mute(muted);
             mute.setText(muted ? R.string.ring_unmute : R.string.ring_mute);
         });
-        speaker = panel.action(R.string.ring_speaker,v -> speaker(!route.isSpeakerphoneOn()));
+        speaker = panel.compactAction(controls,R.string.ring_speaker,v -> speaker(!route.isSpeakerphoneOn()));
         improve = panel.action(R.string.ring_voice_on,v -> {
             boolean enabled = !prefs.getBoolean(VOICE,true);
             prefs.edit().putBoolean(VOICE,enabled).apply();
             improve.setText(enabled ? R.string.ring_voice_on : R.string.ring_voice_off);
             audio.improveVoice(enabled);
         });
-        door = panel.action(R.string.ring_door,v -> authenticate());
+        door = panel.primaryAction(R.string.ring_door,v -> authenticate());
         door.setFilterTouchesWhenObscured(true);
         hang = panel.navigationAction(R.string.ring_hang,v -> { end(R.string.ring_done); finish(); });
         toggle = panel.action(R.string.ring_enable,v -> {
             if (enabled()) subscribe("");
             else permission(2);
         });
-        if (!incoming) panel.status().setText(R.string.ring_hint);
+        hint = panel.status();
+        hint.setText(R.string.ring_hint);
         panel.show();
         render();
         worker.execute(() -> {
@@ -93,14 +99,15 @@ public final class RingCallActivity extends Activity {
     private boolean valid() { return !isFinishing() && !isDestroyed() && scope.equals(HomeConnection.scope(prefs)); }
     private boolean enabled() { return !RingWatch.selected(prefs).isEmpty(); }
     private void render() {
+        hint.setVisibility(!incoming && audio == null ? View.VISIBLE : View.GONE);
         boolean ready = line != null && !line.camera().isEmpty();
         listen.setVisibility(audio == null && ready ? View.VISIBLE : View.GONE);
         toggle.setVisibility(!incoming && audio == null && (ready || enabled()) ? View.VISIBLE : View.GONE);
         toggle.setText(enabled() ? R.string.ring_disable : R.string.ring_enable);
         door.setVisibility(connected && !line.button().isEmpty() ? View.VISIBLE : View.GONE);
-        mute.setVisibility(connected ? View.VISIBLE : View.GONE);
+        controls.setVisibility(connected ? View.VISIBLE : View.GONE);
         improve.setVisibility(connected ? View.VISIBLE : View.GONE);
-        speaker.setVisibility(connected ? View.VISIBLE : View.GONE);
+
         hang.setVisibility(audio != null || incoming ? View.VISIBLE : View.GONE);
         hang.setText(audio == null ? android.R.string.cancel : R.string.ring_hang);
     }

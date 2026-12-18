@@ -152,6 +152,7 @@ function humTracker(analyser, filters, context, profile={level:1,hz:[]}, measure
             }
         }
         tracks = tracks.filter(t => t.hits > 0);
+        return tracks.filter(t=>t.slot && t.hum).length >= 3;
     };
 }
 
@@ -161,6 +162,28 @@ function configureVoice(hz,level) {
     profile.hz = hz;
     profile.level = level;
 }
+// Attenuate residual noise only between phrases and only with confirmed mains hum.
+// Return to unity automatically if the WebView suspends JS timers.
+function quietGain() {
+    const history = [];
+    let hold = 0, floor = -90, next = 0;
+    return (db,time,hum,level) => {
+        if (db > -85) {
+            history.push(db);
+            if (history.length > 150) history.shift();
+        }
+        if (time >= next && history.length >= 35) {
+            const sorted = history.slice().sort((a,b)=>a-b);
+            floor = Math.min(-50,sorted[Math.floor(sorted.length*0.4)]);
+            next = time+0.2;
+        }
+        if (!hum || db > floor+6) hold = time+0.16;
+        if (time < hold) return 1;
+        const proportion = Math.max(0,Math.min(1,(floor+6-db)/4));
+        return 10**(-[4,9,14][level]*proportion/20);
+    };
+}
+
 function incomingAudio(track) {
     const stream = new MediaStream([track]);
     let graph, timer, watchdog;
@@ -209,7 +232,17 @@ function incomingAudio(track) {
             level.ratio.value = 2;
             level.attack.value = 0.008;
             level.release.value = 0.2;
-            last.connect(level);
+            const meter = ctx.createAnalyser();
+            meter.fftSize = ctx.sampleRate > 56000 ? 2048 : 1024;
+            last.connect(meter);
+            const block = new Float32Array(meter.fftSize);
+            const gain = ctx.createGain();
+            const delay = ctx.createDelay(0.1);
+            delay.delayTime.value = 0.024;
+            last.connect(delay);
+            delay.connect(gain);
+            gain.connect(level);
+            const target = quietGain();
             const measure = tuning ? calibrationWindow((type,data)=>{
                 if (type === "measured" && data.length) profile.hz = data;
                 send(type,data);
@@ -229,9 +262,22 @@ function incomingAudio(track) {
                 };
                 audio.muted = true;
                 ctx.onstatechange = () => { if (ctx.state !== "running") fallback(); };
+                let nextScan = 0, hum = false;
                 timer = setInterval(()=>{
-                    if (pc.connectionState === "connected" && !track.muted) tick();
-                },250);
+                    if (pc.connectionState !== "connected" || track.muted) return;
+                    const now = ctx.currentTime;
+                    if (now >= nextScan) {
+                        hum = tick();
+                        nextScan = now+0.245;
+                    }
+                    meter.getFloatTimeDomainData(block);
+                    let energy = 0;
+                    for (let i=0;i<block.length;i++) energy += block[i]*block[i];
+                    const value = target(10*Math.log10(energy/block.length+1e-12),now,hum,profile.level);
+                    gain.gain.cancelScheduledValues(now);
+                    gain.gain.setTargetAtTime(value,now,value === 1 ? 0.002 : 0.08);
+                    gain.gain.setTargetAtTime(1,now+0.1,0.01);
+                },16);
                 send("enhanced");
             }).catch(fallback);
         } catch { direct(); send("plain"); }

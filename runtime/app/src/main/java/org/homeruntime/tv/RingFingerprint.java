@@ -6,17 +6,31 @@ import android.hardware.fingerprint.FingerprintManager;
 import android.os.CancellationSignal;
 import android.widget.Toast;
 
-/** One gesture, one fingerprint and one operation. A screen unlock is never sufficient. */
+/** One gesture, one biometric check and one operation. A screen unlock is never sufficient. */
 @SuppressWarnings("deprecation")
 final class RingFingerprint {
     private AlertDialog prompt;
+    private CancellationSignal active;
     void cancel() {
+        var signal = active;
+        active = null;
+        if (signal != null) signal.cancel();
         if (prompt != null) prompt.dismiss();
         prompt = null;
     }
 
     void request(Activity host, Runnable open) {
-        if (prompt != null || host.isFinishing()) return;
+        if (active != null || prompt != null || host.isFinishing()) return;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            var signal = new CancellationSignal();
+            active = signal;
+            DoorPrompt.show(host,R.string.ring_door,host.getText(R.string.ring_calls),signal,ok -> {
+                if (active != signal) return;
+                active = null;
+                if (ok && !host.isFinishing() && !host.isDestroyed()) open.run();
+            });
+            return;
+        }
         var reader = host.getSystemService(FingerprintManager.class);
         if (reader == null || !reader.isHardwareDetected() || !reader.hasEnrolledFingerprints()) {
             Toast.makeText(host,R.string.ring_finger,Toast.LENGTH_LONG).show();

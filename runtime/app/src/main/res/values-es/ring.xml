@@ -4,10 +4,10 @@
     <string name="ring_ready">Esperando llamadas</string>
     <string name="ring_connecting">Conectando…</string>
     <string name="ring_answer">Escuchar y hablar</string>
-    <string name="ring_mute">Silenciar micrófono</string>
-    <string name="ring_unmute">Activar micrófono</string>
-    <string name="ring_speaker">Usar altavoz</string>
-    <string name="ring_earpiece">Usar auricular</string>
+    <string name="ring_mute">Silenciar</string>
+    <string name="ring_unmute">Activar micro</string>
+    <string name="ring_speaker">Altavoz</string>
+    <string name="ring_earpiece">Auricular</string>
     <string name="ring_door">Abrir portal</string>
     <string name="ring_hang">Colgar</string>
     <string name="ring_done">Llamada finalizada</string>
@@ -54,7 +54,7 @@
     <string name="ring_stop_preview">Detener escucha</string>
     <string name="ring_tune_failed">No se pudo medir el audio. Vuelve a intentarlo con el portero activo.</string>
     <string name="ring_sample_record">Grabar muestra (5 s)</string>
-    <string name="ring_sample_hint">Graba solo el zumbido, sin conversaciones. Micrófono del móvil apagado. La muestra se queda aquí hasta que la guardes.</string>
+    <string name="ring_sample_hint">Graba solo el zumbido, sin conversaciones. Micrófono del móvil apagado.</string>
     <string name="ring_sample_seconds">Grabando… %1$d s</string>
     <string name="ring_sample_ready">Muestra lista · 5 segundos sin filtros</string>
     <string name="ring_sample_play">Escuchar muestra</string>
@@ -65,4 +65,6 @@
     <string name="ring_sample_error">No se pudo guardar la muestra</string>
     <string name="ring_sample_failed">No se pudo grabar. Prueba con el interfono activo.</string>
     <string name="ring_sample_silent">No se pudo reproducir la muestra</string>
+    <string name="ring_diagnostics">Diagnóstico de audio</string>
+    <string name="ring_collapse">Ocultar diagnóstico</string>
 </resources>

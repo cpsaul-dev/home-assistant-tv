@@ -25,7 +25,9 @@ public final class RingTuneActivity extends Activity {
     private static final int EXPORT = 88;
     private Button record, play, export, delete;
     private RingSample sample;
-    private boolean recording;
+    private boolean recording, expanded;
+    private Button diagnostics;
+    private TextView sampleHint;
     private boolean original, preview;
     private final Runnable timeout = () -> stop(preview ? R.string.ring_preview_done : failure());
 
@@ -44,28 +46,9 @@ public final class RingTuneActivity extends Activity {
         status = panel.status();
         status.setText(R.string.ring_connecting);
         frequencies = panel.status();
-        start = panel.primaryAction(R.string.ring_measure,v -> {
+        start = panel.action(R.string.ring_measure,v -> {
             if (audio == null) begin(false);
             else stop(R.string.ring_preview_done);
-        });
-        panel.status().setText(R.string.ring_sample_hint);
-        record = panel.action(R.string.ring_sample_record,v -> begin(true));
-        play = panel.action(R.string.ring_sample_play,v -> {
-            try { sample.play(); }
-            catch (RuntimeException error) { sample.stop(); status.setText(R.string.ring_sample_silent); }
-        });
-        export = panel.action(R.string.ring_sample_save,v -> {
-            try {
-                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
-                        .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/wav")
-                        .putExtra(Intent.EXTRA_TITLE,"interfono.wav"),EXPORT);
-            } catch (android.content.ActivityNotFoundException error) { status.setText(R.string.ring_sample_error); }
-        });
-        delete = panel.action(R.string.ring_sample_delete,v -> {
-            sample.stop();
-            sample = null;
-            status.setText(R.string.ring_sample_deleted);
-            render();
         });
         panel.status().setText(R.string.ring_strength);
         var row = new NordicPanel.EqualHeightRow(this);
@@ -101,6 +84,30 @@ public final class RingTuneActivity extends Activity {
             stop(R.string.ring_reset_hint);
             update(RingProfile.DEFAULT);
         });
+        diagnostics = panel.action(R.string.ring_diagnostics,v -> {
+            expanded = !expanded;
+            render();
+        });
+        sampleHint = panel.status();
+        sampleHint.setText(R.string.ring_sample_hint);
+        record = panel.action(R.string.ring_sample_record,v -> begin(true));
+        play = panel.action(R.string.ring_sample_play,v -> {
+            try { sample.play(); }
+            catch (RuntimeException error) { sample.stop(); status.setText(R.string.ring_sample_silent); }
+        });
+        export = panel.action(R.string.ring_sample_save,v -> {
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/wav")
+                        .putExtra(Intent.EXTRA_TITLE,"interfono.wav"),EXPORT);
+            } catch (android.content.ActivityNotFoundException error) { status.setText(R.string.ring_sample_error); }
+        });
+        delete = panel.action(R.string.ring_sample_delete,v -> {
+            sample.stop();
+            sample = null;
+            status.setText(R.string.ring_sample_deleted);
+            render();
+        });
         panel.show();
         render();
         worker.execute(() -> {
@@ -129,10 +136,13 @@ public final class RingTuneActivity extends Activity {
     private void render() {
         boolean busy = audio != null && !preview;
         start.setEnabled(line != null && !line.camera().isEmpty());
+        diagnostics.setEnabled(audio == null);
+        diagnostics.setText(expanded ? R.string.ring_collapse : R.string.ring_diagnostics);
+        sampleHint.setVisibility(expanded && sample == null ? View.VISIBLE : View.GONE);
         record.setEnabled(start.isEnabled() && audio == null);
-        record.setVisibility(sample == null ? View.VISIBLE : View.GONE);
+        record.setVisibility(expanded && sample == null ? View.VISIBLE : View.GONE);
         for (Button button : new Button[]{play,export,delete})
-            button.setVisibility(sample != null && audio == null ? View.VISIBLE : View.GONE);
+            button.setVisibility(expanded && sample != null && audio == null ? View.VISIBLE : View.GONE);
         start.setText(audio == null ? R.string.ring_measure : R.string.ring_stop_preview);
         compare.setVisibility(preview ? View.VISIBLE : View.GONE);
         compare.setText(original ? R.string.ring_filtered : R.string.ring_original);

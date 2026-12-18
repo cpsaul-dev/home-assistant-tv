@@ -12,7 +12,7 @@ Para retirarlo, desactiva las llamadas en cada móvil, quita únicamente la clav
 
 Conecta Hogar por HTTPS. En Interfono → Llamadas del interfono → Recibir llamadas, permite micrófono y notificaciones. Habilita los avisos en la pantalla de bloqueo y permite ejecución en segundo plano si el fabricante la restringe. Se supervisa un timbre por teléfono. Un servicio con indicador permanente mantiene la suscripción WSS y reintenta tras desconexiones. El sistema puede retrasar la entrega durante el ahorro de energía. Desactivar llamadas detiene la suscripción.
 
-Al contestar, la actividad visible abre audio WebRTC y lo cierra al colgar, salir o superar el límite de cinco minutos. Rechazar descarta el aviso local. «Abrir portal» requiere una huella registrada en Android incluso tras desbloquear el teléfono. Esta comprobación protege las acciones de Hogar. Los permisos de otros clientes de Home Assistant y Ring se administran por separado. La aplicación oficial queda disponible como alternativa.
+Al contestar, la actividad visible abre audio WebRTC y lo cierra al colgar, salir o superar el límite de cinco minutos. Rechazar descarta el aviso local. En Android 11 o posterior, «Abrir portal» y la acción rápida del interfono utilizan la misma solicitud de biometría fuerte del sistema que la cerradura. Puede usarse la huella u otro método de clase 3. Desbloquear el móvil o introducir su PIN no autoriza la apertura. En versiones anteriores la llamada conserva el lector de huellas clásico. Esta comprobación protege las acciones de Hogar. Los permisos de otros clientes de Home Assistant y Ring se administran por separado. La aplicación oficial queda disponible como alternativa.
 
 ## Mejorar voz · 0.3.86
 
@@ -32,6 +32,10 @@ Los tonos guardados necesitan tres lecturas coincidentes antes de atenuarse. Los
 
 ## Muestra de diagnóstico · 0.3.88
 
-En Interfono → Configuración de la tarjeta → Ajustar audio, pulsa «Grabar muestra (5 s)» cuando se oiga el ruido y nadie esté hablando. Se abre una sesión de solo recepción sin micrófono. La muestra contiene el sonido que llega del portero antes de los filtros de Hogar, incluida cualquier voz del portal. Salir a segundo plano interrumpe una grabación en curso.
+En Interfono → Configuración de la tarjeta → Ajustar audio → Diagnóstico de audio, pulsa «Grabar muestra (5 s)» cuando se oiga el ruido y nadie esté hablando. Se abre una sesión de solo recepción sin micrófono. La muestra contiene el sonido que llega del portero antes de los filtros de Hogar, incluida cualquier voz del portal. Salir a segundo plano interrumpe una grabación en curso.
 
 «Escuchar muestra» permite comprobarla antes de exportar. «Guardar WAV» abre el selector de Android. Elige Descargas y adjunta interfono.wav manualmente si quieres compartirlo. El formato es PCM mono de 16 bits a 48 kHz. «Eliminar muestra» descarta la muestra en memoria. Al cerrar la pantalla también se descarta. Las copias exportadas se eliminan por separado desde Archivos.
+
+## Ruido entre frases · 0.3.90
+
+Cuando hay al menos tres filtros activos de interferencia eléctrica, la aplicación estima el nivel de fondo de los últimos 2,4 segundos. Entre frases puede reducirlo hasta 4, 9 o 14 dB según la intensidad elegida. La salida recibe 24 ms de retardo adicional con Mejorar voz para reaccionar a los cambios de nivel. Si se suspenden las mediciones, la ganancia vuelve automáticamente a su valor normal. Esta reducción puede afectar a voces muy bajas. Durante la llamada se puede alternar Mejorar voz para comparar.

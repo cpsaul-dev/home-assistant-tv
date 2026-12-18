@@ -167,3 +167,15 @@ test("Quiet odd mains harmonics survive a short interruption, then release", () 
         assert.deepEqual(active(),[]);
     }
 });
+
+const quietGain = runInNewContext(page.slice(page.indexOf("function quietGain"),page.indexOf("function incomingAudio"))+"\nquietGain");
+test("Residual attenuation requires hum, follows strength and releases immediately for speech",()=>{
+    for (const level of [0,1,2]) {
+        const gain = quietGain();
+        for (let i=0;i<100;i++) assert.equal(gain(-54,i/60,false,level),1);
+        assert.ok(Math.abs(gain(-54,2,true,level)-10**(-[4,9,14][level]/20))<1e-6);
+        assert.equal(gain(-42,2.1,true,level),1);
+        assert.equal(gain(-54,2.2,true,level),1);
+        assert.equal(gain(-54,2.4,false,level),1);
+    }
+});

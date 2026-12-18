@@ -733,3 +733,9 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Diez pruebas JS con armónicos débiles de 50 y 60 Hz, interrupción, liberación, protección de vocales y grabación.
 - [x] Reproducir localmente los espectros de una muestra de cinco segundos. Con seis bandas se detectaron los tonos dominantes en las primeras cinco ventanas. La grabación y los espectros quedan fuera del repositorio.
 - [ ] Validar en llamada real en el Honor, alternar Mejorar voz y comprobar la inteligibilidad del habla.
+
+## Hogar 0.3.90 · Interfono
+
+- [x] Probar en emulador con servidor HTTPS simulado la llamada bidireccional, los controles compactos, la ausencia de apertura sin biometría y el despliegue de Diagnóstico de audio. Cerrar el emulador.
+- [x] Calidad Android y 11 pruebas JS. Simulación local de las bandas y ganancia con la muestra de cinco segundos, sin adjuntar datos al repositorio. La reducción estimada de fondo con las bandas en modo normal pasa de 2,46 a 5,94 dB al añadir la ganancia de pausas intensa.
+- [ ] Verificar en Honor la huella y cancelación en llamada y acción rápida. Comparar habla suave y ruido durante una conversación real.
