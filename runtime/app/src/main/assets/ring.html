@@ -22,24 +22,84 @@ function improveVoice(value) {
 function humTracker(analyser, filters, context) {
     const bins = new Float32Array(analyser.frequencyBinCount);
     const hz = context.sampleRate / analyser.fftSize;
-    const history = filters.map(() => ({hits:0,active:false}));
+    const end = Math.min(bins.length-9,Math.ceil(8000/hz));
+    const slots = filters.map(filter => ({filter,freeAt:0}));
+    let tracks = [];
+
+    function peaks() {
+        const found = [];
+        for (let k=Math.max(8,Math.floor(30/hz));k<=end;k++) {
+            const db = bins[k];
+            if (!(db > -75 && db >= bins[k-1] && db > bins[k+1])) continue;
+            // A second nearby hum may occupy one reference band.
+            const floor = Math.max(-100,
+                Math.min(Math.max(bins[k-5],bins[k-4]),Math.max(bins[k-8],bins[k-7])),
+                Math.min(Math.max(bins[k+4],bins[k+5]),Math.max(bins[k+7],bins[k+8])));
+            if (db-floor < 13) continue;
+            // Interpolate the spectral maximum between FFT bins in log magnitude.
+            const left = Math.max(-140,bins[k-1])-db;
+            const right = Math.max(-140,bins[k+1])-db;
+            const frequency = (k+0.5*(left-right)/(left+right))*hz;
+            if (frequency >= 30 && frequency <= 8000) found.push({frequency,db});
+        }
+        return found.sort((a,b)=>b.db-a.db).slice(0,24);
+    }
+
+    function protectVowels(found) {
+        // A steady vowel can also produce sharp peaks. Protect its harmonic family,
+        // including a weak or missing fundamental inferred from the second harmonic.
+        for (const peak of found) {
+            for (const base of [peak.frequency,peak.frequency/2]) {
+                if (base < 75 || base > 400) continue;
+                const family = found.filter(p => {
+                    const n = Math.round(p.frequency/base);
+                    return n >= 1 && n <= 10 && Math.abs(p.frequency-n*base) < 3;
+                });
+                if (family.length >= 4) for (const member of family) member.voiced = true;
+            }
+        }
+    }
+
     return () => {
         analyser.getFloatFrequencyData(bins);
-        filters.forEach((filter,i) => {
-            const center = filter.frequency.value;
-            const k = Math.round(center / hz);
-            const peak = Math.max(bins[k-1],bins[k],bins[k+1]);
-            const floor = Math.max(-100,bins[k-4],bins[k+4],bins[k-5],bins[k+5]);
-            const state = history[i];
-            // Require a narrow persistent peak. Release slowly through brief speech.
-            const tone = peak > -75 && peak-floor > 12 && bins[k] >= peak-3;
-            state.hits = Math.max(0,Math.min(8,state.hits + (tone ? 1 : -1)));
-            const active = state.hits >= (state.active ? 2 : 5);
-            if (state.active !== active) {
-                state.active = active;
-                filter.gain.setTargetAtTime(active ? -22 : 0,context.currentTime,0.06);
+        const now = context.currentTime;
+        const found = peaks();
+        protectVowels(found);
+        for (const t of tracks) t.seen = false;
+        for (const p of found) {
+            let t = tracks.find(t => Math.abs(t.frequency-p.frequency) < 1);
+            if (!t) {
+                t = {frequency:p.frequency,db:p.db,hits:0,clear:0};
+                tracks.push(t);
             }
-        });
+            if (t.seen || Math.abs(t.db-p.db) > 5) continue;
+            t.seen = true;
+            t.hits = Math.min(10,t.hits+1);
+            t.clear = p.voiced ? Math.max(0,t.clear-1) : Math.min(5,t.clear+1);
+            t.frequency += (p.frequency-t.frequency)*0.2;
+            t.db += (p.db-t.db)*0.2;
+            if (!t.slot && t.hits >= 7 && t.clear >= 3 && !p.voiced) {
+                const slot = slots.find(s => !s.busy && s.freeAt <= now);
+                if (!slot) continue;
+                slot.busy = true;
+                t.slot = slot;
+                slot.filter.frequency.value = t.frequency;
+                slot.filter.Q.value = t.frequency/2.5;
+                slot.filter.gain.setTargetAtTime(-20,now,0.06);
+            } else if (t.slot) {
+                t.slot.filter.frequency.setTargetAtTime(t.frequency,now,0.15);
+            }
+        }
+        for (const t of tracks) {
+            if (!t.seen) t.hits = Math.max(0,t.hits-2);
+            if (t.slot && (t.hits < 3 || !t.clear)) {
+                t.slot.filter.gain.setTargetAtTime(0,now,0.06);
+                t.slot.freeAt = now+0.4;
+                t.slot.busy = false;
+                t.slot = null;
+            }
+        }
+        tracks = tracks.filter(t => t.hits > 0);
     };
 }
 
@@ -81,9 +141,9 @@ function incomingAudio(track) {
                 last = node;
                 return node;
             }
-            band("highpass",75,-3);
-            const filters = [50,60,100,120,150,180,200,240,250,300,360].map(
-                frequency => band("peaking",frequency,frequency/5));
+            band("highpass",40,-3);
+            // Neutral until a persistent tone is confirmed. Limit simultaneous cuts.
+            const filters = Array.from({length:6},()=>band("peaking",1000,1));
             band("highshelf",5800,0,-3);
             const level = ctx.createDynamicsCompressor();
             level.threshold.value = -18;

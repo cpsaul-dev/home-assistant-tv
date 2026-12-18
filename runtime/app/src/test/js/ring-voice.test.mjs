@@ -6,38 +6,63 @@ import test from "node:test";
 const page = readFileSync(new URL("../../main/assets/ring.html",import.meta.url),"utf8");
 const tracker = runInNewContext(page.slice(page.indexOf("function humTracker"),page.indexOf("function incomingAudio"))+"\nhumTracker");
 for (const rate of [44100,48000,96000]) {
-    test("Narrow tones, speech transients and release at "+rate, () => {
-        const fftSize = rate > 56000 ? 32768 : 16384;
-        let peaks = [];
-        const analyser = {fftSize,frequencyBinCount:fftSize/2,getFloatFrequencyData(bins) {
-            bins.fill(-85);
-            for (const hz of peaks) bins[Math.round(hz*fftSize/rate)] = -35;
-        }};
-        const gains = new Map();
-        const filters = [50,60,100,120,150,180,200,240,250,300,360].map(hz=>({
-            frequency:{value:hz},gain:{setTargetAtTime(db){gains.set(hz,db);}}
-        }));
-        const tick = tracker(analyser,filters,{sampleRate:rate,currentTime:1});
-        const advance = n => {for(let i=0;i<n;i++) tick();};
-        peaks = [100,150];
-        advance(3);
-        peaks = [];
-        advance(6);
-        assert.equal(gains.size,0);
-        peaks = [50,100,150,180,60,120];
-        advance(8);
-        assert.deepEqual([...gains.keys()].sort((a,b)=>a-b), [50,60,100,120,150,180]);
-        peaks = [];
-        advance(2);
-        assert.equal(gains.get(100),-22);
-        advance(6);
-        for (const gain of gains.values()) assert.equal(gain,0);
-        gains.clear();
-        peaks = Array.from({length:400},(_,i)=>i);
-        advance(10);
-        assert.equal(gains.size,0);
+    test("Detect stable off-grid frequencies and release them at "+rate, () => {
+        const {advance,active} = detector(rate);
+        const tones = [50,60,137.4,923.7,3581.3,7255.9];
+        advance(tones,6);
+        assert.equal(active().length,0);
+        advance(tones,4);
+        const actual = active();
+        assert.equal(actual.length,tones.length);
+        tones.forEach((f,i)=>assert.ok(Math.abs(actual[i]-f)<0.1));
+        advance([],2);
+        assert.equal(active().length,6);
+        advance([],3);
+        assert.equal(active().length,0);
+        advance([73.2,470.4],10);
+        assert.equal(active().length,2);
     });
 }
+
+function detector(rate) {
+    const fftSize = rate > 56000 ? 32768 : 16384;
+    let peaks = [];
+    const analyser = {fftSize,frequencyBinCount:fftSize/2,getFloatFrequencyData(bins) {
+        bins.fill(-85);
+        for (const hz of peaks) {
+            const k = hz*fftSize/rate;
+            for (let i=Math.round(k)-2;i<=Math.round(k)+2;i++)
+                bins[i] = Math.max(bins[i],-35-5*(i-k)**2);
+        }
+    }};
+    const param = () => ({value:0,setTargetAtTime(db){this.value=db;}});
+    const filters = Array.from({length:6},()=>({frequency:param(),gain:param(),Q:param()}));
+    const clock = {sampleRate:rate,currentTime:0};
+    const tick = tracker(analyser,filters,clock);
+    return {
+        advance(tones,n) {
+            peaks=tones;
+            for(let i=0;i<n;i++) {clock.currentTime+=0.25;tick();}
+        },
+        active:()=>filters.filter(f=>f.gain.value<0).map(f=>f.frequency.value).sort((a,b)=>a-b)
+    };
+}
+
+test("Leave vowel harmonics, pitch movement, noise and brief tones alone", () => {
+    const {advance,active} = detector(48000);
+    advance([151,302,453,604,755,906],16);
+    assert.deepEqual(active(),[]);
+    advance([302,453,604,755,906],16);
+    assert.deepEqual(active(),[]);
+    advance([],6);
+    for(let i=0;i<12;i++) advance([130+i*1.6],1);
+    advance([643],3);
+    advance(Array.from({length:400},(_,i)=>50+i),12);
+    assert.deepEqual(active(),[]);
+    advance([151,302,453,604,755,906,1327.5],10);
+    assert.equal(active().length,1);
+    assert.ok(Math.abs(active()[0]-1327.5)<0.1);
+});
 
 test("Unavailable audio engine keeps the original track and leaves the microphone alone", () => {
     const signals = [];

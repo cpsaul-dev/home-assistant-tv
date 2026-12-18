@@ -14,10 +14,10 @@ Conecta Hogar por HTTPS. En Interfono → Llamadas del interfono → Recibir lla
 
 Al contestar, la actividad visible abre audio WebRTC y lo cierra al colgar, salir o superar el límite de cinco minutos. Rechazar descarta el aviso local. «Abrir portal» requiere una huella registrada en Android incluso tras desbloquear el teléfono. Esta comprobación protege las acciones de Hogar. Los permisos de otros clientes de Home Assistant y Ring se administran por separado. La aplicación oficial queda disponible como alternativa.
 
-## Mejorar voz · 0.3.85
+## Mejorar voz · 0.3.86
 
 Durante la conversación, «Mejorar voz» aparece debajo de la salida de sonido y antes de «Abrir portal». Usa el mismo botón de la ficha y muestra su estado en texto. Se activa por defecto y recuerda la elección localmente. Al desactivarlo se recupera el audio directo. Si el motor de audio falla, la llamada conserva el sonido original e indica que la mejora no está disponible.
 
-La página local de WebRTC analiza el espectro entrante cuatro veces por segundo. Atenúa picos estrechos persistentes de 50 y 60 Hz y sus principales armónicos hasta 360 Hz. Las bandas se liberan de forma gradual cuando desaparece el tono. También reduce graves, suaviza agudos y comprime picos de volumen. El detector no conserva grabaciones ni transmite mediciones. La pista de micrófono, la acción de apertura y los permisos se mantienen separados.
+La página local de WebRTC analiza el espectro entrante cuatro veces por segundo. Busca máximos entre 30 Hz y 8 kHz, estima su frecuencia entre los puntos de la FFT y exige al menos siete lecturas estables. Descarta grupos de armónicos compatibles con vocales, incluso con fundamental ausente. Asigna hasta seis filtros estrechos a los tonos confirmados. Un tono de voz sostenido que parezca una interferencia o que coincida con ella puede verse afectado. Usa el botón para comparar con el audio directo. Las bandas se liberan de forma gradual cuando desaparece el tono. También reduce graves, suaviza agudos y comprime picos de volumen. El detector no conserva grabaciones ni transmite mediciones. La pista de micrófono, la acción de apertura y los permisos se mantienen separados.
 
 La prueba reproducible del detector se ejecuta con `node --test runtime/app/src/test/js/ring-voice.test.mjs`.

@@ -707,3 +707,9 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Inyectar voz con tonos de 100 y 150 Hz. En doce mediciones con ambas bandas activas la atenuación mediana fue de 21 y 19 dB respectivamente. Al retirar los tonos se liberaron las dos bandas. La llamada mantuvo tráfico de audio en ambos sentidos.
 - [x] Ejecutar pruebas del detector a 44,1, 48 y 96 kHz con tonos persistentes, transitorios y espectro ancho.
 - [ ] Comparar la inteligibilidad con el interfono real en el Honor, auricular y altavoz. Revisar texto ampliado y el estado de recuperación ante fallo del motor de audio.
+
+## Hogar 0.3.86 · Detección automática del zumbido de Ring
+
+- [x] Probar frecuencias fuera de la rejilla FFT a 44,1, 48 y 96 kHz, dos picos próximos, una vocal sintética con y sin fundamental, tono móvil, transitorios y fallo del motor. Pasaron cinco pruebas de JavaScript.
+- [x] Llamada WebRTC en emulador Android API 37 con voz sintética y tonos de 137,4 y 923,7 Hz. En 12 lecturas con ambos filtros activos, las frecuencias estimadas medianas fueron 137,68 y 923,55 Hz y las atenuaciones medianas en los puntos espectrales correspondientes fueron 16,5 y 15,5 dB. Al retirar ambos tonos, la voz continuó sin filtros selectivos activos.
+- [ ] Comparar el resultado con y sin mejora en el portero físico. Revisar la inteligibilidad de voces graves, vocales largas y sonidos coincidentes con el ruido.
