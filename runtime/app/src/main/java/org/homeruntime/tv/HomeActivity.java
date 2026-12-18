@@ -258,6 +258,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (isPhoneClient()) RingWatch.recover(this);
         if (nfcActions != null) nfcActions.resume();
         homeResumed = true;
         if (isPhoneClient() && !isQuickHome()) BatteryAlerts.foreground(this);
@@ -452,6 +453,7 @@ public class HomeActivity extends ComponentActivity {
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         if (nfcActions != null) nfcActions.pause();
+        ringFingerprint.cancel();
         super.onPause();
     }
 
@@ -3548,6 +3550,8 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
+    private final RingFingerprint ringFingerprint = new RingFingerprint();
+
     private void quickDoor(HomeAssistant.Device device, CardQuickAction action) {
         switch (action) {
             case LOCK -> requestLockChange(device, LockAction.LOCK);
@@ -3558,7 +3562,7 @@ public class HomeActivity extends ComponentActivity {
                 var connection = assistant;
                 if (connection != null && !lockCommandRunning && Build.VERSION.SDK_INT >= 30) {
                     var scope = dashboardScope();
-                    verifyDoor(device, action.label, () -> {
+                    ringFingerprint.request(this, () -> {
                         if (assistant == connection && scope.equals(dashboardScope())) quickRing(connection, device);
                     });
                 }

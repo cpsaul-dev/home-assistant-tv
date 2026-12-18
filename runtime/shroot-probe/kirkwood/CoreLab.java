@@ -174,6 +174,10 @@ public final class CoreLab extends Service {
                 }
                 if (!startupCheck(true, root, () -> applyLanSetting(command, root, config, log))) return;
             }
+            if (continuous && !stopping) {
+                try { RingInstall.prepare(getAssets(), config.toPath()); }
+                catch (IOException | RuntimeException | LinkageError error) { report(log, "ring_install_failed"); }
+            }
             Thread matterWorker = null;
             boolean hasMatterLibrary = new File(root, "matter-library/names/matter-gnu.json").isFile();
             if (continuous && !stopping) {

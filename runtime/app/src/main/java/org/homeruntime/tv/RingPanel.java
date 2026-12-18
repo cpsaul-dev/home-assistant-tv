@@ -86,9 +86,13 @@ final class RingPanel {
     }
 
     private void showAudioAccess() {
+        if (activity.isPhoneClient()) {
+            primaryAction(R.string.ring_calls, view -> activity.startActivity(
+                    new android.content.Intent(activity, RingCallActivity.class).putExtra("source", device.id())));
+        }
         var launch = activity.getPackageManager().getLaunchIntentForPackage(RING_APP);
         if (launch != null) {
-            primaryAction(R.string.home_ring_open_app, button -> {
+            panel.action(R.string.home_ring_open_app, button -> {
                 try {
                     activity.startActivity(launch);
                 } catch (ActivityNotFoundException | SecurityException unavailable) {
@@ -96,7 +100,7 @@ final class RingPanel {
                 }
             });
         }
-        status(R.string.home_ring_audio_in_app);
+        if (!activity.isPhoneClient()) status(R.string.home_ring_audio_in_app);
     }
 
     private android.widget.Button primaryAction(int label, View.OnClickListener action) {

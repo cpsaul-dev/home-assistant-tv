@@ -1,0 +1,11 @@
+{
+  "domain": "ring_intercom_camera",
+  "name": "Ring Intercom Audio (experimental)",
+  "version": "0.6.0b6",
+  "codeowners": [],
+  "config_flow": false,
+  "dependencies": ["ring", "camera"],
+  "documentation": "https://github.com/cmos486/ring-intercom-video/tree/intercom-handset-audio",
+  "iot_class": "cloud_push",
+  "requirements": []
+}

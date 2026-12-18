@@ -1,0 +1,31 @@
+<resources>
+    <string name="ring_calls">Llamadas del interfono</string>
+    <string name="ring_watch">Conexión del interfono</string>
+    <string name="ring_ready">Esperando llamadas</string>
+    <string name="ring_connecting">Conectando…</string>
+    <string name="ring_answer">Escuchar y hablar</string>
+    <string name="ring_mute">Silenciar micrófono</string>
+    <string name="ring_unmute">Activar micrófono</string>
+    <string name="ring_speaker">Usar altavoz</string>
+    <string name="ring_earpiece">Usar auricular</string>
+    <string name="ring_door">Abrir portal</string>
+    <string name="ring_hang">Colgar</string>
+    <string name="ring_done">Llamada finalizada</string>
+    <string name="ring_enable">Recibir llamadas</string>
+    <string name="ring_disable">Desactivar llamadas</string>
+    <string name="ring_hint">Función experimental. Hogar mantiene una conexión con Home Assistant para avisarte con el móvil bloqueado. El micrófono solo se activa durante la llamada.</string>
+    <string name="ring_missing">Audio no disponible. Comprueba HTTPS y la integración del interfono en Home Assistant.</string>
+    <string name="ring_available">Interfono disponible</string>
+    <string name="ring_permissions">Revisa los permisos de micrófono y notificaciones.</string>
+    <string name="ring_disabled">Avisos desactivados</string>
+    <string name="ring_enabled">Avisos activados en este móvil</string>
+    <string name="ring_failed">Llamada interrumpida. Puedes probar desde Ring.</string>
+    <string name="ring_talking">En conversación</string>
+    <string name="ring_sent">Solicitud de apertura enviada</string>
+    <string name="ring_door_failed">No se pudo confirmar la apertura</string>
+    <string name="ring_finger">Confirma con tu huella para abrir el portal.</string>
+    <string name="ring_retry">Huella no reconocida. Inténtalo otra vez.</string>
+    <string name="ring_incoming">Están llamando al portal</string>
+    <string name="ring_ignore">Descartar</string>
+    <string name="ring_pickup">Contestar</string>
+</resources>

@@ -845,6 +845,7 @@ final class HomeAssistant {
             String state = item.optString("state");
             var attributes = item.optJSONObject("attributes");
             var entry = entries.get(id);
+            if (entry != null && "ring_intercom_camera".equals(entry.optString("platform"))) continue;
             String label = attributes == null ? id : attributes.optString("friendly_name", id);
             String deviceClass = attributes == null ? "" : RoomRegistry.value(attributes, "device_class");
             if (deviceClass.isBlank() && entry != null) {
@@ -927,6 +928,20 @@ final class HomeAssistant {
     void lock(String entityId) throws IOException, org.json.JSONException {
         if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
         request("/api/services/lock/lock", new JSONObject().put("entity_id", entityId).toString());
+    }
+
+    okhttp3.WebSocket ringSocket(okhttp3.WebSocketListener listener) throws IOException {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid session");
+        return RingSocket.connect(server.resolve("/api/websocket").toString(), token, listener);
+    }
+
+    RingLine ringLine(String source) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        refreshRooms();
+        return RingLine.resolve(source, registryEntities, roomRegistry.hidden(),
+                new JSONArray(request("/api/states", null, 4 * 1024 * 1024)));
     }
 
     void openRingDoor(String source, String target) throws IOException, org.json.JSONException {

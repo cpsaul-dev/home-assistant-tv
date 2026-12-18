@@ -691,3 +691,10 @@ Evidencia en Honor 0.3.82. Tras actualizar, 54 búsquedas iniciadas y 54 cerrada
 - [ ] Reiniciar un Streamer con arranque automático y red local activados. Confirmar que arranca sin abrir la aplicación y comprobar el puerto configurado, la disponibilidad de Matter y el túnel.
 - [ ] Repetir con DHCP lento. Examinar los eventos waiting_for_lan, lan_policy_timeout, startup_retry y startup_check_failed. Sin dirección privada tras 30 segundos, comprobar acceso por bucle local. Si la red llega después de aplicar la configuración, puede requerirse reiniciar el servicio para recuperar el acceso LAN.
 - [ ] Detener manualmente durante la espera y comprobar que el servicio no reaparece hasta el siguiente inicio autorizado.
+
+## Hogar 0.3.84 · Llamadas de Ring Intercom Audio
+
+- [x] Instalar la variante opcional en el Streamer. Comprobar HTTP 200 de Core y negociación WebSocket 101 de Matter. Verificar en Estados la relación entre el canal de audio y el evento de timbre de Ring.
+- [x] En emulador Android API 37 y con Home Assistant simulado por HTTPS, recibir el aviso con pantalla apagada y verlo en el bloqueo. Tocar el aviso abre los controles sin iniciar el micrófono. Comprobar audio WebRTC de prueba en ambos sentidos, silencio y colgado. Sin huella registrada la apertura queda bloqueada.
+- [x] Probar cambios de estado parciales, duplicados, eventos caducados, puertas distintas, controles ocultos y audio no disponible. Pasaron 52 pruebas unitarias y lint.
+- [ ] En Honor físico, verificar permisos, entrega en reposo prolongado, conversación con el portal real, salida de sonido, cancelar huella y autenticar con el propietario presente. Verificar con Wi‑Fi y datos móviles.

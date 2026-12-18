@@ -1,0 +1,31 @@
+<resources>
+    <string name="ring_calls">Intercom calls</string>
+    <string name="ring_watch">Intercom connection</string>
+    <string name="ring_ready">Waiting for calls</string>
+    <string name="ring_connecting">Connecting…</string>
+    <string name="ring_answer">Listen and talk</string>
+    <string name="ring_mute">Mute microphone</string>
+    <string name="ring_unmute">Unmute microphone</string>
+    <string name="ring_speaker">Use speaker</string>
+    <string name="ring_earpiece">Use earpiece</string>
+    <string name="ring_door">Open entrance</string>
+    <string name="ring_hang">Hang up</string>
+    <string name="ring_done">Call ended</string>
+    <string name="ring_enable">Receive calls</string>
+    <string name="ring_disable">Disable calls</string>
+    <string name="ring_hint">Experimental. Hogar stays connected to Home Assistant for incoming calls on the lock screen. Microphone access is limited to calls.</string>
+    <string name="ring_missing">Audio unavailable. Check HTTPS and the intercom integration in Home Assistant.</string>
+    <string name="ring_available">Intercom available</string>
+    <string name="ring_permissions">Check microphone and notification permissions.</string>
+    <string name="ring_disabled">Calls disabled</string>
+    <string name="ring_enabled">Calls enabled on this phone</string>
+    <string name="ring_failed">Call interrupted. Try the Ring app.</string>
+    <string name="ring_talking">In call</string>
+    <string name="ring_sent">Opening request sent</string>
+    <string name="ring_door_failed">Could not confirm opening</string>
+    <string name="ring_finger">Use your fingerprint to open the entrance.</string>
+    <string name="ring_retry">Fingerprint not recognized. Try again.</string>
+    <string name="ring_incoming">Someone is at the door</string>
+    <string name="ring_ignore">Dismiss</string>
+    <string name="ring_pickup">Answer</string>
+</resources>

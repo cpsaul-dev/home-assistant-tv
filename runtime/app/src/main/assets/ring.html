@@ -1,0 +1,46 @@
+<!doctype html>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; media-src blob:">
+<audio autoplay></audio>
+<script>
+const audio = document.querySelector("audio");
+const pc = new RTCPeerConnection({iceServers:[],bundlePolicy:"max-bundle"});
+let mic, waiting = [];
+const send = (type,data) => Hogar.signal(JSON.stringify({type,data}));
+const failed = () => send("failed");
+pc.onicecandidate = e => { if(e.candidate) send("candidate",e.candidate.toJSON()); };
+pc.onconnectionstatechange = () => {
+    if(pc.connectionState === "connected") send("connected");
+    if(["disconnected","failed","closed"].includes(pc.connectionState)) failed();
+};
+pc.ontrack = e => {
+    e.track.onended = failed;
+    audio.srcObject = new MediaStream([e.track]);
+    audio.play().catch(failed);
+};
+async function start() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+        mic = stream.getAudioTracks()[0];
+        mic.onended = failed;
+        pc.addTransceiver(mic,{direction:"sendrecv",streams:[stream]});
+        const offer = await pc.createOffer();
+        send("offer",offer.sdp);
+        await pc.setLocalDescription(offer);
+    } catch { failed(); }
+}
+async function receive(raw) {
+    try {
+        const event = JSON.parse(raw);
+        if(event.type === "answer"){
+            await pc.setRemoteDescription({type:"answer",sdp:event.answer});
+            for(const candidate of waiting) await pc.addIceCandidate(candidate);
+            waiting = null;
+        } else if(event.type === "candidate" && event.candidate?.candidate) {
+            if(waiting) waiting.push(event.candidate);
+            else await pc.addIceCandidate(event.candidate);
+        }
+    } catch { failed(); }
+}
+function mute(value) { if(mic) mic.enabled = !value; }
+window.onpagehide = () => { mic?.stop(); pc.close(); };
+</script>

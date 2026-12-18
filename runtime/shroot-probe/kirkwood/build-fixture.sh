@@ -67,6 +67,11 @@ if [[ -n "$asset" ]]; then
     files+=("assets/$asset")
 fi
 
+if [[ "${CASA_RING_AUDIO:-0}" == 1 ]]; then
+    mkdir assets/ring_intercom_camera
+    cp "$project/ring_intercom_camera/"{*.py,manifest.json,LICENSE} assets/ring_intercom_camera/
+    files+=(assets/ring_intercom_camera/*)
+fi
 cp "$project/matter-android-network.cjs" assets/
 files+=(assets/matter-android-network.cjs)
 if [[ -n "$matter" ]]; then
