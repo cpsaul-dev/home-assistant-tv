@@ -1,0 +1,32 @@
+<resources>
+    <string name="welcome_question">¿Ya tienes un servidor Home Assistant?</string>
+    <string name="welcome_existing">Sí, conectar con mi servidor</string>
+    <string name="welcome_install">No, necesito instalar uno</string>
+    <string name="guide_manage">En Ajustes puedes gestionar integraciones y recuperar tarjetas ocultas. Abre Automatizaciones para elegir disparadores, condiciones y acciones de Home Assistant.</string>
+    <string name="guide_mobile">En el menú de tres puntos, elige Editar orden para arrastrar tarjetas. En Ajustes encontrarás Avisos y permisos. Para abrir una puerta, usa la biometría y, si no se confirma la zona Casa, desliza antes.</string>
+    <string name="guide_favorites">En las opciones de la tarjeta puedes marcar favoritos. En Ajustes → Pantalla de inicio puedes recuperar las tarjetas ocultas.</string>
+    <string name="setup_server_title">Instalar Casa Server</string>
+    <string name="setup_server_where">¿Instalar Casa Server en este dispositivo?</string>
+    <string name="setup_server_info">Casa Server 0.2.19 incluye Home Assistant Core, Matter y Shroot. Es una app independiente. Mantén el equipo encendido y conectado para ejecutar las automatizaciones.</string>
+    <string name="setup_server_source">Desde GitHub Releases · casa-server.apk · 923 MiB. Hogar verifica el archivo antes de pedir a Android que lo instale. No requiere root ni Shizuku.</string>
+    <string name="setup_server_requires">Para Google TV Streamer con Android 14 o superior, kernel ARM64 y compatibilidad con aplicaciones ARM de 32 bits. Reserva 10 GiB para la preparación.</string>
+    <string name="setup_server_elsewhere">Abre Hogar en el Google TV Streamer y selecciona «No, necesito instalar uno». Configura Home Assistant y habilita el acceso seguro por HTTPS. Después vuelve aquí y elige «Sí, conectar con mi servidor».</string>
+    <string name="setup_server_unavailable">Este dispositivo no es compatible con el instalador. Puedes usar un Google TV Streamer.</string>
+    <string name="setup_server_space">No hay suficiente espacio. Libera espacio y vuelve a intentarlo.</string>
+    <string name="setup_server_download">Descargar en este dispositivo</string>
+    <string name="setup_server_progress">Descargando Casa Server · %1$d %%</string>
+    <string name="setup_server_keep">Mantén esta pantalla abierta. Al volver atrás se cancela la descarga.</string>
+    <string name="setup_server_failed">La descarga falló o el archivo no superó la verificación. Comprueba la conexión y el espacio disponible.</string>
+    <string name="setup_server_verified">Archivo verificado. Android te pedirá confirmar la instalación. Si solicita permiso para esta fuente, puedes revocarlo después.</string>
+    <string name="setup_server_install">Instalar Casa Server</string>
+    <string name="setup_server_denied">Android no permitió abrir el instalador. Comprueba los permisos de instalación de Hogar.</string>
+    <string name="setup_server_conflict">Ya hay una instalación que Hogar no puede verificar. Comprueba su origen y conserva tus datos antes de cambiarla.</string>
+    <string name="setup_server_after">Después de instalar</string>
+    <string name="setup_server_steps">En Casa Server, elige Servidor → Iniciar servidor. Espera al primer arranque y pulsa Servidor → Abrir Home Assistant. Crea tu cuenta, vuelve al panel de Casa Server y pulsa Vincular con Hogar. Inicia sesión en Hogar.</string>
+    <string name="setup_server_already">Casa Server ya está instalado</string>
+    <string name="setup_server_old">Abre Casa Server y configura Home Assistant. Si tu versión no ofrece vinculación, vuelve a Hogar para conectar con el servidor existente.</string>
+    <string name="setup_server_privacy">La configuración y las cuentas se guardan en Casa Server. Hogar solo recibe el puerto local al vincular. Los servicios externos requieren su propia configuración.</string>
+    <string name="server_project">Ver proyecto y guía en GitHub</string>
+    <string name="server_project_qr">Escanea el código para consultar el documento desde el móvil.</string>
+    <string name="home_privacy">Política de privacidad</string>
+</resources>

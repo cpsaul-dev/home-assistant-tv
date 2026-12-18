@@ -152,7 +152,7 @@ final class PowerCard {
         this.connected = connected;
         this.quickHome = quickHome;
         light = device.id().startsWith("light.");
-        dialog = new Dialog(activity);
+        dialog = new CardReturn(activity,device.id());
         panel = new NordicPanel(activity, light ? R.string.power_light
                 : device.outlet() ? R.string.power_outlet : R.string.power_switch, true, quickHome);
         panel.heading.setText(device.label());
@@ -194,7 +194,7 @@ final class PowerCard {
     }
 
     void show() {
-        observation = connection.cachedPowerDevice(device.id());
+        observation = connection.cachedDevice(device.id());
         if (observation != null) {
             render();
             panel.showCompactDialog(dialog);
@@ -272,24 +272,7 @@ final class PowerCard {
         brightness.setMin(1);
         brightness.setMax(100);
         brightness.setKeyProgressIncrement(5);
-        var track = visuals.shape(visuals.border, 3, Color.TRANSPARENT);
-        var level = new android.graphics.drawable.ClipDrawable(
-                visuals.shape(HomeVisual.LIGHT_WARM, 3, Color.TRANSPARENT),
-                Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
-        var progress = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{track, level});
-        progress.setId(0, android.R.id.background);
-        progress.setId(1, android.R.id.progress);
-        for (int i = 0; i < progress.getNumberOfLayers(); i++) {
-            progress.setLayerHeight(i, HomeVisual.dp(activity, 4));
-            progress.setLayerGravity(i, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
-        }
-        brightness.setProgressDrawable(progress);
-        var thumb = visuals.shape(visuals.primary, HomeVisual.PILL_RADIUS, visuals.surface);
-        int diameter = HomeVisual.dp(activity, 18);
-        thumb.setSize(diameter, diameter);
-        brightness.setThumb(thumb);
-        brightness.setThumbOffset(diameter / 2);
-        brightness.setPaddingRelative(inset, 0, inset, 0);
+        visuals.styleSlider(brightness,HomeVisual.LIGHT_WARM,visuals.primary,inset);
         brightness.setContentDescription(activity.getText(R.string.power_brightness));
         brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {

@@ -12,6 +12,24 @@ import org.json.JSONObject;
 import org.junit.Test;
 
 public class RobotVacuumTest {
+    @Test public void resumeContinuesOnlyThePausedCleaning() throws Exception {
+        var vacuum = new JSONObject().put("state","paused")
+                .put("attributes",new JSONObject().put("supported_features",8192));
+        var resume = RobotVacuum.Command.RESUME;
+        assertTrue(resume.supported(vacuum));
+        assertTrue(resume.available(vacuum));
+        assertEquals("start",resume.service);
+        assertFalse(RobotVacuum.Command.PAUSE.available(vacuum));
+        for (String state : List.of("cleaning","docked","returning","idle","unavailable","unknown")) {
+            assertFalse(resume.available(vacuum.put("state",state)));
+        }
+        vacuum.put("state","docked").getJSONObject("attributes").put("vacuum_state","paused");
+        assertTrue(resume.available(vacuum));
+        vacuum.getJSONObject("attributes").put("vacuum_state","washing_paused");
+        assertFalse(resume.available(vacuum));
+        assertTrue(RobotVacuum.washingPaused(vacuum,new JSONObject().put("state","4")));
+    }
+
     @Test public void actualCleaningWinsOverStaleDockFlags() throws Exception {
         var vacuum = new JSONObject("""
                 {"state":"docked","attributes":{"vacuum_state":"Sweeping and mopping",

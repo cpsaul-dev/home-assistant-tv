@@ -52,7 +52,7 @@ final class KettleSheet {
     private int statusMessage;
     private int connectionLabel;
 
-    KettleSheet(HomeActivity activity, Dialog dialog, boolean fullPage, BiConsumer<Kettle.Control, Object> change) {
+    KettleSheet(HomeActivity activity, Dialog dialog, boolean fullPage, String label, BiConsumer<Kettle.Control, Object> change) {
         this.activity = activity;
         visual = HomeVisual.cream(activity);
         this.dialog = dialog;
@@ -74,6 +74,7 @@ final class KettleSheet {
         scroll.addView(body);
 
         TextView title = text(R.string.kettle_sheet_title, HomeVisual.TITLE_SP, false);
+        if (label != null && !label.isBlank()) title.setText(label);
         title.setTypeface(HomeVisual.DISPLAY);
         ViewCompat.setAccessibilityHeading(title, true);
         centered(body, title, 0);

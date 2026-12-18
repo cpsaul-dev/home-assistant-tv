@@ -44,7 +44,7 @@ final class RingPanel {
     }
 
     void show(Consumer<HomeAssistant.Camera> openCamera, Runnable configureCard) {
-        var dialog = fullPage ? MobileDevicePage.dialog(activity) : new Dialog(activity);
+        var dialog = new CardReturn(activity, activity, device.id(), fullPage);
         panel.showDeviceBattery(ring.battery());
         if (ring.camera().isEmpty()) {
             showAudioAccess();

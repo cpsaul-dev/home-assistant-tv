@@ -14,6 +14,7 @@ import org.json.JSONObject;
 final class RobotVacuum {
     enum Command {
         START("start", 8192),
+        RESUME("start", 8192),
         PAUSE("pause", 4),
         DOCK("return_to_base", 16),
         LOCATE("locate", 512),
@@ -36,6 +37,7 @@ final class RobotVacuum {
             String activity = activityState(state, null);
             if (activity.isBlank() || "unavailable".equals(activity) || "unknown".equals(activity)) return false;
             return switch (this) {
+                case RESUME -> "paused".equals(activity) && !washingPaused(state,null);
                 case START -> !isCleaning(activity) && !"washing".equals(activity) && !"drying".equals(activity);
                 case PAUSE -> isCleaning(activity) || "returning".equals(activity);
                 case DOCK -> !List.of("docked", "charging", "charged").contains(activity) && !"returning".equals(activity)
@@ -339,8 +341,7 @@ final class RobotVacuum {
         if (!active.isEmpty()) return active;
         if ("drying".equals(reported) || attributes.optBoolean("drying")
                 || List.of("drying", "2").contains(base)) return "drying";
-        if ("washing_paused".equals(reported) || attributes.optBoolean("washing_paused")
-                || List.of("paused", "4").contains(base)) return "paused";
+        if (washingPaused(vacuum,station)) return "paused";
         if ("washing".equals(reported) || attributes.optBoolean("washing")
                 || List.of("washing", "1").contains(base)) return "washing";
         if (attributes.optBoolean("returning_to_wash") || attributes.optBoolean("returning")
@@ -351,6 +352,14 @@ final class RobotVacuum {
         if ("charging".equals(reported) || attributes.optBoolean("charging")) return "charging";
         if ("docked".equals(state) || attributes.optBoolean("docked")) return "docked";
         return state;
+    }
+
+    static boolean washingPaused(JSONObject vacuum, JSONObject station) {
+        var attributes = Kettle.attributes(vacuum);
+        return "washing_paused".equals(statusKey(attributes.optString("vacuum_state")))
+                || attributes.optBoolean("washing_paused")
+                || station != null && Kettle.available(station)
+                && List.of("paused","4").contains(statusKey(station.optString("state")));
     }
 
     static boolean isCleaning(String activity) {

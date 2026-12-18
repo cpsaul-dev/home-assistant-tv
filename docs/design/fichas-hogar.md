@@ -22,3 +22,15 @@ En Ajustar audio, «Grabar muestra (5 s)» es una acción secundaria independien
 En las llamadas de interfono, Hablar o Silenciar, Altavoz y Colgar comparten fila. Abrir puerta queda separado. Mejorar voz se configura en Ajustes. La ayuda permanece fuera de la llamada activa. Ajustar audio prioriza la calibración y agrupa la grabación bajo Diagnóstico de audio.
 
 En móvil con Android 11 o posterior, la cerradura y el interfono de audio comparten gestos. Mantener pulsado abre la ficha. Con una acción rápida de apertura configurada, un toque pide confirmarla y dos toques pasan directamente a la biometría en Casa. Fuera o si la ubicación es incierta, ambos gestos exigen deslizar antes de la biometría. Si se elige Detalles se abre la ficha. Contestar nunca autoriza la puerta.
+
+## Regreso a la tarjeta de Inicio
+
+Al cerrar una ficha de dispositivo, CardReturn busca la tarjeta visible por su identificador, incluso tras una actualización de la cuadrícula. La superficie se desplaza y encoge en un único movimiento de 240 ms, con escala uniforme y recorte redondeado. Respeta las animaciones desactivadas. El cierre es inmediato si falta el origen, está recortado o ha salido de pantalla. Una llamada entrante no nace en una tarjeta y conserva su propio cierre.
+
+## Entidades generales y controles graduables
+
+Se usa el dominio y la clase de dispositivo publicados por Home Assistant. La tarjeta conserva su lugar en la cuadrícula. Dentro de la ficha el pictograma precede al estado y solo se presenta el selector si existen capacidades, una lectura numérica y un rango válido. Ventilación usa los niveles anunciados y separa apagar de regular. Cortinas y persianas utilizan el porcentaje abierto y las acciones disponibles. Los reproductores convierten el volumen normalizado a porcentaje. Climatización y agua muestran consigna y temperatura actual cuando se conocen. Los sensores no accionables muestran su estado.
+
+El control de persianas se limita a toldos, persianas, estores y cortinas identificados por su clase. No se asigna a un acceso, una válvula, una alarma ni a un mecanismo sin identificar. Los avisos de CO y CO₂ conservan el símbolo químico.
+
+La guía de alta comienza preguntando si ya existe un servidor. La consulta del proyecto y la descarga de la aplicación independiente son acciones distintas. Desde Acerca de se accede a privacidad.

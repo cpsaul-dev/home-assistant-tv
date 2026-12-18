@@ -3,7 +3,7 @@
     <string name="about">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="home">Home</string>
-    <string name="welcome_home">Welcome to your smart home</string>
+    <string name="welcome_home">Welcome to Home</string>
     <string name="home_favorites">Favorite devices</string>
     <string name="home_assistant_connected">Home Assistant connected</string>
     <string name="home_edit_categories">Edit device categories</string>
@@ -24,9 +24,9 @@
     <string name="setup_install_needs">A compatible 64-bit Android device and 5 GB of free space. Zigbee needs a compatible coordinator. The Google TV Streamer can act as a Thread border router. Matter is set up separately.</string>
     <string name="setup_install_software">Home Assistant, Shroot and Shizuku. Android will ask for permission during setup.</string>
     <string name="setup_install_data">Home looks for devices on your network and saves diagnostics on this device. You choose whether to export them.</string>
-    <string name="setup_pair_needs">A configured Home Assistant server you can reach from this device.</string>
-    <string name="setup_pair_software">You use the Home client. Your server stays where it is.</string>
-    <string name="setup_pair_data">Home looks for your server on the network. Connection details and diagnostics stay on this device.</string>
+    <string name="setup_pair_needs">A running Home Assistant server and an account to sign in.</string>
+    <string name="setup_pair_software">Home will look for the server on your network. You can also enter its HTTPS address. Your server stays where it is.</string>
+    <string name="setup_pair_data">The address, protected session and a copy of the dashboard are saved locally. Optional permissions are requested when you enable each feature.</string>
     <string name="setup_discover">Your network</string>
     <string name="pair_existing">Connect to an existing Home Assistant</string>
     <string name="setup_final">Your home is ready</string>
@@ -46,7 +46,7 @@
     <string name="server_unavailable">Home Assistant is not responding.</string>
     <string name="home_web_panel">Home Assistant web dashboard</string>
     <string name="device_readonly">%1$s · %2$s (read only)</string>
-    <string name="server_app_missing">Install Home Runtime Server to manage a server on this device.</string>
+    <string name="server_app_missing">Open Casa Server on the device where you installed it.</string>
     <string name="devices_section">Devices</string>
     <string name="home_unavailable_devices">Unavailable devices</string>
     <string name="retry_connection">Retry connection</string>
@@ -173,7 +173,7 @@
     <string name="home_finish_editing">Finish editing</string>
     <string name="home_edit_order">Edit order</string>
     <string name="home_edit_drag_hint">Hold and drag a tile to move it.</string>
-    <string name="casa_credits">Designed by Saúl Castellano Pacheco\nBuilt with Codex by OpenAI\n\nCasa source code is licensed under the European Union Public Licence (EUPL-1.2).\nCasa is an independent, unofficial project for Home Assistant.</string>
+    <string name="casa_credits">Home is an independent, unofficial client for Home Assistant. The code is licensed under the European Union Public Licence (EUPL-1.2).</string>
     <string name="third_party_notices">Casa Server component licenses</string>
     <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server and Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
     <string name="reload_matter">Reload Matter</string>
@@ -312,9 +312,9 @@
     <string name="home_guide_rooms_tv">At the left edge, press ← for Rooms and → to return. Hold OK on a room or All to edit rooms.</string>
     <string name="home_guide_rooms_tablet">Open Rooms from the left edge. Touch and hold a room or All to edit rooms.</string>
     <string name="home_guide_rooms_phone">Swipe right from the middle of the left edge to open Rooms. Tap outside to close it. Touch and hold a room to edit.</string>
-    <string name="home_guide_tiles_tv">Press and hold OK on a tile for its options. Use the categories under Devices to filter the dashboard.</string>
-    <string name="home_guide_tiles_touch">Touch and hold a tile for its options. Use the categories under Devices to filter the dashboard.</string>
-    <string name="home_guide_add_device">Use + to add a device or manage integrations.</string>
+    <string name="home_guide_tiles_tv">Use the arrows and OK to select. Hold OK for details or options. Categories filter the dashboard.</string>
+    <string name="home_guide_tiles_touch">Tap a light or plug to switch it. Touch and hold for details or the configured quick action.</string>
+    <string name="home_guide_add_device">Use + to add Zigbee, Matter or Bluetooth devices and create light groups.</string>
     <string name="home_guide_skip">Skip guide</string>
     <string name="home_guide_next">Next</string>
     <string name="home_guide_done">Done</string>
@@ -342,7 +342,7 @@
 
     <string name="home_room_custom">Custom room</string>
     <string name="nfc_confirm_scan">Ask before running this automation</string>
-    <string name="home_guide_add_device_phone">Tap + to add a device or manage integrations.</string>
+    <string name="home_guide_add_device_phone">Tap + to add Zigbee, Matter or Bluetooth devices and create light groups.</string>
     <string name="automation_add_trigger_action" translatable="false">+ %1$s</string>
     <string name="automation_add_trigger">Add trigger</string>
     <string name="automation_device_trigger">Device trigger</string>

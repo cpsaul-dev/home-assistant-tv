@@ -523,11 +523,17 @@ public class HomeActivity extends ComponentActivity {
         }
         NordicPanel panel = new NordicPanel(this, R.string.welcome_home, true);
         panel.welcomeSpacing();
-        Button connect = panel.action(R.string.pair_existing,
+        panel.status().setText(R.string.welcome_question);
+        Button connect = panel.action(R.string.welcome_existing,
                 view -> SetupGuide.confirm(this, false, this::showWelcome, this::discoverExisting));
+        panel.action(R.string.welcome_install, view -> offerServer());
         panel.action(R.string.about, view -> showAbout(this::showWelcome));
         panel.show();
         connect.requestFocus();
+    }
+
+    private void offerServer() {
+        serverEntry.launch(new Intent(this,ServerSetupActivity.class));
     }
 
     private void discoverExisting() {
@@ -576,19 +582,21 @@ public class HomeActivity extends ComponentActivity {
         var packages = getPackageManager();
         var action = "org.homeruntime.tv.OPEN_SERVER_SETTINGS";
         for (String provider : new String[]{SERVER_PACKAGE, IN_APP_RUNTIME_PACKAGE}) {
-            if (!trustedServerProvider(packages, provider)) continue;
+            if (!trustedServerProvider(this, provider)) continue;
             var intent = new Intent(action).setPackage(provider);
             if (intent.resolveActivity(packages) != null) return intent;
         }
         throw new ActivityNotFoundException();
     }
 
-    private boolean trustedServerProvider(android.content.pm.PackageManager packages, String provider) {
-        if (packages.checkSignatures(getPackageName(), provider)
+    static boolean trustedServerProvider(android.app.Activity host, String provider) {
+        var packages = host.getPackageManager();
+        String client = host.getPackageName();
+        if (packages.checkSignatures(client, provider)
                 == android.content.pm.PackageManager.SIGNATURE_MATCH) return true;
         if (!IN_APP_RUNTIME_PACKAGE.equals(provider) || android.os.Build.VERSION.SDK_INT < 28) return false;
         try {
-            var localSigning = packages.getPackageInfo(getPackageName(),
+            var localSigning = packages.getPackageInfo(client,
                     android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES).signingInfo;
             if (localSigning == null || localSigning.hasMultipleSigners()) return false;
             for (var certificate : localSigning.getSigningCertificateHistory()) {
@@ -987,6 +995,9 @@ public class HomeActivity extends ComponentActivity {
         }
         steps.add(new GuideStep(devicePanel.addGuideAnchor(), R.string.home_add_device,
                 phone ? R.string.home_guide_add_device_phone : R.string.home_guide_add_device));
+        steps.add(new GuideStep(devicePanel.settingsGuideAnchor(),R.string.home_automations,R.string.guide_manage));
+        if (phone) steps.add(new GuideStep(devicePanel.settingsGuideAnchor(),R.string.settings_alerts,R.string.guide_mobile));
+        if (target != null) steps.add(new GuideStep(target,R.string.home_favorites,R.string.guide_favorites));
         showGuideStep(steps, 0);
     }
 
@@ -1205,6 +1216,8 @@ public class HomeActivity extends ComponentActivity {
             // The installed package normally provides its version through PackageManager.
         }
         panel.status().setText(R.string.casa_credits);
+        panel.action(R.string.home_privacy, view -> ServerSetupActivity.document(this,
+                "https://github.com/cpsaul-dev/home-assistant-tv/blob/main/docs/privacidad.md", R.string.home_privacy));
         panel.action(R.string.third_party_notices, view -> showInformation(
                 getText(R.string.third_party_notices), getText(R.string.third_party_summary)));
         var close = panel.action(R.string.setup_guide_back, view -> back.run());
@@ -1297,7 +1310,14 @@ public class HomeActivity extends ComponentActivity {
         if (device.ring() != null || device.smoke() || HomeAssistant.isLock(id)
                 || id.startsWith("alarm_control_panel.")) return Category.SECURITY;
         if (id.startsWith("device_tracker.") || id.startsWith("person.")) return Category.PRESENCE;
-        if (id.startsWith("binary_sensor.")) return Category.CLIMATE;
+        if (id.startsWith("binary_sensor.")) {
+            return switch (device.deviceClass()) {
+                case "door","window","opening","motion","garage_door","moisture","gas" -> Category.SECURITY;
+                case "presence","occupancy" -> Category.PRESENCE;
+                default -> Category.CLIMATE;
+            };
+        }
+        if (id.startsWith("climate.") || id.startsWith("humidifier.") || id.startsWith("fan.")) return Category.CLIMATE;
         return Category.ACCESSORIES;
     }
 
@@ -2288,12 +2308,22 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void showInformation(CharSequence title, CharSequence message) {
-        var dialog = new android.app.Dialog(this);
+        showInformation(title,message,null);
+    }
+
+    private void showInformation(CharSequence title, CharSequence message,String source) {
+        var dialog = source == null ? new android.app.Dialog(this) : new CardReturn(this,source);
         var panel = new NordicPanel(this, R.string.home_settings, true);
         panel.heading.setText(title);
-        panel.status().setText(message);
-        panel.action(R.string.close, view -> dialog.dismiss());
-        panel.showDialog(dialog);
+        if (source != null) {
+            panel.compactStatus(R.drawable.ic_home_smoke).setText(message);
+            if (!isPhoneClient()) panel.compactAction(panel.content,R.string.close,v -> dialog.dismiss());
+            panel.showCompactDialog(dialog);
+        } else {
+            panel.status().setText(message);
+            panel.action(R.string.close, view -> dialog.dismiss());
+            panel.showDialog(dialog);
+        }
     }
 
     private void networkSetup() {
@@ -2477,7 +2507,10 @@ public class HomeActivity extends ComponentActivity {
         else if (settings.getBoolean("local_ready", false)) backAction = this::showLocalHome;
         else backAction = this::showWelcome;
         NordicPanel form = new NordicPanel(this, R.string.connection, true);
-        if (noServerFound) form.status().setText(R.string.home_search_no_server);
+        if (noServerFound) {
+            form.status().setText(R.string.home_search_no_server);
+            if (onboarding) form.action(R.string.setup_server_title,view -> offerServer());
+        }
         if (suggestedAddress.startsWith("http://") && !suggestedAddress.startsWith("http://127.0.0.1:")) {
             form.status().setText(R.string.ha_invalid_url);
         }
@@ -2654,7 +2687,7 @@ public class HomeActivity extends ComponentActivity {
         }, "home-runtime-pairing").start();
     }
 
-    private static android.graphics.Bitmap pairingQr(String url) throws com.google.zxing.WriterException {
+    static android.graphics.Bitmap pairingQr(String url) throws com.google.zxing.WriterException {
         var matrix = new com.google.zxing.qrcode.QRCodeWriter().encode(url,
                 com.google.zxing.BarcodeFormat.QR_CODE, 448, 448);
         int width = matrix.getWidth();
@@ -3024,7 +3057,7 @@ public class HomeActivity extends ComponentActivity {
                 selectDevice(device);
                 return;
             }
-            doorCheck.begin(this,connection,worker,action == CardQuickAction.RING_OPEN ?
+            doorCheck.begin(this,connection,worker,device.id(),action == CardQuickAction.RING_OPEN ?
                     R.string.ring_door : action.label,device.label(),!twice,() -> {
                 if (!sameOpening(connection,scope) || lockCommandRunning) return;
                 verifyDoor(device,action == CardQuickAction.RING_OPEN ? R.string.ring_door : action.label,() -> {
@@ -3416,7 +3449,7 @@ public class HomeActivity extends ComponentActivity {
     private void selectDevice(HomeAssistant.Device device) {
         if (device.ring() != null) {
             if (isPhoneClient() && device.ring().camera().isEmpty()) {
-                startActivity(new Intent(this,RingCallActivity.class).putExtra("source",device.id())
+                CardReturn.launchIntercom(this,new Intent(this,RingCallActivity.class).putExtra("source",device.id())
                         .putExtra("label",device.label()).putExtra("battery",device.ring().battery())
                         .putExtra("scope",dashboardScope()));
                 return;
@@ -3426,7 +3459,7 @@ public class HomeActivity extends ComponentActivity {
             return;
         }
         if (device.smoke()) {
-            showInformation(device.label(), getText(smokeState(device.state())));
+            showInformation(device.label(), getText(smokeState(device.state())),device.id());
             return;
         }
         if (RobotVacuum.supports(device.id())) {
@@ -3450,7 +3483,13 @@ public class HomeActivity extends ComponentActivity {
             else showPowerDetails(device, null);
             return;
         }
-        if (!HomeAssistant.isLock(device.id())) return;
+        if (!HomeAssistant.isLock(device.id())) {
+            var current = assistant;
+            if (current != null) ApplianceCard.show(this,current,device,deviceControls,isQuickHome(),() -> {
+                if (assistant == current && entityGrid != null && entityGrid.isAttachedToWindow()) refreshDevices();
+            });
+            return;
+        }
         HomeAssistant connection = assistant;
         View grid = entityGrid;
         if (connection == null || loadingLockDetails || lockCommandRunning
@@ -3486,7 +3525,7 @@ public class HomeActivity extends ComponentActivity {
             return;
         }
         status.setText("");
-        var dialog = new android.app.Dialog(this);
+        var dialog = new CardReturn(this,device.id());
         var panel = new NordicPanel(this, R.string.home_device_lock, true, isQuickHome());
         panel.heading.setText(device.label());
         panel.showLockStatus(state);

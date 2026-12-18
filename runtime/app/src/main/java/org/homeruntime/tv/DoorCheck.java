@@ -22,6 +22,10 @@ final class DoorCheck {
     }
 
     void begin(Activity host, HomeAssistant server, Executor worker, int title, String label, boolean preview, Runnable verify) {
+        begin(host,server,worker,null,title,label,preview,verify);
+    }
+
+    void begin(Activity host, HomeAssistant server, Executor worker, String source, int title, String label, boolean preview, Runnable verify) {
         if (pending != null || dialog != null || host.isFinishing() || host.isDestroyed()) return;
         var request = new CancellationSignal();
         pending = request;
@@ -30,7 +34,7 @@ final class DoorCheck {
             cancel();
             if (host.isFinishing() || host.isDestroyed()) return;
             if (inside && !preview) { verify.run(); return; }
-            var sheet = new Dialog(host);
+            var sheet = source != null && host instanceof HomeActivity home ? new CardReturn(home,source) : new Dialog(host);
             dialog = sheet;
             var panel = new NordicPanel(host,title,true);
             panel.heading.setText(label);

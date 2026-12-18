@@ -1,0 +1,1094 @@
+[
+  {
+    "entity_id": "air_quality.demo_air_quality_home",
+    "state": "14",
+    "attributes": {
+      "unit_of_measurement": "μg/m³",
+      "friendly_name": "Demo Air Quality Home"
+    }
+  },
+  {
+    "entity_id": "air_quality.demo_air_quality_office",
+    "state": "4",
+    "attributes": {
+      "unit_of_measurement": "μg/m³",
+      "friendly_name": "Demo Air Quality Office"
+    }
+  },
+  {
+    "entity_id": "alarm_control_panel.security",
+    "state": "disarmed",
+    "attributes": {
+      "friendly_name": "Security",
+      "supported_features": 63
+    }
+  },
+  {
+    "entity_id": "binary_sensor.basement_floor_wet",
+    "state": "off",
+    "attributes": {
+      "device_class": "moisture",
+      "friendly_name": "Basement Floor Wet"
+    }
+  },
+  {
+    "entity_id": "binary_sensor.movement_backyard",
+    "state": "on",
+    "attributes": {
+      "device_class": "motion",
+      "friendly_name": "Movement Backyard"
+    }
+  },
+  {
+    "entity_id": "binary_sensor.outside_temperature_battery_charging",
+    "state": "off",
+    "attributes": {
+      "device_class": "battery_charging",
+      "friendly_name": "Outside Temperature Battery Charging"
+    }
+  },
+  {
+    "entity_id": "button.push",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Push"
+    }
+  },
+  {
+    "entity_id": "calendar.calendar_1",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Calendar 1"
+    }
+  },
+  {
+    "entity_id": "calendar.calendar_2",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Calendar 2"
+    }
+  },
+  {
+    "entity_id": "camera.demo_camera",
+    "state": "streaming",
+    "attributes": {
+      "friendly_name": "Demo camera",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "camera.demo_camera_png",
+    "state": "streaming",
+    "attributes": {
+      "friendly_name": "Demo camera png",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "camera.demo_camera_without_stream",
+    "state": "streaming",
+    "attributes": {
+      "friendly_name": "Demo camera without stream",
+      "supported_features": 1
+    }
+  },
+  {
+    "entity_id": "climate.ecobee",
+    "state": "heat_cool",
+    "attributes": {
+      "hvac_modes": [
+        "off",
+        "cool",
+        "heat_cool",
+        "auto",
+        "dry",
+        "fan_only"
+      ],
+      "current_temperature": 23,
+      "friendly_name": "Ecobee",
+      "supported_features": 442
+    }
+  },
+  {
+    "entity_id": "climate.heatpump",
+    "state": "heat",
+    "attributes": {
+      "hvac_modes": [
+        "heat",
+        "off"
+      ],
+      "current_temperature": 25.0,
+      "temperature": 20.0,
+      "friendly_name": "HeatPump",
+      "supported_features": 385
+    }
+  },
+  {
+    "entity_id": "climate.hvac",
+    "state": "cool",
+    "attributes": {
+      "hvac_modes": [
+        "off",
+        "heat",
+        "cool",
+        "auto",
+        "dry",
+        "fan_only"
+      ],
+      "current_temperature": 22,
+      "temperature": 21,
+      "humidity": 67.4,
+      "friendly_name": "Hvac",
+      "supported_features": 943
+    }
+  },
+  {
+    "entity_id": "conversation.home_assistant",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Home Assistant",
+      "supported_features": 1
+    }
+  },
+  {
+    "entity_id": "cover.bedroom_curtains",
+    "state": "open",
+    "attributes": {
+      "current_position": 40,
+      "device_class": "curtain",
+      "friendly_name": "Bedroom Curtains",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "cover.front_gate",
+    "state": "closed",
+    "attributes": {
+      "device_class": "gate",
+      "friendly_name": "Front Gate",
+      "supported_features": 11
+    }
+  },
+  {
+    "entity_id": "cover.garage_door",
+    "state": "closed",
+    "attributes": {
+      "device_class": "garage",
+      "friendly_name": "Garage Door",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "cover.hall_window",
+    "state": "open",
+    "attributes": {
+      "current_position": 10,
+      "device_class": "shutter",
+      "friendly_name": "Hall Window",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "cover.kitchen_window",
+    "state": "closed",
+    "attributes": {
+      "friendly_name": "Kitchen Window",
+      "supported_features": 11
+    }
+  },
+  {
+    "entity_id": "cover.living_room_window",
+    "state": "open",
+    "attributes": {
+      "current_position": 70,
+      "device_class": "blind",
+      "friendly_name": "Living Room Window",
+      "supported_features": 511
+    }
+  },
+  {
+    "entity_id": "cover.office_blind",
+    "state": "open",
+    "attributes": {
+      "current_position": 100,
+      "device_class": "blind",
+      "friendly_name": "Office Blind",
+      "supported_features": 255
+    }
+  },
+  {
+    "entity_id": "cover.pergola_roof",
+    "state": "open",
+    "attributes": {
+      "device_class": "awning",
+      "friendly_name": "Pergola Roof",
+      "supported_features": 240
+    }
+  },
+  {
+    "entity_id": "date.date",
+    "state": "2020-01-01",
+    "attributes": {
+      "friendly_name": "Date"
+    }
+  },
+  {
+    "entity_id": "datetime.date_and_time",
+    "state": "2020-01-01T12:00:00+00:00",
+    "attributes": {
+      "friendly_name": "Date and Time"
+    }
+  },
+  {
+    "entity_id": "device_tracker.demo_anne_therese",
+    "state": "not_home",
+    "attributes": {
+      "friendly_name": "Anne Therese"
+    }
+  },
+  {
+    "entity_id": "device_tracker.demo_home_boy",
+    "state": "not_home",
+    "attributes": {
+      "friendly_name": "Home Boy"
+    }
+  },
+  {
+    "entity_id": "device_tracker.demo_paulus",
+    "state": "not_home",
+    "attributes": {
+      "friendly_name": "Paulus"
+    }
+  },
+  {
+    "entity_id": "event.backup_automatic_backup",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Backup Automatic backup"
+    }
+  },
+  {
+    "entity_id": "event.push_button_press",
+    "state": "unknown",
+    "attributes": {
+      "device_class": "button",
+      "friendly_name": "Push Button press"
+    }
+  },
+  {
+    "entity_id": "fan.ceiling_fan",
+    "state": "off",
+    "attributes": {
+      "percentage": null,
+      "friendly_name": "Ceiling Fan",
+      "supported_features": 49
+    }
+  },
+  {
+    "entity_id": "fan.living_room_fan",
+    "state": "off",
+    "attributes": {
+      "percentage": null,
+      "friendly_name": "Living Room Fan",
+      "supported_features": 55
+    }
+  },
+  {
+    "entity_id": "fan.percentage_full_fan",
+    "state": "off",
+    "attributes": {
+      "percentage": null,
+      "friendly_name": "Percentage Full Fan",
+      "supported_features": 55
+    }
+  },
+  {
+    "entity_id": "fan.percentage_limited_fan",
+    "state": "off",
+    "attributes": {
+      "percentage": null,
+      "friendly_name": "Percentage Limited Fan",
+      "supported_features": 49
+    }
+  },
+  {
+    "entity_id": "fan.preset_only_limited_fan",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Preset Only Limited Fan",
+      "supported_features": 56
+    }
+  },
+  {
+    "entity_id": "geo_location.cyclone",
+    "state": "40.8",
+    "attributes": {
+      "unit_of_measurement": "km",
+      "friendly_name": "Cyclone"
+    }
+  },
+  {
+    "entity_id": "geo_location.thunderstorm",
+    "state": "7.2",
+    "attributes": {
+      "unit_of_measurement": "km",
+      "friendly_name": "Thunderstorm"
+    }
+  },
+  {
+    "entity_id": "humidifier.dehumidifier",
+    "state": "on",
+    "attributes": {
+      "humidity": 54.2,
+      "device_class": "dehumidifier",
+      "friendly_name": "Dehumidifier",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "humidifier.humidifier",
+    "state": "on",
+    "attributes": {
+      "humidity": 65,
+      "device_class": "humidifier",
+      "friendly_name": "Humidifier",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "humidifier.hygrostat",
+    "state": "on",
+    "attributes": {
+      "humidity": 50,
+      "friendly_name": "Hygrostat",
+      "supported_features": 1
+    }
+  },
+  {
+    "entity_id": "image_processing.demo_face",
+    "state": "Hans",
+    "attributes": {
+      "device_class": "face",
+      "friendly_name": "Demo Face"
+    }
+  },
+  {
+    "entity_id": "lawn_mower.my_lawn_mower",
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "My Lawn Mower",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "light.bed_light",
+    "state": "off",
+    "attributes": {
+      "supported_color_modes": [
+        "color_temp",
+        "hs"
+      ],
+      "brightness": null,
+      "friendly_name": "Bed Light",
+      "supported_features": 4
+    }
+  },
+  {
+    "entity_id": "light.ceiling_lights",
+    "state": "on",
+    "attributes": {
+      "supported_color_modes": [
+        "color_temp",
+        "hs"
+      ],
+      "brightness": 180,
+      "friendly_name": "Ceiling Lights",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "light.entrance_color_white_lights",
+    "state": "on",
+    "attributes": {
+      "supported_color_modes": [
+        "hs",
+        "white"
+      ],
+      "brightness": 180,
+      "friendly_name": "Entrance Color + White Lights",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "light.kitchen_lights",
+    "state": "on",
+    "attributes": {
+      "supported_color_modes": [
+        "color_temp",
+        "hs"
+      ],
+      "brightness": 180,
+      "friendly_name": "Kitchen Lights",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "light.living_room_rgbww_lights",
+    "state": "on",
+    "attributes": {
+      "supported_color_modes": [
+        "rgbww"
+      ],
+      "brightness": 180,
+      "friendly_name": "Living Room RGBWW Lights",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "light.office_rgbw_lights",
+    "state": "on",
+    "attributes": {
+      "supported_color_modes": [
+        "rgbw"
+      ],
+      "brightness": 180,
+      "friendly_name": "Office RGBW Lights",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "lock.front_door",
+    "state": "locked",
+    "attributes": {
+      "friendly_name": "Front Door",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "lock.kitchen_door",
+    "state": "unlocked",
+    "attributes": {
+      "friendly_name": "Kitchen Door",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "lock.openable_lock",
+    "state": "locked",
+    "attributes": {
+      "friendly_name": "Openable Lock",
+      "supported_features": 1
+    }
+  },
+  {
+    "entity_id": "lock.poorly_installed_door",
+    "state": "unlocked",
+    "attributes": {
+      "friendly_name": "Poorly Installed Door",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "media_player.bedroom",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Bedroom",
+      "supported_features": 119695
+    }
+  },
+  {
+    "entity_id": "media_player.browse",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Browse",
+      "supported_features": 4325376
+    }
+  },
+  {
+    "entity_id": "media_player.group",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Group",
+      "supported_features": 643983
+    }
+  },
+  {
+    "entity_id": "media_player.kitchen",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Kitchen",
+      "supported_features": 914877
+    }
+  },
+  {
+    "entity_id": "media_player.living_room",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Living Room",
+      "supported_features": 119695
+    }
+  },
+  {
+    "entity_id": "media_player.lounge_room",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "device_class": "tv",
+      "friendly_name": "Lounge room",
+      "supported_features": 121265
+    }
+  },
+  {
+    "entity_id": "media_player.search",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Search",
+      "supported_features": 4194304
+    }
+  },
+  {
+    "entity_id": "media_player.walkman",
+    "state": "playing",
+    "attributes": {
+      "volume_level": 1.0,
+      "friendly_name": "Walkman",
+      "supported_features": 914877
+    }
+  },
+  {
+    "entity_id": "notify.notifier",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Notifier",
+      "supported_features": 1
+    }
+  },
+  {
+    "entity_id": "number.large_range",
+    "state": "500",
+    "attributes": {
+      "friendly_name": "Large Range"
+    }
+  },
+  {
+    "entity_id": "number.pwm_1",
+    "state": "0.42",
+    "attributes": {
+      "friendly_name": "PWM 1"
+    }
+  },
+  {
+    "entity_id": "number.small_range",
+    "state": "128",
+    "attributes": {
+      "friendly_name": "Small Range"
+    }
+  },
+  {
+    "entity_id": "number.temperature_setting",
+    "state": "22",
+    "attributes": {
+      "unit_of_measurement": "°C",
+      "device_class": "temperature",
+      "friendly_name": "Temperature setting"
+    }
+  },
+  {
+    "entity_id": "number.volume",
+    "state": "42.0",
+    "attributes": {
+      "friendly_name": "volume"
+    }
+  },
+  {
+    "entity_id": "person.demo",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Demo"
+    }
+  },
+  {
+    "entity_id": "remote.remote_one",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Remote One",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "remote.remote_two",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Remote Two",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "select.speed",
+    "state": "ridiculous_speed",
+    "attributes": {
+      "friendly_name": "Speed"
+    }
+  },
+  {
+    "entity_id": "sensor.backup_backup_manager_state",
+    "state": "idle",
+    "attributes": {
+      "device_class": "enum",
+      "friendly_name": "Backup Backup Manager state"
+    }
+  },
+  {
+    "entity_id": "sensor.backup_last_attempted_automatic_backup",
+    "state": "unknown",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Backup Last attempted automatic backup"
+    }
+  },
+  {
+    "entity_id": "sensor.backup_last_successful_automatic_backup",
+    "state": "unknown",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Backup Last successful automatic backup"
+    }
+  },
+  {
+    "entity_id": "sensor.backup_last_successful_automatic_backup_size",
+    "state": "unknown",
+    "attributes": {
+      "unit_of_measurement": "MiB",
+      "device_class": "data_size",
+      "friendly_name": "Backup Last successful automatic backup size"
+    }
+  },
+  {
+    "entity_id": "sensor.backup_next_scheduled_automatic_backup",
+    "state": "unknown",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Backup Next scheduled automatic backup"
+    }
+  },
+  {
+    "entity_id": "sensor.carbon_dioxide",
+    "state": "54",
+    "attributes": {
+      "unit_of_measurement": "ppm",
+      "device_class": "carbon_dioxide",
+      "friendly_name": "Carbon dioxide"
+    }
+  },
+  {
+    "entity_id": "sensor.carbon_dioxide_battery",
+    "state": "99",
+    "attributes": {
+      "unit_of_measurement": "%",
+      "device_class": "battery",
+      "friendly_name": "Carbon dioxide Battery"
+    }
+  },
+  {
+    "entity_id": "sensor.carbon_monoxide",
+    "state": "54",
+    "attributes": {
+      "unit_of_measurement": "ppm",
+      "device_class": "carbon_monoxide",
+      "friendly_name": "Carbon monoxide"
+    }
+  },
+  {
+    "entity_id": "sensor.outside_humidity",
+    "state": "54",
+    "attributes": {
+      "unit_of_measurement": "%",
+      "device_class": "humidity",
+      "friendly_name": "Outside Humidity"
+    }
+  },
+  {
+    "entity_id": "sensor.outside_temperature",
+    "state": "15.6",
+    "attributes": {
+      "unit_of_measurement": "°C",
+      "device_class": "temperature",
+      "friendly_name": "Outside Temperature"
+    }
+  },
+  {
+    "entity_id": "sensor.outside_temperature_battery",
+    "state": "12",
+    "attributes": {
+      "unit_of_measurement": "%",
+      "device_class": "battery",
+      "friendly_name": "Outside Temperature Battery"
+    }
+  },
+  {
+    "entity_id": "sensor.power_consumption",
+    "state": "100",
+    "attributes": {
+      "unit_of_measurement": "W",
+      "device_class": "power",
+      "friendly_name": "Power consumption"
+    }
+  },
+  {
+    "entity_id": "sensor.sun_next_dawn",
+    "state": "2026-12-18T22:40:45+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Sun Next dawn"
+    }
+  },
+  {
+    "entity_id": "sensor.sun_next_dusk",
+    "state": "2026-12-19T09:35:14+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Sun Next dusk"
+    }
+  },
+  {
+    "entity_id": "sensor.sun_next_midnight",
+    "state": "2026-12-18T16:08:02+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Sun Next midnight"
+    }
+  },
+  {
+    "entity_id": "sensor.sun_next_noon",
+    "state": "2026-12-19T04:07:55+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Sun Next noon"
+    }
+  },
+  {
+    "entity_id": "sensor.sun_next_rising",
+    "state": "2026-12-18T23:08:38+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Sun Next rising"
+    }
+  },
+  {
+    "entity_id": "sensor.sun_next_setting",
+    "state": "2026-12-19T09:07:22+00:00",
+    "attributes": {
+      "device_class": "timestamp",
+      "friendly_name": "Sun Next setting"
+    }
+  },
+  {
+    "entity_id": "sensor.thermostat",
+    "state": "eco",
+    "attributes": {
+      "device_class": "enum",
+      "friendly_name": "Thermostat"
+    }
+  },
+  {
+    "entity_id": "sensor.total_energy_kwh",
+    "state": "0",
+    "attributes": {
+      "unit_of_measurement": "kWh",
+      "device_class": "energy",
+      "friendly_name": "Total energy 1"
+    }
+  },
+  {
+    "entity_id": "sensor.total_energy_mwh",
+    "state": "0",
+    "attributes": {
+      "unit_of_measurement": "MWh",
+      "device_class": "energy",
+      "friendly_name": "Total energy 2"
+    }
+  },
+  {
+    "entity_id": "sensor.total_gas_ft3",
+    "state": "0.0",
+    "attributes": {
+      "unit_of_measurement": "m³",
+      "device_class": "gas",
+      "friendly_name": "Total gas 2"
+    }
+  },
+  {
+    "entity_id": "sensor.total_gas_m3",
+    "state": "0",
+    "attributes": {
+      "unit_of_measurement": "m³",
+      "device_class": "gas",
+      "friendly_name": "Total gas 1"
+    }
+  },
+  {
+    "entity_id": "siren.siren",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Siren",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "siren.siren_with_all_features",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Siren with all features",
+      "supported_features": 31
+    }
+  },
+  {
+    "entity_id": "stt.demo_stt",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Demo STT"
+    }
+  },
+  {
+    "entity_id": "sun.sun",
+    "state": "below_horizon",
+    "attributes": {
+      "friendly_name": "Sun"
+    }
+  },
+  {
+    "entity_id": "switch.ac",
+    "state": "off",
+    "attributes": {
+      "device_class": "outlet",
+      "friendly_name": "AC"
+    }
+  },
+  {
+    "entity_id": "switch.decorative_lights",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Decorative Lights"
+    }
+  },
+  {
+    "entity_id": "text.password",
+    "state": "Hello world",
+    "attributes": {
+      "friendly_name": "Password"
+    }
+  },
+  {
+    "entity_id": "text.text",
+    "state": "Hello world",
+    "attributes": {
+      "friendly_name": "Text"
+    }
+  },
+  {
+    "entity_id": "text.text_with_1_to_5_characters",
+    "state": "Hello",
+    "attributes": {
+      "friendly_name": "Text with 1 to 5 characters"
+    }
+  },
+  {
+    "entity_id": "text.text_with_only_lower_case_characters",
+    "state": "world",
+    "attributes": {
+      "friendly_name": "Text with only lower case characters"
+    }
+  },
+  {
+    "entity_id": "time.time",
+    "state": "12:00:00",
+    "attributes": {
+      "friendly_name": "Time"
+    }
+  },
+  {
+    "entity_id": "tts.demo_tts",
+    "state": "unknown",
+    "attributes": {
+      "friendly_name": "Demo TTS"
+    }
+  },
+  {
+    "entity_id": "update.demo_add_on",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Demo add-on",
+      "supported_features": 11
+    }
+  },
+  {
+    "entity_id": "update.demo_living_room_bulb_update",
+    "state": "on",
+    "attributes": {
+      "device_class": "firmware",
+      "friendly_name": "Demo Living Room Bulb Update",
+      "supported_features": 11
+    }
+  },
+  {
+    "entity_id": "update.demo_no_update",
+    "state": "off",
+    "attributes": {
+      "friendly_name": "Demo No Update",
+      "supported_features": 11
+    }
+  },
+  {
+    "entity_id": "update.demo_update_no_install",
+    "state": "on",
+    "attributes": {
+      "friendly_name": "Demo Update No Install",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "update.demo_update_with_decimal_progress",
+    "state": "on",
+    "attributes": {
+      "device_class": "firmware",
+      "friendly_name": "Demo Update with Decimal Progress",
+      "supported_features": 31
+    }
+  },
+  {
+    "entity_id": "update.demo_update_with_progress",
+    "state": "on",
+    "attributes": {
+      "device_class": "firmware",
+      "friendly_name": "Demo Update with Progress",
+      "supported_features": 31
+    }
+  },
+  {
+    "entity_id": "vacuum.demo_vacuum_0_ground_floor",
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "Demo vacuum 0 ground floor",
+      "supported_features": 32700
+    }
+  },
+  {
+    "entity_id": "vacuum.demo_vacuum_1_first_floor",
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "Demo vacuum 1 first floor",
+      "supported_features": 12348
+    }
+  },
+  {
+    "entity_id": "vacuum.demo_vacuum_2_second_floor",
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "Demo vacuum 2 second floor",
+      "supported_features": 12296
+    }
+  },
+  {
+    "entity_id": "vacuum.demo_vacuum_3_third_floor",
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "Demo vacuum 3 third floor",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "vacuum.demo_vacuum_4_fourth_floor",
+    "state": "docked",
+    "attributes": {
+      "friendly_name": "Demo vacuum 4 fourth floor",
+      "supported_features": 0
+    }
+  },
+  {
+    "entity_id": "valve.back_garden",
+    "state": "open",
+    "attributes": {
+      "current_position": 70,
+      "friendly_name": "Back Garden",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "valve.front_garden",
+    "state": "open",
+    "attributes": {
+      "friendly_name": "Front Garden",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "valve.orchard",
+    "state": "closed",
+    "attributes": {
+      "friendly_name": "Orchard",
+      "supported_features": 3
+    }
+  },
+  {
+    "entity_id": "valve.trees",
+    "state": "open",
+    "attributes": {
+      "current_position": 30,
+      "friendly_name": "Trees",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "water_heater.demo_water_heater",
+    "state": "eco",
+    "attributes": {
+      "current_temperature": null,
+      "temperature": 48.3,
+      "friendly_name": "Demo Water Heater",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "water_heater.demo_water_heater_celsius",
+    "state": "eco",
+    "attributes": {
+      "current_temperature": null,
+      "temperature": 45,
+      "friendly_name": "Demo Water Heater Celsius",
+      "supported_features": 15
+    }
+  },
+  {
+    "entity_id": "weather.demo_weather_north",
+    "state": "rainy",
+    "attributes": {
+      "temperature": -24.4,
+      "humidity": 54,
+      "friendly_name": "Demo Weather North",
+      "supported_features": 7
+    }
+  },
+  {
+    "entity_id": "weather.demo_weather_south",
+    "state": "sunny",
+    "attributes": {
+      "temperature": 21.6,
+      "humidity": 92,
+      "friendly_name": "Demo Weather South",
+      "supported_features": 1
+    }
+  },
+  {
+    "entity_id": "zone.home",
+    "state": "0",
+    "attributes": {
+      "friendly_name": "Laboratorio"
+    }
+  }
+]

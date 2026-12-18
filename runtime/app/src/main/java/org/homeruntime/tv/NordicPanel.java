@@ -38,7 +38,7 @@ final class NordicPanel {
     private boolean darkBackSurface;
     private LinearLayout homeActions;
     private View roomRail;
-    private View addGuideAnchor;
+    private View addGuideAnchor, settingsGuideAnchor;
     private TextView connectionIndicator;
     private ScrollView dashboardScroll;
     private LoadingIndicator dashboardRefresh;
@@ -294,6 +294,19 @@ final class NordicPanel {
         });
     }
 
+    TextView compactStatus(int image) {
+        var label = status();
+        var params = (LinearLayout.LayoutParams) label.getLayoutParams();
+        params.width = LinearLayout.LayoutParams.WRAP_CONTENT;
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        label.setLayoutParams(params);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        label.setPadding(0,0,0,0);
+        label.setCompoundDrawablesRelative(actionIcon(image,24),null,null,null);
+        label.setCompoundDrawablePadding(dp(HomeVisual.CONTROL_GAP));
+        return label;
+    }
+
     TextView status() {
         TextView view = new TextView(activity);
         view.setTextColor(quickHome ? Color.WHITE : INK);
@@ -392,7 +405,7 @@ final class NordicPanel {
             homeActions.addView(connectionIndicator, status);
         }
         addGuideAnchor = addCornerAction(R.string.home_add_device, R.drawable.ic_home_add, add, 0);
-        addCornerAction(R.string.home_settings, R.drawable.ic_home_more, settings, dp(8));
+        settingsGuideAnchor = addCornerAction(R.string.home_settings, R.drawable.ic_home_more, settings, dp(8));
     }
 
     TextView homeConnectionLabel() {
@@ -662,6 +675,7 @@ final class NordicPanel {
         }
     }
 
+    View settingsGuideAnchor() { return settingsGuideAnchor; }
     View addGuideAnchor() { return addGuideAnchor; }
 
     private View addCornerAction(int label, int image, View.OnClickListener listener, int gap) {
@@ -839,7 +853,7 @@ final class NordicPanel {
         if (device.outlet()) type = R.string.power_outlet;
         if (device.smoke()) type = R.string.home_smoke;
         if (device.ring() != null) type = R.string.home_ring;
-        int stateLabel = robot ? RobotVacuum.stateLabel(device.state()) : HomeActivity.deviceState(device.state());
+        int stateLabel = robot ? RobotVacuum.stateLabel(device.state()) : lock ? HomeActivity.deviceState(device.state()) : Appliance.state(device);
         String detail;
         if (unavailable) {
             detail = activity.getString(R.string.home_tile_unavailable);
@@ -863,7 +877,7 @@ final class NordicPanel {
                 : device.ring() != null ? R.drawable.ic_home_ring : lock ? lockIcon(device.state())
                 : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
                 : robot ? R.drawable.ic_home_robot : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
-                : R.drawable.ic_home_device;
+                : Appliance.icon(device);
         if (!Integer.valueOf(iconId).equals(icon.getTag())) {
             icon.setTag(iconId);
             icon.setImageDrawable(actionIcon(iconId, 20));
@@ -1052,7 +1066,12 @@ final class NordicPanel {
                 row.addView(reading, placement);
                 if (isTelevision()) bindRemoteLongPress(reading);
             }
-            String value = sensorReading(sensor, number);
+            String value = switch (sensor.deviceClass()) {
+                case "carbon_monoxide" -> "CO · ";
+                case "carbon_dioxide" -> "CO₂ · ";
+                case "nitrogen_dioxide" -> "NO₂ · ";
+                default -> "";
+            } + sensorReading(sensor, number);
             String description = activity.getString(R.string.home_sensor_reading, sensor.label(), value);
             updateText(reading, value);
             reading.setContentDescription(description);

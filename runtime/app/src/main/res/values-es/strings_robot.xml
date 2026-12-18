@@ -1,5 +1,7 @@
 <resources>
     <string name="robot_title">Robot aspirador</string>
+    <string name="robot_resume">Reanudar limpieza</string>
+    <string name="robot_wash_paused">Lavado de mopas en pausa</string>
     <string name="robot_start">Iniciar limpieza</string>
     <string name="robot_pause">Pausar</string>
     <string name="robot_locate">Localizar robot</string>

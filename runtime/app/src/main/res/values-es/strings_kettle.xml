@@ -47,7 +47,7 @@
     <string name="kettle_use_probiotics">Probióticos</string>
     <string name="kettle_preset_with_use">%1$s\n%2$s</string>
 
-    <string name="kettle_sheet_title">Mi Kettle</string>
+    <string name="kettle_sheet_title">Hervidor</string>
     <string name="kettle_sheet_current_temperature">Temperatura actual</string>
     <string name="kettle_sheet_connected">Conectado</string>
     <string name="kettle_sheet_disconnected">Sin conexión</string>

@@ -159,7 +159,7 @@ final class RobotPanel {
         statusFill = visual.successSurface;
         statusInk = visual.successText;
         fullPage = activity.isPhoneClient() && !activity.isQuickHome();
-        dialog = fullPage ? MobileDevicePage.dialog(themed) : new Dialog(themed);
+        dialog = new CardReturn(activity, themed, device.id(), fullPage);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         content = column();
         int inset = dp(fullPage ? HomeVisual.PAGE_INSET : 10);
@@ -553,7 +553,13 @@ final class RobotPanel {
 
     private void startCleaning() {
         if (observation == null || busy || !reachable) return;
-        if (canPause(observation.state(), observedState(observation.state()))) {
+        String current = observedState(observation.state());
+        if ("paused".equals(current)) {
+            if (!RobotVacuum.washingPaused(observation.state(),observation.settings().get("self_wash_base_status")))
+                load(() -> connection.controlRobot(device.id(), RobotVacuum.Command.RESUME, null));
+            return;
+        }
+        if (canPause(observation.state(), current)) {
             load(() -> connection.controlRobot(device.id(), RobotVacuum.Command.PAUSE, null));
             return;
         }
@@ -714,9 +720,14 @@ final class RobotPanel {
         renderWater(ready);
         boolean pause = current != null && canPause(current, robotState);
         boolean stationBusy = "drying".equals(robotState) || "washing".equals(robotState);
-        start.setEnabled(ready && !stationBusy && (pause || RobotVacuum.Command.START.available(current)
+        boolean paused = "paused".equals(robotState);
+        boolean washPaused = paused && RobotVacuum.washingPaused(current,observation.settings().get("self_wash_base_status"));
+        start.setEnabled(ready && !stationBusy && (paused
+                ? !washPaused && RobotVacuum.Command.RESUME.supported(current) && RobotVacuum.Command.RESUME.available(current)
+                : pause || RobotVacuum.Command.START.available(current)
                 && (scope != RobotVacuum.Scope.ALL || repeat > 1 || RobotVacuum.Command.START.supported(current))));
-        iconLabel(start, activity.getString(pause ? R.string.robot_pause : R.string.robot_start),
+        iconLabel(start, activity.getString(pause ? R.string.robot_pause : washPaused ? R.string.robot_wash_paused
+                : paused ? R.string.robot_resume : R.string.robot_start),
                 pause ? android.R.drawable.ic_media_pause : R.drawable.ic_robot_play, 20);
         dock.setEnabled(ready && !stationBusy && RobotVacuum.Command.DOCK.supported(current) && RobotVacuum.Command.DOCK.available(current));
         locate.setEnabled(ready && RobotVacuum.Command.LOCATE.supported(current));

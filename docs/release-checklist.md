@@ -754,3 +754,13 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Probar el margen de ubicación, coordenadas inválidas y antigüedad de lectura en DoorCheckTest.
 - [ ] Honor físico. Medir precisión dentro y fuera de Casa, comprobar el tono con la pantalla bloqueada, el ahorro de batería y una llamada del Ring real.
 - [x] Con bloqueo y PIN configurados en el emulador, el timbre abrió la actividad y la notificación de llamada desapareció al agotar el tiempo. El emulador sin audio permite comprobar la solicitud de sonido, pero queda pendiente escuchar el tono en el teléfono.
+
+## Hogar 0.3.93 · Alta y entidades Demo
+
+- **Pasa** · Home Assistant Core 2026.12.2 con Demo en una instancia desechable y móvil Android API 37. [Inventario y pruebas](pruebas/hogar-demo/README.md). La cuadrícula separa las lecturas CO/CO₂ y mantiene las acciones de cada tarjeta dentro de sus márgenes.
+- **Pasa** · Encender y apagar el ventilador, comprobar niveles de velocidad y consultar su porcentaje en el servidor. Abrir la cortina parcialmente, cambiar posición y comprobar su valor final. Pausar y reanudar audio, cambiar volumen y humedad objetivo. Las fichas de estado no ofrecen controles de apertura en válvulas ni accesos genéricos.
+- **Pasa** · Robot simulado en pausa, reanudar la misma tarea mediante vacuum.start. Retorno al origen revisado en emulador de móvil.
+- **Pasa** · Pruebas automáticas de archivo incompleto, alterado, sobredimensionado y correcto. SHA-256, firma y tamaño del instalador completo verificados. Respuesta pública parcial HTTP 206 de GitHub.
+- **Bloqueado** · Instalación completa sobre un Google TV Streamer limpio, emparejamiento local y navegación con mando en este ciclo. El emulador solo tiene ABI arm64-v8a. No borrar un servidor en uso para probar el alta. No se verificaron cámaras ni audio físico en Demo.
+- **Pasa** · APK firmado en emulador API 37. Bienvenida → servidor existente → búsqueda → dirección manual. Bienvenida → instalar → instrucciones en móvil incompatible y acceso a la guía. Acerca de muestra 0.3.93 y el enlace de privacidad. [Capturas](instalar-casa-server.md).
+- **Pasa** · Ficha compacta con icono y estado en línea. Sin barra en el ventilador sin porcentaje, con barra en el regulable. Consigna de bomba de calor confirmada a 19 °C. 59 pruebas unitarias, Android Lint sin incidencias y certificado de firma idéntico al de 0.3.92.

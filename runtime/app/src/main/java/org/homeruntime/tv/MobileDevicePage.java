@@ -13,10 +13,6 @@ import androidx.core.view.WindowInsetsCompat;
 final class MobileDevicePage {
     private MobileDevicePage() {}
 
-    static Dialog dialog(Context host) {
-        return new Dialog(host, R.style.HomeDevicePage);
-    }
-
     static void addFooter(LinearLayout page, View back, HomeVisual visual) {
         int inset = HomeVisual.dp(page.getContext(), HomeVisual.PAGE_INSET);
         var divider = new View(page.getContext());

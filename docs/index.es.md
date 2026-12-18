@@ -22,10 +22,10 @@
 
 El equipo probado es el **Google TV Streamer con 4 GB de RAM**. Casa Server requiere Android 14 o posterior, kernel ARM64, espacio libre y conexión a la red local. El instalador sin conexión ocupa unos 880 MiB y la primera preparación tarda más que los arranques posteriores.
 
-1. Descarga el [instalador firmado de Casa Server](https://github.com/cpsaul-dev/home-assistant-tv/releases/download/v0.2.0-preview.2/casa-server.apk). Abre la APK en el Streamer y aprueba la instalación cuando Android te lo pida.
+1. Abre Hogar en el Streamer y elige **No, necesito instalar uno**. Consulta la [guía del instalador](instalar-casa-server.md) y la [política de privacidad](privacidad.md). Confirma la descarga de Casa Server 0.2.19 y la instalación en Android.
 2. Abre **Casa Server → Servidor → Iniciar servidor**. La tarjeta muestra **Iniciando…** en amarillo y **En marcha** en verde cuando responde.
 3. En **Servidor**, elige **Abrir Home Assistant**. Crea la cuenta propietaria y completa el asistente de Home Assistant.
-4. Si vas a conectar otro equipo, activa **Permitir acceso desde la red local** en las opciones del servidor. Reinícialo para aplicar el cambio.
+4. Regresa a Casa Server y pulsa **Vincular con Hogar**. Inicia sesión en Hogar. Para otro equipo configura HTTPS.
 5. Puedes activar **Iniciar al encender el dispositivo** para recuperar el servicio tras reiniciar el Streamer.
 
 | Abrir los controles del servidor | Configurar el acceso local y el arranque automático |
@@ -37,9 +37,9 @@ Las capturas muestran la compilación probada en el Streamer.
 ## Conectar Hogar
 
 1. Instala **Hogar** en un móvil, tablet o tele con Android 8 o posterior.
-2. Pulsa **Emparejar con Home Assistant existente**. Elige el servidor detectado o introduce su dirección y puerto.
+2. Elige **Sí, conectar con mi servidor**. Selecciona el servidor detectado o introduce su dirección HTTPS.
 3. Pulsa **Iniciar sesión en Home Assistant**. En la tele también puedes autorizar desde el móvil con el QR.
-4. Si tu servidor usa HTTP en una red local de confianza, usa su IPv4 privada con el puerto correspondiente y habilita la opción de HTTP en Hogar.
+4. Usa HTTPS en la red local y fuera de casa. El puerto HTTP de bucle local solo se utiliza en el mismo Android.
 
 | Emparejar con Home Assistant | Introducir la URL e iniciar sesión |
 | --- | --- |

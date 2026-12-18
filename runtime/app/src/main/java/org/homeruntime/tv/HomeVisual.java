@@ -1,6 +1,7 @@
 package org.homeruntime.tv;
 
 import android.content.Context;
+import android.view.Gravity;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
@@ -93,6 +94,27 @@ final class HomeVisual {
         var shape = shape(fill, dp(context, radius));
         if (stroke != Color.TRANSPARENT) shape.setStroke(dp(context, 1), stroke);
         return shape;
+    }
+
+    void styleSlider(android.widget.SeekBar slider,int accent,int handle,int inset) {
+        var track = shape(border, 3, Color.TRANSPARENT);
+        var level = new android.graphics.drawable.ClipDrawable(
+                shape(accent, 3, Color.TRANSPARENT),
+                Gravity.START, android.graphics.drawable.ClipDrawable.HORIZONTAL);
+        var progress = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{track, level});
+        progress.setId(0, android.R.id.background);
+        progress.setId(1, android.R.id.progress);
+        for (int i = 0; i < progress.getNumberOfLayers(); i++) {
+            progress.setLayerHeight(i, dp(context, 4));
+            progress.setLayerGravity(i, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
+        }
+        slider.setProgressDrawable(progress);
+        var thumb = shape(handle, PILL_RADIUS, surface);
+        int diameter = dp(context, 18);
+        thumb.setSize(diameter, diameter);
+        slider.setThumb(thumb);
+        slider.setThumbOffset(diameter / 2);
+        slider.setPaddingRelative(inset, 0, inset, 0);
     }
 
     ColorStateList controlText(boolean prominent) {

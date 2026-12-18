@@ -1,0 +1,14 @@
+homeassistant:
+  name: Laboratorio
+  country: ES
+  time_zone: Europe/Madrid
+  latitude: 0
+  longitude: 0
+  unit_system: metric
+http:
+  server_host: 127.0.0.1
+  server_port: 18923
+api:
+websocket_api:
+onboarding:
+demo:

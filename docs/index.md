@@ -22,10 +22,10 @@ Make the Android device you already own the center of your smart home. **Casa Se
 
 The tested host is the Google TV Streamer with 4 GB of RAM. Casa Server requires Android 14 or later, an ARM64 kernel, free storage for setup, and a connection to your home network. The signed offline server APK is about 880 MiB and includes the runtime images. Initial setup performs a local import that can take considerably longer than later launches.
 
-1. Get the signed **Shroot-based Casa Server** APK. Open it on the Streamer and approve installation if Android asks. The older Shizuku-based preview has its own setup.
+1. On the Streamer, open Home and choose **No, I need to install one**. Read the [setup guide](instalar-casa-server.md) and [privacy policy](privacidad.md). Confirm the download of Casa Server 0.2.19 and approve installation in Android.
 2. Open **Casa Server**. Select **Server** and choose **Start server**.
 3. Wait for Home Assistant to become available. From **Server**, choose **Open Home Assistant**. Create your owner account and complete Home Assistant’s first-run setup.
-4. To connect from another device, enable **Allow access from the local network** in the **Server** options. Restart the server to apply the setting. Use the Streamer’s private IP address and the configured Home Assistant HTTP port in Home.
+4. Return to Casa Server and link Home. Sign in to Home. For another device, configure HTTPS.
 5. Turn on **Start when the device starts** if you want Android to bring the server back after a reboot. A prepared runtime is required. After a normal signed update, Android can also resume it automatically.
 
 The server holds your Home Assistant data and credentials in its Android app storage. Automations depend on the Streamer staying powered and connected to the appropriate networks.
@@ -42,7 +42,7 @@ These captures show the Streamer test build.
 
 1. Install the **Home / Hogar** APK on Android 8 or later.
 2. Open **Home** and choose to connect to an existing Home Assistant server. Enter its address and sign in. The QR option lets you authorize the connection from a browser on your phone.
-3. Use your actual server address and port. For HTTP on a trusted local network, enter a private IPv4 address such as `http://192.168.1.50:8123` and enable local HTTP when prompted.
+3. Connect over HTTPS, including on the LAN. HTTP loopback is reserved for the same Android device.
 
 ### Client setup in pictures
 

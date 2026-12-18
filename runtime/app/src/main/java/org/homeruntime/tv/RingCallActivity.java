@@ -40,6 +40,10 @@ public final class RingCallActivity extends Activity {
         scope = HomeConnection.scope(prefs);
         String source = getIntent().getStringExtra("source");
         incoming = getIntent().hasExtra("incoming");
+        if (!incoming) {
+            dashboard = CardReturn.takeDashboard();
+            getWindow().setWindowAnimations(0);
+        }
         if (source == null || incoming && (saved != null || !validIncoming(source))) { finish(); return; }
         if (incoming) {
             if (!RingWatch.pending(this,getIntent().getLongExtra("incoming",0))) { finish(); return; }
@@ -277,6 +281,15 @@ public final class RingCallActivity extends Activity {
                 }
             });
         });
+    }
+
+    private java.lang.ref.WeakReference<android.view.View> dashboard;
+
+    @Override public void finish() {
+        boolean returning = dashboard != null && !isFinishing() && resumed;
+        if (returning) CardReturn.collapse(getWindow(),dashboard.get(),getIntent().getStringExtra("source"));
+        super.finish();
+        if (returning) overridePendingTransition(0,0);
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; }

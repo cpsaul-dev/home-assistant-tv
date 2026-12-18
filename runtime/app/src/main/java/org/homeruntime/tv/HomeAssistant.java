@@ -41,7 +41,7 @@ final class HomeAssistant {
             "volatile_organic_compounds", "volatile_organic_compounds_parts", "nitrogen_dioxide", "radon");
     private static final java.util.Set<String> DASHBOARD_DOMAINS = java.util.Set.of(
             "lock", "light", "switch", "fan", "climate", "cover", "media_player", "vacuum",
-            "binary_sensor", "humidifier", "water_heater", "lawn_mower", "person", "alarm_control_panel");
+            "binary_sensor", "valve", "humidifier", "water_heater", "lawn_mower", "person", "alarm_control_panel");
     private final URI server;
     interface Credential { String access() throws IOException; }
     private final Credential credential;
@@ -796,16 +796,16 @@ final class HomeAssistant {
         request("/api/services/" + control.domain + "/" + service, data.toString());
     }
 
-    private volatile Map<String, JSONObject> dashboardPower = Map.of();
+    private volatile Map<String, JSONObject> dashboardStates = Map.of();
 
-    JSONObject cachedPowerDevice(String id) {
-        return dashboardPower.get(id);
+    JSONObject cachedDevice(String id) {
+        return dashboardStates.get(id);
     }
 
     HomeSnapshot snapshot() throws Exception {
         JSONArray values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
         var result = new java.util.ArrayList<Device>();
-        var power = new java.util.HashMap<String, JSONObject>();
+        var observations = new java.util.HashMap<String, JSONObject>();
         var sensors = new java.util.ArrayList<Sensor>();
         var cameras = new java.util.ArrayList<Camera>();
         var kettleDevices = kettles(values);
@@ -897,11 +897,11 @@ final class HomeAssistant {
                     label = assignment.label();
                 }
             }
-            if (PowerCard.supports(id)) power.put(id, item);
+            observations.put(id, item);
             result.add(new Device(id, label, state, null, id.startsWith("switch.")
                     && "outlet".equals(deviceClass), deviceClass, null));
         }
-        dashboardPower = Map.copyOf(power);
+        dashboardStates = Map.copyOf(observations);
         dashboardRobots = Map.copyOf(robots);
         result.sort(java.util.Comparator.comparing(Device::label, String.CASE_INSENSITIVE_ORDER).thenComparing(Device::id));
         sensors.sort(java.util.Comparator.comparing(Sensor::label, String.CASE_INSENSITIVE_ORDER));
@@ -988,6 +988,22 @@ final class HomeAssistant {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
         return HomeSocket.watchLights(server.resolve("/api/websocket").toString(), token, changed, disconnected);
+    }
+
+    JSONObject appliance(String id, Appliance.Action action) throws IOException, org.json.JSONException {
+        if (!id.matches("[a-z_]+\\.[a-z0-9_]+")) throw new IOException("Invalid entity");
+        String path = "/api/states/" + id;
+        var state = new JSONObject(request(path,null));
+        if (!id.equals(state.optString("entity_id"))) throw new IOException("Unexpected entity");
+        if (action == null) return state;
+        var payload = new JSONObject().put("entity_id",id);
+        if (action.value() != null) {
+            var range = ApplianceRange.from(state);
+            if (range == null || !range.accepts(action)) throw new IOException("Unsupported range");
+            payload.put(action.key(),action.value());
+        } else if (!Appliance.actions(id,state).contains(action)) throw new IOException("Unavailable action");
+        request("/api/services/" + Appliance.domain(id) + "/" + action.service(),payload.toString());
+        return new JSONObject(request(path,null));
     }
 
     JSONObject powerDevice(String id) throws IOException, org.json.JSONException {

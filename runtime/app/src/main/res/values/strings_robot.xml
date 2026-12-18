@@ -1,5 +1,7 @@
 <resources>
     <string name="robot_title">Robot vacuum</string>
+    <string name="robot_resume">Resume cleaning</string>
+    <string name="robot_wash_paused">Mop washing paused</string>
     <string name="robot_start">Start cleaning</string>
     <string name="robot_pause">Pause</string>
     <string name="robot_locate">Locate robot</string>
