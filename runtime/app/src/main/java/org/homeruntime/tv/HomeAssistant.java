@@ -945,8 +945,13 @@ final class HomeAssistant {
             throw new IOException("Registration failed");
     }
 
-    String pushMessage(String ref) throws Exception {
-        return pushPost(new JSONObject().put("notice",ref)).getString("message");
+    void bindBell(String device,String bell,String mode,String challenge) throws Exception {
+        if (!pushPost(new JSONObject().put("device",device).put("bell",bell)
+                .put("channel",mode).put("probe",challenge)).optBoolean("ok")) throw new IOException("No relay");
+    }
+
+    JSONObject pushMessage(String ref) throws Exception {
+        return pushPost(new JSONObject().put("notice",ref));
     }
 
     okhttp3.WebSocket ringSocket(okhttp3.WebSocketListener listener) throws IOException {

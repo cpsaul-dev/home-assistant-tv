@@ -58,8 +58,14 @@ class Mobile(HomeAssistantView):
         user=request[KEY_HASS_USER].id
         try:
             body=await request.json()
+            if "bell" in body:
+                await self.push.bells.bind(request[KEY_HASS_USER],body["device"],body["bell"],
+                                           body.get("channel"),body.get("probe"))
+                return self.json({"ok":True})
             if "notice" in body:
                 text=self.push.lookup(user,body["notice"])
+                if isinstance(text,dict):
+                    return self.json(text)
                 return self.json({"message":text}) if text else self.json({},status_code=404)
             device,token=body["device"],body["token"]
             if not re.fullmatch("[a-f0-9-]{36}",device) or not re.fullmatch("[a-zA-Z0-9_:.=-]{0,4096}",token):

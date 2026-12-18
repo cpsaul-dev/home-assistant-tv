@@ -28,7 +28,7 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         FirebaseApp.initializeApp(context.getApplicationContext(),firebase);
     }
 
-    private static String device(SharedPreferences p) {
+    static synchronized String device(SharedPreferences p) {
         String key="push_device_"+HomeConnection.scope(p);
         if (!p.contains(key)) p.edit().putString(key,UUID.randomUUID().toString()).apply();
         return p.getString(key,"");
@@ -59,7 +59,7 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
     @Override public void onNewToken(String token) {
         var p=RingWatch.settings(this);
         if (!"fcm".equals(HomePush.mode(p))) return;
-        try { HomeConnection.open(p).pushToken(device(p),token); }
+        try { HomeConnection.open(p).pushToken(device(p),token); RingDelivery.changed(this); }
         catch (Exception error) { Diagnostics.record(this,"fcm_refresh_error"); }
     }
 
@@ -71,8 +71,11 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         try {
             var options=new JSONObject(p.getString(HomePush.OPTIONS,""));
             if (!options.getString("sender").equals(event.getFrom())) return;
-            String message=HomeConnection.open(p).pushMessage(ref);
-            if (scope.equals(HomeConnection.scope(p)) && "fcm".equals(HomePush.mode(p))) HomePush.show(this,message);
+            JSONObject message=HomeConnection.open(p).pushMessage(ref);
+            if (scope.equals(HomeConnection.scope(p)) && "fcm".equals(HomePush.mode(p))) {
+                if (message.has("bell")) RingDelivery.receive(this,message,"fcm");
+                else HomePush.show(this,message.getString("message"));
+            }
         } catch (Exception error) { Diagnostics.record(this,"fcm_notice_unavailable"); }
     }
 }

@@ -100,6 +100,7 @@ public final class HomePush extends Service {
                             case "result" -> main.post(() -> {
                                 if (generation!=attempt) return;
                                 online=true;
+                                RingDelivery.sync(HomePush.this,true);
                                 delay=2;
                                 startForeground(943,indicator());
                             });
@@ -108,7 +109,10 @@ public final class HomePush extends Service {
                                 String text=event.optBoolean("test") ? getString(R.string.push_sample) : event.optString("message");
                                 main.post(() -> {
                                     if (generation==attempt && "ntfy".equals(mode(prefs))
-                                            && scope.equals(HomeConnection.scope(prefs))) show(HomePush.this,text);
+                                            && scope.equals(HomeConnection.scope(prefs))) {
+                                        if (event.has("bell")) RingDelivery.receive(HomePush.this,event,"ntfy");
+                                        else show(HomePush.this,text);
+                                    }
                                 });
                             }
                             default -> { }
@@ -129,6 +133,7 @@ public final class HomePush extends Service {
             if (generation!=attempt) return;
             generation++;
             online=false;
+            RingDelivery.disconnected(this);
             startForeground(943,indicator());
             main.postDelayed(this::connect,delay*1000L);
             delay=Math.min(120,delay*2);

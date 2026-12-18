@@ -45,6 +45,8 @@ class Broker:
         for user, deliver in list(self.listeners.values()):
             if data.get("test") is True:
                 deliver({"test": True})
+            elif data.get("user") == user and isinstance(data.get("text"), dict):
+                deliver(data["text"])
             elif data.get("user") == user and isinstance(data.get("text"), str):
                 deliver({"message": data["text"][:500]})
 

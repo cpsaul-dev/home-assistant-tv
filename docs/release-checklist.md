@@ -778,3 +778,9 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - **Pasa** · Emulador Android API 37 y servidor HTTPS simulado. Oferta inicial al conectar, selección ntfy, recepción del aviso de prueba en home_alerts y canal de conexión ntfy_connection independiente. El mismo APK de laboratorio inicializó dos proyectos Firebase de prueba en procesos separados sin recompilar.
 - **Pasa** · 59 pruebas unitarias, lint, compilación de lanzamiento y comparación de los certificados de Hogar y Casa Server con sus versiones anteriores.
 - **Bloqueado** · Falta prueba final en el Streamer y el Honor, incluido arranque de Shroot, registro del móvil con Google, entrega con pantalla bloqueada, selector de documentos y consumo. La entrega de FCM requiere un proyecto real. Sentry se distribuye sin destino y sin envío.
+
+## Hogar 0.3.96 y Casa Server 0.2.21 · Ring
+
+- **Pasa** · Home Assistant Core 2026.12.2 y ntfy real en contenedor ARM64 aislado, con cuenta y entidad de prueba. Verificar vinculación, eventos antiguos, movimiento, timbrazo, duplicado, aislamiento entre cuentas y desvinculación.
+- **Pasa** · Android API 37 en emulador con Home Assistant simulado por HTTPS. Antes de la prueba se observa RingWatch. Al confirmar la referencia por ntfy solo queda HomePush. Con pantalla apagada, dos envíos del mismo timbrazo producen un único aviso de llamada con Contestar y Rechazar. Rechazar lo cierra.
+- **Bloqueado** · Falta timbre físico, comprobación del audio en una llamada real, entrega por Google y batería del Honor. No se realizó ninguna apertura de puerta.

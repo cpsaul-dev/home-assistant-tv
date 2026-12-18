@@ -1,6 +1,6 @@
 # Avisos de Hogar
 
-Hogar 0.3.95 y Casa Server 0.2.20 incorporan un canal opcional de avisos de automatizaciones. El APK de actualización del servidor necesita una instalación ya inicializada. Conserva una copia de seguridad antes de actualizar. El instalador completo anterior necesita esta actualización para ofrecer avisos.
+Hogar 0.3.96 y Casa Server 0.2.21 incorporan un canal opcional de avisos de automatizaciones. El APK de actualización del servidor necesita una instalación ya inicializada. Conserva una copia de seguridad antes de actualizar. El instalador completo anterior necesita esta actualización para ofrecer avisos.
 
 ## Configuración
 
@@ -16,7 +16,7 @@ data:
   message: "Has salido de casa y quedan luces encendidas."
 ```
 
-El disparador y las condiciones pertenecen a la automatización. La acción envía un aviso informativo a los móviles de esa cuenta. Las llamadas, las automatizaciones actuales y la actualización de tarjetas siguen su propio flujo. Los avisos ntfy son en directo y no tienen cola de reenvío. Si el móvil está desconectado podría perderlos. No utilices estos avisos como único sistema de seguridad.
+El disparador y las condiciones pertenecen a la automatización. La acción envía un aviso informativo a los móviles de esa cuenta. Las automatizaciones actuales y la actualización de tarjetas siguen su propio flujo. Los avisos ntfy son en directo y no tienen cola de reenvío. Si el móvil está desconectado podría perderlos. No utilices estos avisos como único sistema de seguridad.
 
 ## Firebase Cloud Messaging · Para expertos
 
@@ -25,6 +25,12 @@ En un proyecto de Firebase propio registra la aplicación Android **org.homerunt
 En Casa Server, con Notificaciones activo, elige Firebase e importa primero la configuración Android y luego la clave de la cuenta de servicio mediante el selector de archivos de Android. Se requiere un selector de documentos compatible en el televisor. Elimina las copias temporales que hayas llevado al dispositivo. La sustitución de la clave borra las vinculaciones FCM anteriores. Vuelve a elegir FCM en cada móvil. Para cambiar de proyecto selecciona Desactivar avisos, cierra el proceso de Hogar, vuelve a abrirlo y elige el nuevo proyecto. Solo se admite un proyecto predeterminado por proceso.
 
 Se necesitan servicios de Google compatibles. El máximo actual es de 64 registros. La cuenta de servicio se utiliza en Casa Server. Google recibe una referencia aleatoria. El móvil consulta el mensaje por HTTPS durante 90 segundos. Para probar FCM ejecuta la acción desde Home Assistant. El botón de prueba del servidor corresponde a ntfy. FCM puede ahorrar consumo en el móvil al evitar una conexión adicional de Hogar para estas alertas. Otros servicios como Ring siguen funcionando por separado.
+
+## Interfono Ring
+
+Activa las llamadas en Ajustes → Integraciones → Ring. Con los avisos de Casa Server activos, Hogar intenta vincular esa entidad a la cuenta. El componente de Home Assistant comprueba permisos de lectura y acepta eventos recientes de tipo ring o ding de la integración Ring. La vinculación es un servicio del componente, no crea una automatización editable.
+
+Cada móvil comprueba que una prueba llegue por su canal en diez segundos antes de retirar la escucha independiente de Ring. Para ntfy la comprobación se repite al reconectar. Para FCM la confirmación dura hasta 24 horas y se vuelve a comprobar al reabrir Hogar. Si no se confirma la vinculación, se conserva la escucha directa cuando Android lo permite. Una interrupción de red, las restricciones de segundo plano o los retrasos de entrega aún pueden impedir recibir una llamada. Revisa los permisos de pantalla completa, sonido y notificaciones. El aviso caduca a los 45 segundos, no activa el micrófono ni abre la puerta. Contestar y abrir conservan sus propios controles.
 
 ## Diagnóstico técnico
 

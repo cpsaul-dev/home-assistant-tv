@@ -33,6 +33,29 @@ async def test():
   await broker.publish(a.user.id,"Prueba")
   await asyncio.sleep(.2)
   assert len(a.events)==1 and not b.events
+  from homeassistant.helpers import entity_registry as er
+  from homeassistant.auth.const import GROUP_ID_ADMIN
+  from datetime import datetime,UTC,timedelta
+  user=await hass.auth.async_create_user("lab",group_ids=[GROUP_ID_ADMIN])
+  c=Client(user.id)
+  subscribe(hass,c,{"id":2,"type":"casa_ntfy/subscribe"})
+  entity=er.async_get(hass).async_get_or_create("event","ring","lab").entity_id
+  link=broker.push.bells
+  device="a"*36
+  await link.bind(user,device,entity,"ntfy","b"*36)
+  await asyncio.sleep(.2)
+  assert len(c.events)==1 and c.events[0]["probe"]=="b"*36
+  now=datetime.now(UTC)
+  for delta,kind in [(-120,"ding"),(-1,"motion"),(0,"ding"),(0,"ding")]:
+   hass.states.async_set(entity,(now+timedelta(seconds=delta)).isoformat(),{"event_type":kind})
+   await asyncio.sleep(.2)
+  assert len(c.events)==2 and c.events[1]["bell"]==entity and "at" in c.events[1]
+  assert not b.events
+  await link.bind(user,device,"","off","")
+  hass.states.async_set(entity,(now+timedelta(seconds=1)).isoformat(),{"event_type":"ring"})
+  await asyncio.sleep(.2)
+  assert len(c.events)==2
+  print("BELL PASS")
   async def fake(op,user,**args):
    assert set(args)=={"notice"}
    return {"sent":1}

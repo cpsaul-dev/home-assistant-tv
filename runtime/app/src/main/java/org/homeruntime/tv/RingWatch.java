@@ -17,7 +17,7 @@ public final class RingWatch extends Service {
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
     private static volatile boolean running;
     static void recover(Context c) {
-        if (!running && !selected(settings(c)).isEmpty()) {
+        if (!running && !selected(settings(c)).isEmpty() && !RingDelivery.active(settings(c))) {
             try { c.startForegroundService(new Intent(c, RingWatch.class)); }
             catch (IllegalStateException | SecurityException denied) { /* Android may restrict background use. */ }
         }
@@ -36,6 +36,8 @@ public final class RingWatch extends Service {
     static void enable(Context c, String event) {
         var p = settings(c);
         p.edit().putString(EVENT, event).putString(SCOPE, HomeConnection.scope(p)).apply();
+        RingDelivery.changed(c);
+        dismiss(c);
         if (event.isEmpty()) c.stopService(new Intent(c, RingWatch.class));
         else c.startForegroundService(new Intent(c, RingWatch.class));
     }
@@ -43,7 +45,7 @@ public final class RingWatch extends Service {
     public static final class Boot extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             if (!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) return;
-            if (!selected(settings(c)).isEmpty()) {
+            if (!selected(settings(c)).isEmpty() && !RingDelivery.active(settings(c))) {
                 try { c.startForegroundService(new Intent(c, RingWatch.class)); }
                 catch (IllegalStateException | SecurityException denied) { /* Restart when Hogar is foregrounded. */ }
             }
@@ -61,7 +63,12 @@ public final class RingWatch extends Service {
         prefs.registerOnSharedPreferenceChangeListener(observer);
         manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(WATCH, getString(R.string.ring_watch), NotificationManager.IMPORTANCE_LOW));
-        var incoming = new NotificationChannel(CALLS, getString(R.string.ring_calls), NotificationManager.IMPORTANCE_HIGH);
+        callChannel(this);
+    }
+
+    private static void callChannel(Context context) {
+        var manager=context.getSystemService(NotificationManager.class);
+        var incoming = new NotificationChannel(CALLS, context.getString(R.string.ring_calls), NotificationManager.IMPORTANCE_HIGH);
         incoming.enableVibration(true);
         incoming.setSound(android.provider.Settings.System.DEFAULT_RINGTONE_URI, new android.media.AudioAttributes.Builder()
                 .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION_RINGTONE).build());
@@ -89,12 +96,11 @@ public final class RingWatch extends Service {
         main.removeCallbacksAndMessages(null);
         if (socket != null) socket.cancel();
         socket = null;
-        dismiss(this);
     }
 
     private void connect() {
         var event = selected(prefs);
-        if (event.isEmpty() || !manager.areNotificationsEnabled()) { stopSelf(); return; }
+        if (RingDelivery.active(prefs) || event.isEmpty() || !manager.areNotificationsEnabled()) { stopSelf(); return; }
         int attempt = ++generation;
         worker.execute(() -> {
             try {
@@ -115,10 +121,7 @@ public final class RingWatch extends Service {
                                     if (attempt != generation || !event.equals(selected(prefs))) return;
                                     String key = "last_bell_" + HomeConnection.scope(prefs) + event;
                                     long at = bell.received(delta, event, System.currentTimeMillis(), prefs.getLong(key,0));
-                                    if (at > 0) {
-                                        prefs.edit().putLong(key, at).apply();
-                                        notifyCall(event, at);
-                                    }
+                                    if (at > 0) deliver(RingWatch.this,event,at);
                                 });
                             }
                             default -> { }
@@ -166,37 +169,44 @@ public final class RingWatch extends Service {
         return Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager.class).canUseFullScreenIntent();
     }
 
-    private void notifyCall(String event, long at) {
+    static synchronized void deliver(Context context, String event, long at) {
+        Context app=context.getApplicationContext();
+        var prefs=settings(app);
+        String key="last_bell_"+HomeConnection.scope(prefs)+event;
+        long now=System.currentTimeMillis();
+        if (!event.equals(selected(prefs)) || at<=prefs.getLong(key,0) || at>now+5000 || at<=now-TIMEOUT) return;
+        callChannel(context);
+        var manager=context.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled()) return;
         long remaining = at+TIMEOUT-System.currentTimeMillis();
         if (remaining<=0 || manager.getNotificationChannel(CALLS).getImportance()==NotificationManager.IMPORTANCE_NONE) return;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        var intent = new Intent(this,RingCallActivity.class)
+        var intent = new Intent(context,RingCallActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
                 .putExtra("incoming",at).putExtra("source",event).putExtra("scope",HomeConnection.scope(prefs));
-        var answer = PendingIntent.getActivity(this,CALL,new Intent(intent).putExtra("answer",true),flags);
-        var decline = PendingIntent.getBroadcast(this,CALL,new Intent(this,Decline.class).putExtra("incoming",at),flags);
-        var view = PendingIntent.getActivity(this,CALL+1,intent,flags);
-        var caller = new androidx.core.app.Person.Builder().setName(getText(R.string.ring_label)).build();
-        var builder = new NotificationCompat.Builder(this,CALLS)
+        var answer = PendingIntent.getActivity(context,CALL,new Intent(intent).putExtra("answer",true),flags);
+        var decline = PendingIntent.getBroadcast(context,CALL,new Intent(context,Decline.class).putExtra("incoming",at),flags);
+        var view = PendingIntent.getActivity(context,CALL+1,intent,flags);
+        var caller = new androidx.core.app.Person.Builder().setName(context.getText(R.string.ring_label)).build();
+        var builder = new NotificationCompat.Builder(context,CALLS)
                 .setSmallIcon(R.drawable.ic_home_ring).setCategory(NotificationCompat.CATEGORY_CALL)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setContentIntent(view)
                 .setDeleteIntent(decline).setOngoing(true).setTimeoutAfter(remaining)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentTitle(getText(R.string.ring_calls)).setContentText(getText(R.string.ring_incoming));
+                .setContentTitle(context.getText(R.string.ring_calls)).setContentText(context.getText(R.string.ring_incoming));
         // Android requires CallStyle to have full-screen access or be the service notification.
-        // Our service already owns a separate, silent notification.
-        boolean fullscreen = fullScreen(this);
+        boolean fullscreen = fullScreen(context);
         if (fullscreen) builder.setFullScreenIntent(view,true)
                 .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller,decline,answer));
-        else builder.addAction(R.drawable.ic_ring_hang,getText(R.string.ring_ignore),decline)
-                .addAction(R.drawable.ic_ring_listen,getText(R.string.ring_pickup),answer);
+        else builder.addAction(R.drawable.ic_ring_hang,context.getText(R.string.ring_ignore),decline)
+                .addAction(R.drawable.ic_ring_listen,context.getText(R.string.ring_pickup),answer);
         var notification = builder.build();
         notification.flags |= Notification.FLAG_INSISTENT;
         prefs.edit().putLong(PENDING,at).apply();
         try { manager.notify(CALL,notification); }
-        catch (SecurityException | IllegalArgumentException denied) { dismiss(this); return; }
-        main.postDelayed(() -> { if (pending(this,at)) dismiss(this); },remaining);
+        catch (SecurityException | IllegalArgumentException denied) { dismiss(context); return; }
+        prefs.edit().putLong(key,at).apply();
+        new Handler(Looper.getMainLooper()).postDelayed(() -> { if (pending(app,at)) dismiss(app); },remaining);
     }
 
     @Override public void onDestroy() {

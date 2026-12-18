@@ -262,6 +262,7 @@ public class HomeActivity extends ComponentActivity {
         if (isPhoneClient()) {
             RingWatch.recover(this);
             HomePush.recover(this);
+            RingDelivery.sync(this,false);
         }
         if (nfcActions != null) nfcActions.resume();
         homeResumed = true;
@@ -3873,6 +3874,8 @@ public class HomeActivity extends ComponentActivity {
                 try {
                     FirebaseAlerts.select(this,scope,mode,options);
                     runOnUiThread(() -> {
+                        RingDelivery.changed(this);
+                        RingWatch.recover(this);
                         if ("ntfy".equals(mode)) HomePush.recover(this);
                         else stopService(new Intent(this,HomePush.class));
                         android.widget.Toast.makeText(this,R.string.push_saved,android.widget.Toast.LENGTH_SHORT).show();

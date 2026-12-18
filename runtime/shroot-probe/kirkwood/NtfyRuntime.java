@@ -49,7 +49,7 @@ final class NtfyRuntime {
             throw new IOException("Manual configuration required");
         Files.createDirectories(component);
         if (!Files.exists(marker)) Files.createFile(marker);
-        for (String file : new String[]{"manifest.json","__init__.py","broker.py","push.py","services.yaml"}) {
+        for (String file : new String[]{"manifest.json","__init__.py","broker.py","doorbell.py","push.py","services.yaml"}) {
             try (var source = assets.open("casa_ntfy/"+file)) {
                 replace(component.resolve(file),source);
             }

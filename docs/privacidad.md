@@ -1,6 +1,6 @@
 # Política de privacidad de Hogar / Home
 
-Vigente desde el 18 de diciembre de 2026 para el cliente Android 0.3.95 y las funciones de avisos de Casa Server 0.2.20.
+Vigente desde el 18 de diciembre de 2026 para el cliente Android 0.3.96 y las funciones de avisos de Casa Server 0.2.21.
 
 **Responsable y contacto del proyecto**
 Saúl Castellano · [hello@cpsaul.com](mailto:hello@cpsaul.com)
@@ -34,6 +34,10 @@ Tú eliges si activas avisos y qué proveedor utilizas. La detección consulta l
 - **ntfy** procesa el texto y el identificador del usuario en el servidor de tu instalación. Hogar lo recibe mediante la conexión HTTPS con Home Assistant. El servicio local no utiliza ntfy.sh ni conserva una cola de mensajes. Home Assistant puede conservar el contenido en sus trazas.
 - **Firebase Cloud Messaging** utiliza el proyecto configurado por quien administra tu servidor. Google procesa identificadores de instalación, el token de entrega, información de conexión y una referencia temporal. El texto se obtiene por separado desde Home Assistant, que conserva en memoria la referencia y el texto hasta 90 segundos de validez. Los registros caducados se descartan al procesar nuevas solicitudes o al reiniciar. Casa Server guarda cifradas las credenciales de envío y la relación de tokens, usuarios e identificadores aleatorios de móvil. Consulta la [información de privacidad de Firebase](https://firebase.google.com/support/privacy).
 - **Desactivar avisos** en Ajustes → Avisos y permisos → Avisos de Casa Server cierra la suscripción o intenta retirar el token FCM. Si el servidor no estaba accesible, si desinstalas directamente o cambias de cuenta, puede quedar un registro en el servidor. Su administrador puede retirar todos los registros desde Notificaciones → Eliminar Firebase y sus registros. La desactivación de estos avisos no desactiva los de otras funciones como Ring.
+
+### Avisos de llamadas Ring
+
+Si también activas las llamadas del interfono, Hogar vincula el identificador aleatorio del móvil, la cuenta de Home Assistant y la entidad del timbre en Casa Server. El servidor guarda esta relación para detectar timbrazos y comunicar la entidad y la hora del evento. Las pruebas de vinculación utilizan una referencia aleatoria. El canal de avisos no transporta audio ni autorizaciones de apertura. Si la desvinculación no puede llegar al servidor, puede quedar una referencia en su almacenamiento. El administrador puede gestionarla en la instalación de Home Assistant.
 
 ## Destinatarios, conexión y conservación
 

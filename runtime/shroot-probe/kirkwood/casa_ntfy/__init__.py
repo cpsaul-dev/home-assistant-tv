@@ -10,6 +10,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import async_register_admin_service
 from .broker import Broker
+from .doorbell import Doorbells
 from .push import Push, Mobile
 
 DOMAIN = "casa_ntfy"
@@ -55,6 +56,8 @@ async def async_setup(hass, config):
         return True
     broker = hass.data[DOMAIN] = Broker()
     broker.push = Push()
+    broker.push.bells = Doorbells(hass,broker)
+    await broker.push.bells.start()
     hass.http.register_view(Status(broker))
     hass.http.register_view(Mobile(broker.push))
     websocket_api.async_register_command(hass, subscribe)
