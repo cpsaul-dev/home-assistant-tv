@@ -727,3 +727,9 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Guardar en Descargas y analizar el WAV de 240 000 muestras, mono, 48 kHz y 16 bits. La primera prueba produjo silencio. Tras conectar el elemento multimedia se conservaron los tonos de 137,4 y 923,7 Hz. La captura rechaza PCM completamente nulo.
 - [x] Pasar calidad Android y nueve pruebas JS. Retirar servidor y componentes simulados de la compilación final.
 - [ ] Escuchar el WAV en el Honor y analizar el zumbido del interfono real.
+
+## Hogar 0.3.89 · Zumbido eléctrico
+
+- [x] Diez pruebas JS con armónicos débiles de 50 y 60 Hz, interrupción, liberación, protección de vocales y grabación.
+- [x] Reproducir localmente los espectros de una muestra de cinco segundos. Con seis bandas se detectaron los tonos dominantes en las primeras cinco ventanas. La grabación y los espectros quedan fuera del repositorio.
+- [ ] Validar en llamada real en el Honor, alternar Mejorar voz y comprobar la inteligibilidad del habla.

@@ -26,13 +26,13 @@ for (const rate of [44100,48000,96000]) {
 
 function detector(rate, profile, measure) {
     const fftSize = rate > 56000 ? 32768 : 16384;
-    let peaks = [];
+    let peaks = [], levels = [];
     const analyser = {fftSize,frequencyBinCount:fftSize/2,getFloatFrequencyData(bins) {
-        bins.fill(-85);
+        bins.fill(levels.length ? -96 : -85);
         for (const hz of peaks) {
             const k = hz*fftSize/rate;
             for (let i=Math.round(k)-2;i<=Math.round(k)+2;i++)
-                bins[i] = Math.max(bins[i],-35-5*(i-k)**2);
+                bins[i] = Math.max(bins[i],(levels[peaks.indexOf(hz)] ?? -35)-5*(i-k)**2);
         }
     }};
     const param = () => ({value:0,setTargetAtTime(db){this.value=db;}});
@@ -40,7 +40,8 @@ function detector(rate, profile, measure) {
     const clock = {sampleRate:rate,currentTime:0};
     const tick = tracker(analyser,filters,clock,profile,measure);
     return {
-        advance(tones,n) {
+        advance(tones,n,db=[]) {
+            levels=db;
             peaks=tones;
             for(let i=0;i<n;i++) {clock.currentTime+=0.25;tick();}
         },
@@ -150,4 +151,19 @@ test("Only connected, unmuted input fills a five-second mono sample and cancella
     assert.equal(bytes.length,480000);
     assert.equal(bytes.readInt16LE(479998),-16384);
     assert.equal(processor.onaudioprocess,null);
+});
+
+test("Quiet odd mains harmonics survive a short interruption, then release", () => {
+    for (const base of [50,60]) {
+        const {advance,active} = detector(48000);
+        const tones = [5,7,19,21,23,47].map(n=>n*base);
+        advance(tones,4,[-67,-76,-80,-72,-77,-79]);
+        assert.equal(active().length,6);
+        advance([],3);
+        assert.equal(active().length,6);
+        advance([],1);
+        assert.deepEqual(active(),[]);
+        advance([150,300,450,600,750,900,1050],14);
+        assert.deepEqual(active(),[]);
+    }
 });
