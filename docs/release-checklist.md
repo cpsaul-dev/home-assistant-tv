@@ -764,3 +764,10 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - **Bloqueado** · Instalación completa sobre un Google TV Streamer limpio, emparejamiento local y navegación con mando en este ciclo. El emulador solo tiene ABI arm64-v8a. No borrar un servidor en uso para probar el alta. No se verificaron cámaras ni audio físico en Demo.
 - **Pasa** · APK firmado en emulador API 37. Bienvenida → servidor existente → búsqueda → dirección manual. Bienvenida → instalar → instrucciones en móvil incompatible y acceso a la guía. Acerca de muestra 0.3.93 y el enlace de privacidad. [Capturas](instalar-casa-server.md).
 - **Pasa** · Ficha compacta con icono y estado en línea. Sin barra en el ventilador sin porcentaje, con barra en el regulable. Consigna de bomba de calor confirmada a 19 °C. 59 pruebas unitarias, Android Lint sin incidencias y certificado de firma idéntico al de 0.3.92.
+
+## Hogar 0.3.94 · Transiciones y diagnóstico
+
+- **Pasa** · Android API 37 en emulador con servidor simulado. Abrir y volver desde ventilador, luz, enchufe, cerradura, interfono, humo, hervidor y robot. Revisar a velocidad normal y repetir ventilador y robot a velocidad reducida. En los fotogramas capturados no se ven miniaturas ni destellos del panel entre superficies. La grabación no cubre todos los fotogramas del compositor.
+- **Pasa** · Con animaciones desactivadas, abrir el detector de humo y volver inmediatamente al panel. Con animaciones activas, pulsar Atrás durante la apertura del ventilador y verificar que no queda una capa superpuesta.
+- **Pasa** · En la variante de laboratorio, activar el registro local y escribir un evento. Desactivarlo, comprobar que el archivo desaparece y que otro evento no lo vuelve a crear. Reactivar el registro. No se envían informes.
+- **Bloqueado** · Sin prueba física de fluidez en Honor ni con mando en Streamer en esta revisión. Verificar los dos formatos en hardware, incluido el retorno si la entidad ya no se ve.

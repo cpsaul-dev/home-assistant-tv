@@ -54,7 +54,9 @@
     <string name="diagnostics_export">Exportar diagnóstico</string>
     <string name="diagnostics_share">Compartir diagnóstico</string>
     <string name="diagnostics_share_error">No se pudo compartir el diagnóstico.</string>
-    <string name="diagnostics_summary">El informe incluye información del sistema y eventos de la app. Tú eliges dónde enviarlo.</string>
+    <string name="diagnostics_summary">El registro se guarda en este dispositivo. Solo compartes un informe si tú lo envías.</string>
+    <string name="diagnostics_disable">Desactivar y borrar el registro local</string>
+    <string name="diagnostics_enable">Activar el registro local</string>
     <string name="diagnostics_saved">Diagnóstico guardado</string>
     <string name="diagnostics_export_error">No se pudo guardar el diagnóstico.</string>
     <string name="diagnostic">Diagnóstico</string>

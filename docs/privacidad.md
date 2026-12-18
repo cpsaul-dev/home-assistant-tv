@@ -1,6 +1,6 @@
 # Política de privacidad de Hogar / Home
 
-Vigente desde el 18 de diciembre de 2026 para el cliente Android 0.3.93.
+Vigente desde el 18 de diciembre de 2026 para el cliente Android 0.3.94.
 
 **Responsable y contacto del proyecto**
 Saúl Castellano · [hello@cpsaul.com](mailto:hello@cpsaul.com)
@@ -17,7 +17,15 @@ Hogar es un cliente independiente de Home Assistant. Eliges el servidor y las in
 | Accesos | Android comprueba la biometría. Hogar recibe el resultado de la comprobación y puede comunicar una confirmación al servidor. Hogar no recibe la imagen ni la plantilla de tu huella. |
 | Cámara y micrófono | La cámara permite leer códigos de vinculación. Los códigos pueden contener datos de configuración. El interfono puede procesar y transmitir audio a través de la integración de llamadas. Las cámaras configuradas pueden mostrar imágenes del hogar. Grabar una muestra de diagnóstico de audio y guardarla en WAV son acciones voluntarias. |
 | Avisos y widgets | Los avisos y controles pueden mostrar información del hogar en la pantalla de bloqueo. Puedes limitarla en Android. Escuchar llamadas en segundo plano puede mantener una conexión activa. |
-| Diagnóstico | El registro local de eventos se reinicia al alcanzar aproximadamente 48 KiB. Al exportarlo se incluyen datos técnicos. Revisa cualquier archivo antes de compartirlo. Esta versión no incorpora Sentry, Firebase ni ntfy. |
+| Diagnóstico | Hogar registra eventos técnicos en el dispositivo para investigar fallos. El registro se reinicia al alcanzar aproximadamente 48 KiB. |
+
+## Qué compartes al informar de un error
+
+**En esta versión, el equipo de Hogar no recibe automáticamente informes de errores ni estadísticas de uso.** El registro local está activo por defecto. En **Ajustes → Ayuda y diagnóstico → Diagnóstico → Desactivar y borrar el registro local** puedes detenerlo y eliminar los eventos guardados por Hogar. Mientras esté desactivado, los informes manuales solo incluirán los datos de la app y del sistema, sin eventos ni historial de cierres. Esto no borra los registros propios de Android ni las copias ya exportadas. Esta versión no incorpora Sentry, Firebase ni ntfy. El funcionamiento de tus integraciones con Home Assistant es independiente del envío de informes.
+
+El informe de diagnóstico incluye el identificador de la aplicación, la versión y compilación de Hogar, el nivel de Android y las arquitecturas compatibles. Puede incluir fechas, horas, motivos y códigos de cierre, además de eventos como la apertura de la app, errores de conexión o el número de servidores detectados. Estos datos pueden revelar cuándo utilizaste Hogar.
+
+**Exportar** guarda una copia donde elijas. Si seleccionas almacenamiento en la nube, su proveedor recibe el archivo. **Compartir** entrega el informe a la aplicación que elijas en Android. Si lo envías al equipo por correo, recibiremos el informe y tu dirección de correo. Puedes cancelar antes de elegir el destino. Revisa la copia antes de enviarla. Una muestra de audio del interfono se guarda por separado y no se adjunta al informe técnico.
 
 ## Destinatarios, conexión y conservación
 

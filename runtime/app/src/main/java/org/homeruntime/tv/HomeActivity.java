@@ -1189,6 +1189,12 @@ public class HomeActivity extends ComponentActivity {
         var dialog = new android.app.Dialog(this);
         var options = new NordicPanel(this, R.string.diagnostic, true);
         options.status().setText(R.string.diagnostics_summary);
+        options.action(Diagnostics.enabled(this) ? R.string.diagnostics_disable : R.string.diagnostics_enable,
+                button -> {
+                    boolean enabled = !Diagnostics.enabled(this);
+                    Diagnostics.setEnabled(this, enabled);
+                    ((Button) button).setText(enabled ? R.string.diagnostics_disable : R.string.diagnostics_enable);
+                });
         options.action(R.string.diagnostics_export, button -> {
             dialog.dismiss();
             try {

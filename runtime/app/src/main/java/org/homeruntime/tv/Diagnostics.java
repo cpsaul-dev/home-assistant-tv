@@ -26,7 +26,21 @@ final class Diagnostics {
 
     private Diagnostics() {}
 
+    private static android.content.SharedPreferences preferences(Context context) {
+        return context.getSharedPreferences("diagnostics", Context.MODE_PRIVATE);
+    }
+
+    static boolean enabled(Context context) {
+        return preferences(context).getBoolean("local_events", true);
+    }
+
+    static synchronized void setEnabled(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean("local_events", enabled).apply();
+        if (!enabled) context.deleteFile(EVENTS);
+    }
+
     static synchronized void record(Context context, String event) {
+        if (!enabled(context)) return;
         Log.i(TAG, event);
         File file = new File(context.getFilesDir(), EVENTS);
         try {
@@ -102,6 +116,7 @@ final class Diagnostics {
         }
         report.append("Android API ").append(Build.VERSION.SDK_INT).append("\nABIs: ")
                 .append(String.join(", ", Build.SUPPORTED_ABIS)).append('\n');
+        if (!enabled(context)) return report.toString();
         if (Build.VERSION.SDK_INT >= 30) {
             ActivityManager manager = context.getSystemService(ActivityManager.class);
             if (manager != null) {

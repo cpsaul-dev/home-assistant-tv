@@ -54,7 +54,9 @@
     <string name="diagnostics_export">Export diagnostics</string>
     <string name="diagnostics_share">Share diagnostics</string>
     <string name="diagnostics_share_error">Could not share diagnostics.</string>
-    <string name="diagnostics_summary">The report includes system information and app events. You choose where to send it.</string>
+    <string name="diagnostics_summary">Events stay on this device. Reports are shared only when you send them.</string>
+    <string name="diagnostics_disable">Turn off and clear local log</string>
+    <string name="diagnostics_enable">Enable local logging</string>
     <string name="diagnostics_saved">Diagnostics saved</string>
     <string name="diagnostics_export_error">Could not save diagnostics.</string>
     <string name="diagnostic">Diagnostics</string>

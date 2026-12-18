@@ -25,7 +25,7 @@ En móvil con Android 11 o posterior, la cerradura y el interfono de audio compa
 
 ## Regreso a la tarjeta de Inicio
 
-Al cerrar una ficha de dispositivo, CardReturn busca la tarjeta visible por su identificador, incluso tras una actualización de la cuadrícula. La superficie se desplaza y encoge en un único movimiento de 240 ms, con escala uniforme y recorte redondeado. Respeta las animaciones desactivadas. El cierre es inmediato si falta el origen, está recortado o ha salido de pantalla. Una llamada entrante no nace en una tarjeta y conserva su propio cierre.
+CardReturn y la ficha del interfono utilizan CardMotion. MaterialContainerTransform mueve únicamente la superficie redondeada al abrir (320 ms) y cerrar (260 ms). Los controles conservan su tamaño. Se retiran antes de contraer la superficie. La tarjeta de origen se vuelve a localizar por entidad al cerrar. Sin origen visible completo o con las animaciones desactivadas, el cambio es inmediato. Las llamadas entrantes conservan su propio flujo.
 
 ## Entidades generales y controles graduables
 

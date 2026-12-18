@@ -41,7 +41,7 @@ public final class RingCallActivity extends Activity {
         String source = getIntent().getStringExtra("source");
         incoming = getIntent().hasExtra("incoming");
         if (!incoming) {
-            dashboard = CardReturn.takeDashboard();
+
             getWindow().setWindowAnimations(0);
         }
         if (source == null || incoming && (saved != null || !validIncoming(source))) { finish(); return; }
@@ -99,7 +99,10 @@ public final class RingCallActivity extends Activity {
             decline.setTextColor(visual.onPrimary);
             panel.showFullPage();
             if (getIntent().getBooleanExtra("answer",false)) answer();
-        } else panel.showCompactActivity();
+        } else {
+            panel.showCompactActivity();
+            motion = CardMotion.open(getWindow(), CardReturn.takeDashboard(), source);
+        }
         render();
         worker.execute(() -> {
             try {
@@ -283,13 +286,17 @@ public final class RingCallActivity extends Activity {
         });
     }
 
-    private java.lang.ref.WeakReference<android.view.View> dashboard;
+    private CardMotion motion;
 
     @Override public void finish() {
-        boolean returning = dashboard != null && !isFinishing() && resumed;
-        if (returning) CardReturn.collapse(getWindow(),dashboard.get(),getIntent().getStringExtra("source"));
+        if (motion != null && !isFinishing() && resumed && motion.close(this::finishCall)) return;
+        finishCall();
+    }
+
+    private void finishCall() {
+        if (motion != null) motion.dispose();
         super.finish();
-        if (returning) overridePendingTransition(0,0);
+        if (!incoming) overridePendingTransition(0,0);
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; }
