@@ -818,3 +818,14 @@ Referencia de diseño en fichas-hogar y flujo de automatizaciones de Home Assist
 | Identificador anterior, nombre cambiado, dispositivo sin nombre y fallo de lectura inicial | Pruebas JVM de PairingResults | Pasa |
 | Interruptor, búsqueda y edición | En el emulador se activó una regla simulada, se filtró por nombre y se abrió su formulario tocando el resultado. Revisión visual de lista y formulario | Pasa |
 | Pulsador real, Zigbee2MQTT, Bluetooth, alta física Matter, tablet y mando | Sin prueba física en esta sesión. Las pruebas de comparación de registro cubren la lógica compartida, sin validar esos transportes | Bloqueado |
+
+### Hogar 0.3.100 · Movimiento y automatizaciones
+
+Referencia en fichas-hogar y capturas del panel de Habitaciones y el editor. Cambios de presentación sin modificar las reglas del servidor. Emulador API 37, 1080 × 2400, inglés, HTTPS simulado.
+
+| Caso | Evidencia | Resultado |
+| --- | --- | --- |
+| Abrir y volver desde lámpara y hervidor | Grabaciones antes y después con animación a escala 3. La luminosidad media mínima de la franja lateral pasó de 54 sobre 72 iniciales a 73 sobre 73. Revisión visual del contorno | Pasa |
+| Desplazar categorías y abrir Habitaciones | Reproducido el fragmento junto a Sensores. Tras el cambio se ve la primera pastilla completa sin el fragmento | Pasa |
+| Automatizaciones | Cuatro reglas sin búsqueda, 22 con búsqueda, filtro de una coincidencia. Verificadas filas incompletas, alta nueva y pasos de aviso de luces simulados | Pasa |
+| Mando, móvil físico, RTL y llamadas reales | Sin prueba en este ciclo | Pendiente |

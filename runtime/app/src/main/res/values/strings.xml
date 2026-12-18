@@ -402,4 +402,19 @@
     <string name="pairing_no_baseline">Could not compare the previous registry. View registered devices to check.</string>
     <string name="automation_search">Search automations</string>
     <string name="automation_no_matches">No matching automations</string>
+    <string name="step_lights_off">Turn off lights</string>
+    <string name="step_lights_on">Turn on lights</string>
+    <string name="step_light_notice">Notify about lights left on</string>
+    <string name="step_wait">Wait for a response or event</string>
+    <string name="step_variables">Prepare data</string>
+    <string name="step_event">Send event</string>
+    <string name="step_condition">Check condition</string>
+    <string name="step_delay">Wait</string>
+    <string name="step_choose">Choose by condition</string>
+    <string name="step_repeat">Repeat actions</string>
+    <string name="step_parallel">Run in parallel</string>
+    <string name="step_sequence">Run in sequence</string>
+    <string name="step_stop">Stop sequence</string>
+    <string name="step_custom">Custom step</string>
+    <string name="step_numbered">%1$d. %2$s</string>
 </resources>

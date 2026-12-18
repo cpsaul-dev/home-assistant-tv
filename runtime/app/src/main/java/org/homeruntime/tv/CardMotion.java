@@ -1,7 +1,6 @@
 package org.homeruntime.tv;
 
 import android.animation.ValueAnimator;
-import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -9,27 +8,23 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.widget.FrameLayout;
 import androidx.core.view.OneShotPreDrawListener;
-import androidx.transition.Transition;
-import androidx.transition.TransitionListenerAdapter;
-import androidx.transition.TransitionManager;
-import com.google.android.material.shape.ShapeAppearanceModel;
-import com.google.android.material.transition.MaterialContainerTransform;
 
-/** The Material transform only draws a surface. Text, controls and maps stay at native size. */
+/** One clock for the rounded surface and the native-size controls, with no window scrim. */
 final class CardMotion implements View.OnAttachStateChangeListener {
     private final ViewGroup dashboard;
     private final View card;
     private final String entity;
-    private final FrameLayout scene;
-    private final View surface;
-    private final int dim;
-    private boolean running, disposed, opened;
+    private final GradientDrawable surface = new GradientDrawable();
+    private final android.view.animation.PathInterpolator ease =
+            new android.view.animation.PathInterpolator(.2f,0f,0f,1f);
+    private ValueAnimator animator;
+    private boolean disposed, opened;
     private Runnable dismiss;
-    private ValueAnimator reveal;
 
     static CardMotion open(Window window, View root, String id) {
+        // Also applies to instant navigation (reduced motion or off-screen origin).
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         if (!(root instanceof ViewGroup dashboard) || id == null || !ValueAnimator.areAnimatorsEnabled()
                 || !dashboard.isAttachedToWindow() || dashboard.getWindowVisibility()!=View.VISIBLE
                 || visibleTile(dashboard,id)==null) return null;
@@ -42,21 +37,13 @@ final class CardMotion implements View.OnAttachStateChangeListener {
         dashboard=root;
         entity=id;
         card=child;
-        dim=(window.getAttributes().flags & WindowManager.LayoutParams.FLAG_DIM_BEHIND)==0
-                ? 0 : Math.round(255*window.getAttributes().dimAmount);
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         window.setBackgroundDrawableResource(android.R.color.transparent);
         window.setElevation(0);
-        scene=new FrameLayout(root.getContext());
-        scene.setId(R.id.card_motion_scene);
-        scene.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        surface=new View(root.getContext());
-        scene.addView(surface,0,0);
         card.setAlpha(0f);
         card.addOnAttachStateChangeListener(this);
         OneShotPreDrawListener.add(card,() -> {
             if (disposed) return;
-            dashboard.getOverlay().add(scene);
+
             if (!run(true)) settle(true);
         });
     }
@@ -80,23 +67,20 @@ final class CardMotion implements View.OnAttachStateChangeListener {
         if (disposed || !card.isAttachedToWindow() || !dashboard.isAttachedToWindow()
                 || !ValueAnimator.areAnimatorsEnabled() || dashboard.getWindowVisibility()!=View.VISIBLE) return false;
         if (dismiss!=null) return true;
-        if (!running && !opened) return false;
+        if (animator==null && !opened) return false;
         dismiss=finish;
-        if (!running && !run(false)) return false;
-        return true;
-    }
-
-    private void place(Rect rect) {
-        surface.layout(rect.left,rect.top,rect.right,rect.bottom);
+        if (animator!=null) {
+            animator.reverse();
+            return true;
+        }
+        return run(false);
     }
 
     private boolean run(boolean entering) {
         View tile=visibleTile(dashboard,entity);
-        if (tile==null || card.getWidth()==0 || card.getHeight()==0 || !scene.isAttachedToWindow()) return false;
+        if (tile==null || card.getWidth()==0 || card.getHeight()==0 || !dashboard.isAttachedToWindow()) return false;
         Rect small=bounds(tile,dashboard), large=bounds(card,dashboard);
         if (small.equals(large)) return false;
-        scene.layout(0,0,dashboard.getWidth(),dashboard.getHeight());
-        place(entering ? small : large);
         var background=card.getBackground();
         float radius=0;
         int color=HomeVisual.PAPER;
@@ -105,48 +89,32 @@ final class CardMotion implements View.OnAttachStateChangeListener {
             if (shape.getColor()!=null) color=shape.getColor().getDefaultColor();
             else if (shape.getColors()!=null && shape.getColors().length>0) color=shape.getColors()[0];
         } else if (background instanceof ColorDrawable solid) color=solid.getColor();
-        var compact=ShapeAppearanceModel.builder().setAllCornerSizes(HomeVisual.dp(card.getContext(),HomeVisual.TILE_RADIUS)).build();
-        var detail=ShapeAppearanceModel.builder().setAllCornerSizes(radius).build();
-        var transform=new MaterialContainerTransform();
-        transform.addTarget(surface);
-        transform.setDrawingViewId(scene.getId());
-        transform.setStartShapeAppearanceModel(entering ? compact : detail);
-        transform.setEndShapeAppearanceModel(entering ? detail : compact);
-        transform.setContainerColor(color);
-        transform.setElevationShadowEnabled(false);
-        transform.setScrimColor(Color.TRANSPARENT);
-        transform.setTransitionDirection(entering ? MaterialContainerTransform.TRANSITION_DIRECTION_ENTER
-                : MaterialContainerTransform.TRANSITION_DIRECTION_RETURN);
-        transform.setFitMode(MaterialContainerTransform.FIT_MODE_WIDTH);
-        transform.setDuration(entering ? 320 : 260);
-        var ease=new android.view.animation.PathInterpolator(.2f,0f,0f,1f);
-        // Keep the full surface behind the controls while they leave the dialog window.
-        transform.setInterpolator(t -> ease.getInterpolation(entering
-                ? Math.min(1f,t/.83f) : Math.max(0f,(t-.23f)/.77f)));
-        transform.addListener(new TransitionListenerAdapter() {
-            @Override public void onTransitionStart(Transition transition) {
-                if (disposed) return;
-                reveal=ValueAnimator.ofFloat(0,1);
-                reveal.setDuration(transition.getDuration());
-                reveal.setInterpolator(new android.view.animation.LinearInterpolator());
-                reveal.addUpdateListener(v -> {
-                    float t=v.getAnimatedFraction();
-                    float opacity=entering ? ramp(t,.42f,.79f) : 1-ramp(t,0,.18f);
-                    card.setAlpha(opacity);
-                    scene.setAlpha(entering ? ramp(t,0,.22f) : 1-ramp(t,.72f,1));
-                });
-                reveal.start();
-            }
-            @Override public void onTransitionEnd(Transition transition) {
-                if (!disposed) settle(entering);
+        float tileRadius=HomeVisual.dp(card.getContext(),HomeVisual.TILE_RADIUS);
+        float detailRadius=radius;
+        surface.setColor(color);
+        surface.setBounds(entering ? small : large);
+        surface.setCornerRadius(entering ? tileRadius : detailRadius);
+        dashboard.getOverlay().add(surface);
+        var bounds=new android.animation.RectEvaluator(new Rect());
+        animator=ValueAnimator.ofFloat(0,1);
+        animator.setDuration(entering ? 320 : 260);
+        animator.setInterpolator(new android.view.animation.LinearInterpolator());
+        animator.addUpdateListener(v -> {
+            float t=v.getAnimatedFraction();
+            float progress=entering ? ease.getInterpolation(Math.min(1f,t/.75f))
+                    : 1-ease.getInterpolation(Math.max(0f,(t-.25f)/.75f));
+            surface.setBounds(bounds.evaluate(progress,small,large));
+            // Full pages lose their radius only as the surface meets the screen edges.
+            float rounding=detailRadius==0 ? ramp(progress,.92f,1f) : progress;
+            surface.setCornerRadius(tileRadius+(detailRadius-tileRadius)*rounding);
+            card.setAlpha(entering ? ramp(t,.75f,1f) : 1-ramp(t,0,.25f));
+        });
+        animator.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator animation) {
+                if (!disposed) settle(entering && dismiss==null);
             }
         });
-        running=true;
-        scene.setBackgroundColor(Color.argb(dim,0,0,0));
-        scene.setAlpha(entering ? 0f : 1f);
-        TransitionManager.beginDelayedTransition(scene,transform);
-        place(entering ? large : small);
-        dashboard.invalidate();
+        animator.start();
         return true;
     }
 
@@ -156,25 +124,19 @@ final class CardMotion implements View.OnAttachStateChangeListener {
     }
 
     private void settle(boolean entering) {
-        running=false;
-        if (reveal!=null) reveal.cancel();
-        card.setAlpha(entering ? 1f : 0f);
-        scene.setAlpha(entering ? 1f : 0f);
+        animator=null;
         opened=entering;
-        if (dismiss==null) return;
-        if (!entering) dismiss.run();
-        else card.postOnAnimation(() -> {
-            if (!disposed && !run(false)) dismiss.run();
-        });
+        card.setAlpha(entering ? 1f : 0f);
+        dashboard.getOverlay().remove(surface);
+        if (!entering && dismiss!=null) dismiss.run();
     }
 
     void dispose() {
         if (disposed) return;
         disposed=true;
         card.removeOnAttachStateChangeListener(this);
-        if (reveal!=null) reveal.cancel();
-        if (running) TransitionManager.endTransitions(scene);
-        dashboard.getOverlay().remove(scene);
+        if (animator!=null) animator.cancel();
+        dashboard.getOverlay().remove(surface);
         dismiss=null;
     }
 

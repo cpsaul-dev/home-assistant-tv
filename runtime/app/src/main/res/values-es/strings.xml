@@ -396,4 +396,19 @@
     <string name="pairing_no_baseline">No se pudo comparar el registro anterior. Consulta los dispositivos registrados.</string>
     <string name="automation_search">Buscar automatizaciones</string>
     <string name="automation_no_matches">No hay coincidencias</string>
+    <string name="step_lights_off">Apagar luces</string>
+    <string name="step_lights_on">Encender luces</string>
+    <string name="step_light_notice">Avisar de luces encendidas</string>
+    <string name="step_wait">Esperar una respuesta o un evento</string>
+    <string name="step_variables">Preparar datos</string>
+    <string name="step_event">Enviar evento</string>
+    <string name="step_condition">Comprobar condición</string>
+    <string name="step_delay">Esperar</string>
+    <string name="step_choose">Elegir según condiciones</string>
+    <string name="step_repeat">Repetir acciones</string>
+    <string name="step_parallel">Ejecutar en paralelo</string>
+    <string name="step_sequence">Ejecutar en orden</string>
+    <string name="step_stop">Detener secuencia</string>
+    <string name="step_custom">Paso personalizado</string>
+    <string name="step_numbered">%1$d. %2$s</string>
 </resources>

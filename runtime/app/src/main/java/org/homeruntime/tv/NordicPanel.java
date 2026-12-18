@@ -69,6 +69,7 @@ final class NordicPanel {
     }
     private ScrollView compactDialogScroll;
     private View roomDrawer;
+    private CategoryScroller categories;
     private View roomDismissArea;
     private ValueAnimator roomAnimation;
     private float roomProgress;
@@ -152,8 +153,8 @@ final class NordicPanel {
             position.width = width;
             position.height = height;
         }
-        var strip = new CategoryScroller(activity, row, width, dp(6), isTelevision());
-        return configureStrip(strip, row);
+        categories = new CategoryScroller(activity, row, width, dp(6), isTelevision());
+        return configureStrip(categories, row);
     }
 
     private static class PillStrip extends HorizontalScrollView {
@@ -177,6 +178,37 @@ final class NordicPanel {
         private final int desiredWidth;
         private final int gap;
         private final boolean television;
+        private boolean besideDrawer;
+
+        void besideDrawer(boolean visible) {
+            if (television || besideDrawer == visible) return;
+            besideDrawer = visible;
+            invalidate();
+        }
+
+        @Override protected void dispatchDraw(android.graphics.Canvas canvas) {
+            // The screen edge becomes an interior seam when Rooms pushes the dashboard.
+            // Only clip the pill that crosses that seam. Keep scroll, focus and selection.
+            int saved = canvas.save();
+            if (besideDrawer) {
+                boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+                int edge = getScrollX() + (rtl ? getWidth() : 0);
+                for (int i = 0; i < row.getChildCount(); i++) {
+                    View pill = row.getChildAt(i);
+                    if (pill.getVisibility() != VISIBLE) continue;
+                    int left = row.getLeft() + pill.getLeft();
+                    int right = row.getLeft() + pill.getRight();
+                    if (left < edge && right > edge) {
+                        canvas.clipRect(rtl ? getScrollX() : right, 0,
+                                rtl ? left : getScrollX() + getWidth(), getHeight());
+                        break;
+                    }
+                }
+            }
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(saved);
+        }
+
         private boolean dragging;
         private boolean towardEnd;
         private final Runnable finishAtLastCategory = () -> {
@@ -581,6 +613,7 @@ final class NordicPanel {
 
     private void applyRoomProgress(float progress) {
         roomProgress = progress;
+        if (categories != null) categories.besideDrawer(progress > 0);
         dashboardScroll.setTranslationX(roomDirection * roomSurfaceWidth * progress);
         if (homeActions != null) homeActions.setTranslationX(roomDirection * roomActionsOffset * progress);
         roomDrawer.setTranslationX(roomDirection * roomSurfaceWidth * (progress - 1f));
@@ -1440,13 +1473,38 @@ final class NordicPanel {
         }
     }
 
+    Button automationField(int label, View.OnClickListener listener) {
+        Button field = compactAction(content, label, listener);
+        field.setPaddingRelative(dp(HomeVisual.PAGE_INSET), 0, dp(HomeVisual.PAGE_INSET), 0);
+        return field;
+    }
+
+    void automationSave(View.OnClickListener listener) {
+        var save = primaryAction(R.string.automation_save, listener);
+        save.setGravity(Gravity.CENTER);
+        save.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
+        save.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        ((LinearLayout.LayoutParams) save.getLayoutParams()).topMargin = dp(HomeVisual.PAGE_INSET);
+    }
+
+    void advancedEditor(View.OnClickListener listener) {
+        var button = backButton(activity, darkBackSurface, listener);
+        button.setText(R.string.automation_advanced);
+        button.setTextSize(15);
+        button.setGravity(Gravity.CENTER);
+        backButtons.add(button);
+        add(content, button);
+    }
+
     void addAutomationStep(int label, View.OnClickListener action) {
         var visual = HomeVisual.cream(activity);
         var add = compactAction(content, label, action);
         add.setText(activity.getString(R.string.automation_add_trigger_action, activity.getString(label)));
         add.setContentDescription(activity.getString(label));
-        add.setTextColor(visual.controlText(true));
-        add.setBackground(visual.controlBackground(true, false, HomeVisual.PILL_RADIUS));
+        add.setTextColor(visual.controlText(false));
+        int inset = dp(HomeVisual.TOUCH_TARGET - HomeVisual.COMPACT_PILL_HEIGHT) / 2;
+        add.setBackground(new android.graphics.drawable.InsetDrawable(
+                visual.controlBackground(false, true, HomeVisual.PILL_RADIUS), 0, inset, 0, inset));
         add.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         add.setMinWidth(0);
         add.setMinimumWidth(0);
@@ -1454,24 +1512,42 @@ final class NordicPanel {
         add.getLayoutParams().width = LinearLayout.LayoutParams.WRAP_CONTENT;
     }
 
-    void automationRow(LinearLayout grid, HomeAssistant.AutomationEntity item, Runnable edit,
+    void automationGrid(LinearLayout grid, java.util.List<View> cards) {
+        grid.removeAllViews();
+        var screen = activity.getResources().getConfiguration();
+        int columns = screen.screenWidthDp >= 720 ? 3 :
+                screen.screenWidthDp >= 350 && screen.fontScale <= 1.3f ? 2 : 1;
+        for (int first = 0; first < cards.size(); first += columns) {
+            var row = new EqualHeightRow(activity);
+            add(grid, row);
+            for (int col = 0; col < columns; col++) {
+                int index = first + col;
+                var cell = new LinearLayout.LayoutParams(0, -2, 1f);
+                if (col > 0) cell.setMarginStart(dp(HomeVisual.CONTROL_GAP));
+                if (index >= cards.size()) cell.height = 0;
+                View card = index < cards.size() ? cards.get(index) : new View(activity);
+                if (card.getParent() instanceof LinearLayout old) old.removeView(card);
+                row.addView(card, cell);
+            }
+        }
+    }
+
+    View automationTile(HomeAssistant.AutomationEntity item, Runnable edit,
                        Runnable manage, java.util.function.Consumer<android.widget.CompoundButton> toggle) {
         var visual = HomeVisual.cream(activity);
-        var row = new LinearLayout(activity);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
-        row.setPadding(0, 0, dp(4), 0);
-        add(grid, row);
-
+        var card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
+        card.setClipToOutline(true);
         var text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setGravity(Gravity.CENTER_VERTICAL);
-        text.setPaddingRelative(dp(HomeVisual.SECTION_GAP), dp(HomeVisual.CONTROL_GAP), dp(4), dp(HomeVisual.CONTROL_GAP));
+        text.setPaddingRelative(dp(HomeVisual.SECTION_GAP), dp(HomeVisual.CONTROL_GAP), dp(HomeVisual.SECTION_GAP), 0);
         text.setMinimumHeight(dp(HomeVisual.TOUCH_TARGET));
         text.setBackground(visual.controlBackground(false, false, HomeVisual.TILE_RADIUS));
         text.setFocusable(true);
         text.setOnClickListener(v -> edit.run());
-        var title = deviceTileText(item.label(), 16, 2);
+        var title = deviceTileText(item.label(), 16, 3);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(visual.ink);
         text.addView(title);
@@ -1483,7 +1559,11 @@ final class NordicPanel {
         state.setTextColor(visual.muted);
         text.addView(state);
         text.setContentDescription(item.label() + " · " + state.getText());
-        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(text, new LinearLayout.LayoutParams(-1, -2, 1));
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPaddingRelative(dp(HomeVisual.SECTION_GAP), 0, dp(4), 0);
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
 
         var theme = new ContextThemeWrapper(activity, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
         var enabled = new com.google.android.material.materialswitch.MaterialSwitch(theme);
@@ -1499,6 +1579,7 @@ final class NordicPanel {
         });
         row.addView(enabled, new LinearLayout.LayoutParams(-2, dp(HomeVisual.TOUCH_TARGET)));
 
+        row.addView(new android.widget.Space(activity), new LinearLayout.LayoutParams(0, 0, 1));
         var options = new android.widget.ImageButton(activity);
         var icon = actionIcon(R.drawable.ic_home_more, 20);
         icon.setTint(visual.ink);
@@ -1507,6 +1588,7 @@ final class NordicPanel {
         options.setContentDescription(activity.getString(R.string.home_settings) + " · " + item.label());
         options.setOnClickListener(view -> manage.run());
         row.addView(options, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
+        return card;
     }
 
     void fullPageInput(View field) {

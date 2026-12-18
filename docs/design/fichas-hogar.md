@@ -25,7 +25,7 @@ En móvil con Android 11 o posterior, la cerradura y el interfono de audio compa
 
 ## Regreso a la tarjeta de Inicio
 
-CardReturn y la ficha del interfono utilizan CardMotion. MaterialContainerTransform mueve únicamente la superficie redondeada al abrir (320 ms) y cerrar (260 ms). Los controles conservan su tamaño. Se retiran antes de contraer la superficie. La tarjeta de origen se vuelve a localizar por entidad al cerrar. Sin origen visible completo o con las animaciones desactivadas, el cambio es inmediato. Las llamadas entrantes conservan su propio flujo.
+CardReturn y la ficha del interfono utilizan CardMotion. Un único animador mueve la superficie redondeada y coordina la aparición de los controles al abrir (320 ms) y cerrar (260 ms). El fondo de Inicio conserva su luminosidad. El radio de las páginas completas llega a cero al alcanzar los bordes de la pantalla. Los controles conservan su tamaño. Se retiran antes de contraer la superficie. La tarjeta de origen se vuelve a localizar por entidad al cerrar. Sin origen visible completo o con las animaciones desactivadas, el cambio es inmediato. Las llamadas entrantes conservan su propio flujo.
 
 ## Entidades generales y controles graduables
 
@@ -34,3 +34,9 @@ Se usa el dominio y la clase de dispositivo publicados por Home Assistant. La ta
 El control de persianas se limita a toldos, persianas, estores y cortinas identificados por su clase. No se asigna a un acceso, una válvula, una alarma ni a un mecanismo sin identificar. Los avisos de CO y CO₂ conservan el símbolo químico.
 
 La guía de alta comienza preguntando si ya existe un servidor. La consulta del proyecto y la descarga de la aplicación independiente son acciones distintas. Desde Acerca de se accede a privacidad.
+
+Con Habitaciones desplegado, el borde interior de la fila de categorías debe mostrar pastillas completas. Se conserva el desplazamiento horizontal y la selección al cerrar el panel.
+
+## Automatizaciones
+
+Agrupar en cuadrícula adaptable con el nombre y el estado arriba, y el interruptor y el menú alineados abajo. Las celdas vacías no determinan la altura de una fila. Mostrar búsqueda cuando la lista desborde la pantalla o se conserve una consulta. En el formulario, Guardar es la acción principal. Añadir usa una pastilla de 40 dp con área táctil de 48 dp. El acceso al editor avanzado es textual. Los pasos complejos se numeran y conservan sus nombres cuando los tienen.

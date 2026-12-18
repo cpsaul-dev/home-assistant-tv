@@ -251,6 +251,15 @@ final class AutomationEditor {
         if (!manual.isEmpty() || !automatic.isEmpty() || !unclassified.isEmpty()) {
             var search = field(R.string.automation_search, false);
             search.setSingleLine(true);
+            if (searchText.isEmpty()) {
+                search.setVisibility(View.GONE);
+                androidx.core.view.OneShotPreDrawListener.add(panel.content, () -> {
+                    var scroll = listScroll();
+                    if (scroll != null && (scroll.canScrollVertically(1) || scroll.canScrollVertically(-1))) {
+                        search.setVisibility(View.VISIBLE);
+                    }
+                });
+            }
             search.setText(searchText);
             search.setSelection(search.length());
             showGroup(R.string.automation_automatic_controls, automatic);
@@ -285,23 +294,24 @@ final class AutomationEditor {
         var grid = new android.widget.LinearLayout(activity);
         grid.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(grid);
+        var cards = new ArrayList<View>();
+        var layout = panel;
         for (var item : items) {
-            panel.automationRow(grid, item, () -> {
+            cards.add(panel.automationTile(item, () -> {
                 if (item.configId().isEmpty()) details(item);
                 else editItem(item);
-            }, () -> details(item), button -> changeEnabled(item, button));
+            }, () -> details(item), button -> changeEnabled(item, button)));
         }
         filters.add(query -> {
-            int matches = 0;
+            var results = new ArrayList<View>();
             for (int i = 0; i < items.size(); i++) {
                 var item = items.get(i);
-                boolean visible = normalized(item.label() + " " + item.id()).contains(query);
-                grid.getChildAt(i).setVisibility(visible ? View.VISIBLE : View.GONE);
-                if (visible) matches++;
+                if (normalized(item.label() + " " + item.id()).contains(query)) results.add(cards.get(i));
             }
-            label.setVisibility(matches == 0 ? View.GONE : View.VISIBLE);
+            layout.automationGrid(grid, results);
+            label.setVisibility(results.isEmpty() ? View.GONE : View.VISIBLE);
             grid.setVisibility(label.getVisibility());
-            return matches > 0;
+            return !results.isEmpty();
         });
     }
 
@@ -545,7 +555,7 @@ final class AutomationEditor {
         var conditions = conditionEditor(config);
         section(R.string.automation_then);
         summarize(block(config, "actions", "action"), "action", "service");
-        panel.primaryAction(R.string.automation_save, view -> {
+        panel.automationSave(view -> {
             try {
                 if (input(name).isEmpty()) {
                     status.setText(R.string.automation_check_fields);
@@ -565,7 +575,7 @@ final class AutomationEditor {
                 status.setText(R.string.automation_check_fields);
             }
         });
-        panel.action(R.string.automation_advanced, view -> advanced(entry.configId(), config, () -> editGraphically(entry, config)));
+        panel.advancedEditor(view -> advanced(entry.configId(), config, () -> editGraphically(entry, config)));
         finish(previous);
     }
 
@@ -575,9 +585,38 @@ final class AutomationEditor {
             var item = items.optJSONObject(i);
             if (item == null) continue;
             var label = panel.status();
-            label.setText(item.optString("alias", item.optString(key, item.optString(legacy, activity.getString(R.string.automation_advanced)))));
+            String alias = item.optString("alias").strip();
+            String type = item.optString(key, item.optString(legacy));
+            label.setText(activity.getString(R.string.step_numbered, i + 1, alias.isEmpty() ? stepName(item, type) : alias));
             if (activity.savedBackdrop() != 0) panel.foregroundText(label);
         }
+    }
+
+    private String stepName(JSONObject item, String type) {
+        if (type.equals("light.turn_off")) return activity.getString(R.string.step_lights_off);
+        if (type.equals("light.turn_on")) return activity.getString(R.string.step_lights_on);
+        if (type.startsWith("lock.") && List.of("lock.unlock", "lock.lock", "lock.open", "lock.unlock_and_open").contains(type))
+            return activity.getString(actionLabel(type));
+        if (!type.isBlank()) return type.replace('_', ' ');
+        if ("hogar_aviso_luces".equals(item.optString("event"))) return activity.getString(R.string.step_light_notice);
+        if (item.has("wait_for_trigger") || item.has("wait_template")) {
+            String timeout = item.optString("timeout");
+            return activity.getString(R.string.step_wait) + (timeout.matches("[0-9]+:[0-9]{2}:[0-9]{2}") ? " · " + timeout : "");
+        }
+        for (var key : List.of("variables","event","condition","delay","choose","if","repeat","parallel","sequence","stop")) {
+            if (item.has(key)) return activity.getString(switch (key) {
+                case "variables" -> R.string.step_variables;
+                case "event" -> R.string.step_event;
+                case "condition" -> R.string.step_condition;
+                case "delay" -> R.string.step_delay;
+                case "choose", "if" -> R.string.step_choose;
+                case "repeat" -> R.string.step_repeat;
+                case "parallel" -> R.string.step_parallel;
+                case "sequence" -> R.string.step_sequence;
+                default -> R.string.step_stop;
+            });
+        }
+        return activity.getString(R.string.step_custom);
     }
 
     private void controlForm(String id, JSONObject config, ControlDraft draft, Runnable previous) {
@@ -602,7 +641,7 @@ final class AutomationEditor {
         }).collect(java.util.stream.Collectors.toList());
         Picker target = picker(R.string.automation_select_device, targets, false);
         String[] service = {""};
-        Button action = panel.action(R.string.automation_add_action, view -> {
+        Button action = panel.automationField(R.string.automation_add_action, view -> {
             if (target.value == null) return;
             List<String> services = actionsFor(target.value);
             CharSequence[] labels = services.stream().map(value -> activity.getText(actionLabel(value)))
@@ -630,7 +669,7 @@ final class AutomationEditor {
                 action.setText(actionLabel(service[0]));
             }
         }
-        panel.primaryAction(R.string.automation_save, view -> {
+        panel.automationSave(view -> {
             String label = input(name);
             if (label.isEmpty() || target.value == null || service[0].isEmpty()) {
                 status.setText(R.string.automation_check_fields);
@@ -657,7 +696,7 @@ final class AutomationEditor {
                 status.setText(R.string.automation_check_fields);
             }
         });
-        if (creating) panel.action(R.string.automation_advanced, view -> advanced(id, config, previous));
+        if (creating) panel.advancedEditor(view -> advanced(id, config, previous));
         finish(previous);
     }
 
@@ -733,7 +772,7 @@ final class AutomationEditor {
             finish(previous);
             return;
         }
-        panel.primaryAction(R.string.automation_save, view -> {
+        panel.automationSave(view -> {
             try {
                 var parser = new JSONTokener(input(editor));
                 if (!(parser.nextValue() instanceof JSONObject data) || parser.nextClean() != 0
@@ -811,7 +850,7 @@ final class AutomationEditor {
 
     private Picker picker(int label, List<HomeAssistant.AutomationEntity> options, boolean optional) {
         Picker picker = new Picker(activity.getText(label));
-        picker.button = panel.action(label, view -> {
+        picker.button = panel.automationField(label, view -> {
             var labels = new CharSequence[options.size() + (optional ? 1 : 0)];
             if (optional) labels[0] = activity.getText(label);
             for (int i = 0; i < options.size(); i++) {
