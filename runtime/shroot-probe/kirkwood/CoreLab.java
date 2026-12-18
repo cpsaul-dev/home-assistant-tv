@@ -1,4 +1,5 @@
 package org.casa.runtimecore;
+import org.casa.diagnostics.TechnicalReports;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -81,9 +82,12 @@ public final class CoreLab extends Service {
     private volatile MatterRuntime matter;
     private volatile BleAdvertisements bluetooth;
     private volatile CloudflareRuntime cloudflare;
+    private FcmBridge push;
+    private final NtfyRuntime ntfy = new NtfyRuntime();
     private volatile boolean stopping;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        TechnicalReports.init(this);
         var manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Casa Core Lab",
                 NotificationManager.IMPORTANCE_LOW));
@@ -113,6 +117,7 @@ public final class CoreLab extends Service {
 
     @Override public void onDestroy() {
         stopping = true;
+        ntfy.close();
         coreStartingUntil = 0;
         matterStartingUntil = 0;
         var scan = bluetooth;
@@ -247,6 +252,22 @@ public final class CoreLab extends Service {
             var coreArguments = new java.util.ArrayList<>(List.of("exec", "corelab", "--network", "host",
                     "--bind-create", config.getAbsolutePath(), "/config",
                     "--bind-ro-create", networkDirectory.getAbsolutePath(), "/casa-core-network"));
+            if (continuous && !stopping && NtfyRuntime.enabled(this)) {
+                try {
+                    File alerts = NtfyRuntime.directory(this);
+                    Files.createDirectories(alerts.toPath());
+                    Files.deleteIfExists(new File(alerts,"clients").toPath());
+                    NtfyRuntime.install(this, config.toPath());
+                    try {
+                        push=new FcmBridge(this);
+                        String name=push.start();
+                        coreArguments.addAll(List.of("--env","CASA_FCM="+name));
+                    } catch (IOException error) { ServerDiagnostics.record(root,"fcm","bridge_error"); }
+                    new Thread(() -> ntfy.start(this, command),"casa-ntfy").start();
+                    coreArguments.addAll(List.of("--bind-create",alerts.getAbsolutePath(),"/casa-alerts",
+                            "--env","CASA_NTFY=1"));
+                } catch (Exception failure) { ServerDiagnostics.record(root,"ntfy","install_error"); }
+            }
             var resolvers = androidDns(this);
             for (var address : resolvers) {
                 coreArguments.add("--dns");
@@ -307,6 +328,8 @@ public final class CoreLab extends Service {
             var child = coreProcess;
             coreProcess = null;
             if (child != null && child.isAlive()) child.destroy();
+            if (push!=null) push.close();
+            ntfy.close();
             if (coreNetwork != null) coreNetwork.close();
         }
     }

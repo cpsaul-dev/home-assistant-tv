@@ -9,7 +9,22 @@ val releaseStorePassword = providers.environmentVariable("HOMERUNTIME_RELEASE_ST
 val releaseKeyAlias = providers.environmentVariable("HOMERUNTIME_RELEASE_KEY_ALIAS")
 val releaseKeyPassword = providers.environmentVariable("HOMERUNTIME_RELEASE_KEY_PASSWORD")
 
+val sentryDsn = providers.environmentVariable("CASA_SENTRY_DSN").orElse("")
+val reportDir = layout.buildDirectory.dir("generated/technicalReports")
+val reportConfig = tasks.register("prepareTechnicalReports") {
+    inputs.property("dsn", sentryDsn)
+    outputs.dir(reportDir)
+    val file = reportDir.get().file("casa-sentry.dsn").asFile
+    val value = sentryDsn.get()
+    doLast {
+        file.parentFile.mkdirs()
+        if (value.isBlank()) file.delete() else file.writeText(value)
+    }
+}
+tasks.named("preBuild").configure { dependsOn(reportConfig) }
+
 android {
+    sourceSets.getByName("main").assets.directories.add(reportDir.get().asFile.absolutePath)
     namespace = "org.homeruntime.tv"
     providers.environmentVariable("HOMERUNTIME_SERVER_ASSETS").orNull?.let { assetsPath ->
         sourceSets.maybeCreate("server").assets.directories.add(assetsPath)
@@ -69,8 +84,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 100
-        versionName = "0.3.94"
+        versionCode = 101
+        versionName = "0.3.95"
     }
 }
 
@@ -98,6 +113,7 @@ tasks.register("verifyServerApk") {
 }
 
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:26.0.3")
     // Keep the scanner on its validated CameraX version until the QR device smoke test is rerun.
     //noinspection GradleDependency
     implementation("androidx.camera:camera-camera2:1.6.2")

@@ -1,0 +1,5 @@
+<resources>
+    <string name="sentry_on">Share technical errors with Sentry</string>
+    <string name="sentry_off">Stop sharing errors</string>
+    <string name="sentry_help">Optional. Sentry receives the error code, version and Android API level. Connecting reveals your IP. No logs or household data are sent.</string>
+</resources>

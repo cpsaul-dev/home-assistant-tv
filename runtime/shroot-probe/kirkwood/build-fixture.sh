@@ -74,6 +74,11 @@ if [[ "${CASA_RING_AUDIO:-0}" == 1 ]]; then
 fi
 cp "$project/matter-android-network.cjs" assets/
 files+=(assets/matter-android-network.cjs)
+sh "$project/fetch-ntfy.sh" "${CASA_NTFY_CACHE:-$scratch/cache}"
+cp "${CASA_NTFY_CACHE:-$scratch/cache}"/ntfy{,-LICENSE} "$project/ntfy.yml" assets/
+mkdir assets/casa_ntfy
+cp "$project/casa_ntfy/"{*.py,manifest.json,services.yaml} assets/casa_ntfy/
+files+=(assets/ntfy assets/ntfy-LICENSE assets/ntfy.yml assets/casa_ntfy/*)
 if [[ -n "$matter" ]]; then
     ln "$matter" assets/matter-backup.tar.zst 2>/dev/null || cp "$matter" assets/matter-backup.tar.zst
     files+=(assets/matter-backup.tar.zst)
@@ -98,8 +103,12 @@ fi
 
 "$tools/aapt2" compile --dir res -o resources.zip
 "$tools/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" --java generated -o resources.apk resources.zip
-javac --release 11 -cp "$platform" -d classes "$project"/*.java generated/org/casa/runtimecore/R.java
-"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class
+if [[ -n "${CASA_SENTRY_DSN:-}" ]]; then
+    printf '%s' "$CASA_SENTRY_DSN" >assets/casa-sentry.dsn
+    files+=(assets/casa-sentry.dsn)
+fi
+javac --release 11 -cp "$platform" -d classes "$project"/../../app/src/main/java/org/casa/diagnostics/TechnicalReports.java "$project"/*.java generated/org/casa/runtimecore/R.java
+"$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class classes/org/casa/diagnostics/*.class
 manifest="$project/AndroidManifest.xml"
 if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
     : "${HOMERUNTIME_RELEASE_STORE_PASSWORD:?Missing release keystore password}"

@@ -771,3 +771,10 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - **Pasa** · Con animaciones desactivadas, abrir el detector de humo y volver inmediatamente al panel. Con animaciones activas, pulsar Atrás durante la apertura del ventilador y verificar que no queda una capa superpuesta.
 - **Pasa** · En la variante de laboratorio, activar el registro local y escribir un evento. Desactivarlo, comprobar que el archivo desaparece y que otro evento no lo vuelve a crear. Reactivar el registro. No se envían informes.
 - **Bloqueado** · Sin prueba física de fluidez en Honor ni con mando en Streamer en esta revisión. Verificar los dos formatos en hardware, incluido el retorno si la entidad ya no se ve.
+
+## Hogar 0.3.95 y Casa Server 0.2.20 · Avisos
+
+- **Pasa** · Home Assistant Core 2026.12.2 en contenedor ARM64 aislado, ntfy 2.38.4 y socket Unix privado. El servicio casa_ntfy.send entrega al usuario seleccionado, excluye a la segunda cuenta y respeta la cancelación de suscripción. El transporte de FCM simulado verifica el aislamiento y la caducidad de referencias. Prueba en runtime/shroot-probe/kirkwood/tests/push_integration.py, con el componente en /config/custom_components, CASA_NTFY=1 y el broker escuchando en /casa-alerts/bus.sock.
+- **Pasa** · Emulador Android API 37 y servidor HTTPS simulado. Oferta inicial al conectar, selección ntfy, recepción del aviso de prueba en home_alerts y canal de conexión ntfy_connection independiente. El mismo APK de laboratorio inicializó dos proyectos Firebase de prueba en procesos separados sin recompilar.
+- **Pasa** · 59 pruebas unitarias, lint, compilación de lanzamiento y comparación de los certificados de Hogar y Casa Server con sus versiones anteriores.
+- **Bloqueado** · Falta prueba final en el Streamer y el Honor, incluido arranque de Shroot, registro del móvil con Google, entrega con pantalla bloqueada, selector de documentos y consumo. La entrega de FCM requiere un proyecto real. Sentry se distribuye sin destino y sin envío.

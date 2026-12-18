@@ -930,6 +930,25 @@ final class HomeAssistant {
         request("/api/services/lock/lock", new JSONObject().put("entity_id", entityId).toString());
     }
 
+    JSONObject pushConfig() throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        return new JSONObject(request("/api/casa_ntfy",null,4096));
+    }
+
+    private JSONObject pushPost(JSONObject body) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        return new JSONObject(request("/api/casa_ntfy/mobile",body.toString(),8192));
+    }
+
+    void pushToken(String device,String token) throws Exception {
+        if (!pushPost(new JSONObject().put("device",device).put("token",token)).optBoolean("ok"))
+            throw new IOException("Registration failed");
+    }
+
+    String pushMessage(String ref) throws Exception {
+        return pushPost(new JSONObject().put("notice",ref)).getString("message");
+    }
+
     okhttp3.WebSocket ringSocket(okhttp3.WebSocketListener listener) throws IOException {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         String token = credential.access();

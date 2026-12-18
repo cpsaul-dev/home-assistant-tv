@@ -35,9 +35,25 @@
         <package android:name="org.homeruntime.tv.server" />
         <package android:name="org.casa.runtimecore" />
     </queries>
-    <application android:label="@string/app_name" android:icon="@drawable/app_icon" android:banner="@drawable/tv_banner" android:allowBackup="false"
+    <application android:name=".HogarApplication" android:label="@string/app_name" android:icon="@drawable/app_icon" android:banner="@drawable/tv_banner" android:allowBackup="false"
         android:fullBackupContent="false" android:dataExtractionRules="@xml/no_data_extraction" android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false"/>
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false"/>
+        <meta-data android:name="firebase_data_collection_default_enabled" android:value="false"/>
+        <service android:name=".FirebaseAlerts" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT"/></intent-filter>
+        </service>
+        <service android:name=".HomePush" android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Opt-in private Home Assistant alert delivery from a self-hosted ntfy service"/>
+        </service>
+        <receiver android:name=".HomePush$Boot" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            </intent-filter>
+        </receiver>
         <activity android:name=".RingTuneActivity" android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity android:name=".RingSettingsActivity" android:exported="false"

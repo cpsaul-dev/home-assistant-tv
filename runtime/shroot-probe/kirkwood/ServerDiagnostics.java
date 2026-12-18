@@ -1,4 +1,5 @@
 package org.casa.runtimecore;
+import org.casa.diagnostics.TechnicalReports;
 
 import android.content.ContentValues;
 import android.content.Context;
@@ -19,8 +20,17 @@ final class ServerDiagnostics {
 
     // Supply only fixed stage labels, exit codes, and exception class names.
     static synchronized void record(File root, String service, String event) {
-        if (!service.matches("core|matter|cloudflare|android|bluetooth")
+        if (!service.matches("core|matter|cloudflare|android|bluetooth|ntfy|fcm")
                 || !event.matches("[A-Za-z0-9_-]{1,60}(=[A-Za-z0-9_-]{1,60})?")) return;
+        if (event.contains("error") || event.contains("failed") || event.matches("exit=[1-9][0-9]*")) {
+            switch (service) {
+                case "ntfy": case "fcm": TechnicalReports.report(TechnicalReports.Failure.SERVER_PUSH); break;
+                case "core": TechnicalReports.report(TechnicalReports.Failure.SERVER_CORE); break;
+                case "matter": TechnicalReports.report(TechnicalReports.Failure.SERVER_MATTER); break;
+                case "bluetooth": TechnicalReports.report(TechnicalReports.Failure.SERVER_BLUETOOTH); break;
+                case "cloudflare": TechnicalReports.report(TechnicalReports.Failure.SERVER_TUNNEL); break;
+            }
+        }
         var active = new File(root, LOG).toPath();
         try {
             if (Files.exists(active) && Files.size(active) >= MAX_BYTES) {

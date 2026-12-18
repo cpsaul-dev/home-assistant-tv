@@ -1,4 +1,5 @@
 package org.homeruntime.tv;
+import org.casa.diagnostics.TechnicalReports;
 
 import androidx.activity.ComponentActivity;
 import androidx.activity.OnBackPressedCallback;
@@ -258,7 +259,10 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (isPhoneClient()) RingWatch.recover(this);
+        if (isPhoneClient()) {
+            RingWatch.recover(this);
+            HomePush.recover(this);
+        }
         if (nfcActions != null) nfcActions.resume();
         homeResumed = true;
         if (isPhoneClient() && !isQuickHome()) BatteryAlerts.foreground(this);
@@ -1131,6 +1135,7 @@ public class HomeActivity extends ComponentActivity {
             }
             case ALERTS -> {
                 if (isPhoneClient()) {
+                    items.put(R.string.push_title, ignored -> checkNotifications(false));
                     items.put(R.string.zone_alert_settings, this::showHomeZoneAlerts);
                     if (DoorProximity.supported(this)) {
                         var binding = DoorProximity.binding(this);
@@ -1195,6 +1200,13 @@ public class HomeActivity extends ComponentActivity {
                     Diagnostics.setEnabled(this, enabled);
                     ((Button) button).setText(enabled ? R.string.diagnostics_disable : R.string.diagnostics_enable);
                 });
+        if (TechnicalReports.available()) {
+            options.status().setText(R.string.sentry_help);
+            options.action(TechnicalReports.enabled() ? R.string.sentry_off : R.string.sentry_on, button -> {
+                TechnicalReports.setEnabled(!TechnicalReports.enabled());
+                ((Button) button).setText(TechnicalReports.enabled() ? R.string.sentry_off : R.string.sentry_on);
+            });
+        }
         options.action(R.string.diagnostics_export, button -> {
             dialog.dismiss();
             try {
@@ -2853,6 +2865,9 @@ public class HomeActivity extends ComponentActivity {
                             && (guideRequested || !settings.getBoolean("interface_guide_seen", false))) {
                         showInterfaceGuide();
                     }
+                    if (updated!=null && !guideShowing && isPhoneClient() && !isQuickHome()
+                            && backAction==null && settings.getBoolean("interface_guide_seen",false))
+                        checkNotifications(true);
                     refreshHandler.postDelayed(refreshVisibleHome, followUp ? 250 : delay);
                 }
             });
@@ -3795,6 +3810,84 @@ public class HomeActivity extends ComponentActivity {
                         notificationPermissionResult = null;
                         if (result != null) result.accept(granted);
                     });
+
+    private long nextPushCheck;
+    private void checkNotifications(boolean automatic) {
+        String scope=HomeConnection.scope(settings);
+        if (automatic && (settings.getBoolean("push_asked_"+scope,false)
+                || android.os.SystemClock.elapsedRealtime()<nextPushCheck)) return;
+        nextPushCheck=android.os.SystemClock.elapsedRealtime()+900_000;
+        var current=assistant;
+        worker.execute(() -> {
+            org.json.JSONObject result=null;
+            try { if (current!=null) result=current.pushConfig(); }
+            catch (Exception unavailable) { /* Ordinary Home Assistant installations do not expose this endpoint. */ }
+            var info=result;
+            runOnUiThread(() -> {
+                if (!homeResumed || isFinishing() || isDestroyed() || !scope.equals(HomeConnection.scope(settings))) return;
+                boolean available=info!=null && info.optBoolean("online");
+                var firebase=info==null ? null : info.optJSONObject("firebase");
+                boolean configured=firebase!=null && firebase.has("app");
+                if (automatic && ((!available && !configured) || guideShowing || backAction!=null
+                        || !hasWindowFocus())) return;
+                settings.edit().putBoolean("push_asked_"+scope,true).apply();
+                var dialog=new android.app.Dialog(this);
+                var panel=new NordicPanel(this,R.string.push_title,true);
+                String mode=HomePush.mode(settings);
+                int active="ntfy".equals(mode) ? (HomePush.connected() ? R.string.push_live : R.string.push_connecting)
+                        : "fcm".equals(mode) ? R.string.push_fcm_enabled : R.string.push_inactive;
+                panel.status().setText(active);
+                panel.status().setText(available ? R.string.push_help : R.string.push_offline);
+                panel.action(R.string.push_ntfy,v -> {
+                    dialog.dismiss();
+                    choosePush(scope,"ntfy","");
+                }).setEnabled(available);
+                panel.action(R.string.push_fcm,v -> {
+                    dialog.dismiss();
+                    choosePush(scope,"fcm",String.valueOf(firebase));
+                }).setEnabled(configured);
+                if (!configured) panel.status().setText(R.string.push_fcm_help);
+                if (!automatic && info!=null) panel.status().setText(getString(R.string.push_user,info.optString("user_id")));
+                if ("ntfy".equals(mode)) panel.action(R.string.push_channel,v -> {
+                    try {
+                        startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
+                            .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,HomePush.WATCH));
+                    } catch (ActivityNotFoundException ignored) { }
+                });
+                if (!"off".equals(mode)) panel.action(R.string.push_off,v -> { dialog.dismiss(); choosePush(scope,"off",""); });
+                panel.action(R.string.close,v -> dialog.dismiss());
+                panel.showCompactDialog(dialog);
+            });
+        });
+    }
+
+    private void choosePush(String scope,String mode,String options) {
+        java.util.function.Consumer<Boolean> apply=granted -> {
+            if (!"off".equals(mode) && (!granted ||
+                    !getSystemService(android.app.NotificationManager.class).areNotificationsEnabled())) {
+                android.widget.Toast.makeText(this,R.string.ventilation_notifications_needed,android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            worker.execute(() -> {
+                try {
+                    FirebaseAlerts.select(this,scope,mode,options);
+                    runOnUiThread(() -> {
+                        if ("ntfy".equals(mode)) HomePush.recover(this);
+                        else stopService(new Intent(this,HomePush.class));
+                        android.widget.Toast.makeText(this,R.string.push_saved,android.widget.Toast.LENGTH_SHORT).show();
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.push_failed,android.widget.Toast.LENGTH_LONG).show());
+                }
+            });
+        };
+        if (!"off".equals(mode) && Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                !=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermissionResult=apply;
+            notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS);
+        } else apply.accept(true);
+    }
 
     private void showBatteryAlerts(Runnable back) {
         backAction = back;

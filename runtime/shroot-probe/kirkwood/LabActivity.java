@@ -1,4 +1,5 @@
 package org.casa.runtimecore;
+import org.casa.diagnostics.TechnicalReports;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -80,6 +81,7 @@ public final class LabActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        TechnicalReports.init(this);
         showControls();
         String camera = getIntent().getStringExtra("open_camera");
         if (camera != null && camera.matches("camera\\.[a-z0-9_]+")) {
@@ -133,7 +135,9 @@ public final class LabActivity extends Activity {
                 getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE).getBoolean(BleAdvertisements.ENABLED, false)
                         ? R.string.ble_active : R.string.ble_inactive,
                 this::configureBluetooth);
-        tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::saveDiagnostics);
+        tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::diagnosticOptions);
+        var alerts = horizontal ? tileRow(panel, true, 12) : primary;
+        tile(alerts,horizontal,R.string.ntfy,NtfyRuntime.enabled(this) ? R.string.configured : R.string.not_configured,this::notifications);
         String caller = getCallingPackage();
         if ("org.homeruntime.tv".equals(caller) && getIntent().getBooleanExtra("pair_home", false)
                 && getPackageManager().checkSignatures(getPackageName(), caller)
@@ -314,6 +318,91 @@ public final class LabActivity extends Activity {
         button.setAllCaps(false);
         button.setMinHeight(dp(48));
         button.setPadding(dp(16), dp(8), dp(16), dp(8));
+    }
+
+    private org.json.JSONObject firebaseOptions;
+
+    private void chooseFirebase() {
+        showMenu(R.string.fcm_setup,getString(R.string.fcm_help),null,
+                new MenuAction(R.string.fcm_client,() -> pickConfig(971)),
+                new MenuAction(android.R.string.cancel,null));
+    }
+
+    private void pickConfig(int code) {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),code);
+        } catch (android.content.ActivityNotFoundException missing) {
+            Toast.makeText(this,R.string.fcm_error,Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override protected void onActivityResult(int code,int result,Intent intent) {
+        super.onActivityResult(code,result,intent);
+        if ((code!=971 && code!=972) || result!=RESULT_OK || intent==null || intent.getData()==null) return;
+        worker.execute(() -> {
+            try (var stream=getContentResolver().openInputStream(intent.getData())) {
+                byte[] raw=stream.readNBytes(131073);
+                if (raw.length>131072) throw new IOException();
+                var json=new org.json.JSONObject(new String(raw,StandardCharsets.UTF_8));
+                if (code==971) {
+                    firebaseOptions=json;
+                    ui.post(() -> showMenu(R.string.fcm_setup,getString(R.string.fcm_help),null,
+                            new MenuAction(R.string.fcm_account,() -> pickConfig(972)),
+                            new MenuAction(android.R.string.cancel,null)));
+                } else {
+                    FcmBridge.provision(this,firebaseOptions,json);
+                    firebaseOptions=null;
+                    ui.post(() -> Toast.makeText(this,R.string.configured,Toast.LENGTH_LONG).show());
+                }
+            } catch (Exception error) {
+                ui.post(() -> Toast.makeText(this,R.string.fcm_error,Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
+    private void notifications() {
+        worker.execute(() -> {
+            boolean on = NtfyRuntime.enabled(this);
+            boolean live = on && NtfyRuntime.request(this,false);
+            int clients = 0;
+            try { clients = Integer.parseInt(java.nio.file.Files.readString(
+                    new File(NtfyRuntime.directory(this),"clients").toPath())); }
+            catch (Exception unavailable) { /* Fresh server. */ }
+            String text = live ? getString(R.string.ntfy_live,clients)
+                    : getString(on ? R.string.ntfy_down : R.string.ntfy_info);
+            ui.post(() -> {
+                if (isDestroyed() || isFinishing()) return;
+                var actions = new java.util.ArrayList<MenuAction>();
+                if (live) actions.add(new MenuAction(R.string.ntfy_test, () -> worker.execute(() -> {
+                    boolean sent = NtfyRuntime.request(this,true);
+                    ui.post(() -> Toast.makeText(this,sent ? R.string.ntfy_sent : R.string.ntfy_down,Toast.LENGTH_SHORT).show());
+                })));
+                if (on) {
+                    actions.add(new MenuAction(R.string.fcm_setup,this::chooseFirebase));
+                    if (FcmBridge.configured(this)) actions.add(new MenuAction(R.string.fcm_remove, () -> {
+                        try { FcmBridge.remove(this); notifications(); }
+                        catch (Exception failure) { Toast.makeText(this,R.string.fcm_error,Toast.LENGTH_LONG).show(); }
+                    }));
+                }
+                actions.add(new MenuAction(on ? R.string.ntfy_off : R.string.ntfy_on, () -> {
+                    getSharedPreferences("alerts",0).edit().putBoolean("enabled",!on).apply();
+                    showControls();
+                    restartServer();
+                }));
+                actions.add(new MenuAction(android.R.string.cancel,null));
+                showMenu(R.string.ntfy,text,null,actions.toArray(new MenuAction[0]));
+            });
+        });
+    }
+
+    private void diagnosticOptions() {
+        if (!TechnicalReports.available()) { saveDiagnostics(); return; }
+        showMenu(R.string.diagnostics,getString(R.string.sentry_help),null,
+                new MenuAction(TechnicalReports.enabled() ? R.string.sentry_off : R.string.sentry_on,
+                    () -> TechnicalReports.setEnabled(!TechnicalReports.enabled())),
+                new MenuAction(R.string.diagnostics_save_hint,this::saveDiagnostics),
+                new MenuAction(android.R.string.cancel,null));
     }
 
     private void saveDiagnostics() {

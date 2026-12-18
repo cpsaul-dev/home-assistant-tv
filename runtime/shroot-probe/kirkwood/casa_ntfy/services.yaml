@@ -1,0 +1,14 @@
+send:
+  name: Enviar aviso a Hogar
+  description: Envía a los móviles conectados del usuario seleccionado.
+  fields:
+    user_id:
+      name: Usuario de Home Assistant
+      required: true
+      selector:
+        text:
+    message:
+      name: Mensaje
+      required: true
+      selector:
+        text:

@@ -42,4 +42,18 @@
     <string name="diagnostics_save_failed">Could not save the diagnostic report.</string>
     <string name="link_home">Link to Home</string>
     <string name="link_home_hint">After setting up your Home Assistant account</string>
+    <string name="ntfy">Notifications</string>
+    <string name="ntfy_info">ntfy · Recommended. Receive alerts with your Home Assistant account. Enabling restarts the server.</string>
+    <string name="ntfy_live">ntfy · Recommended · Home connections: %1$d</string>
+    <string name="ntfy_down">Offline. Check server startup.</string>
+    <string name="ntfy_test">Send test notification</string>
+    <string name="ntfy_sent">Test published to ntfy</string>
+    <string name="ntfy_on">Enable and restart</string>
+    <string name="ntfy_off">Disable and restart</string>
+    <string name="fcm_setup">Firebase Cloud Messaging · For experts</string>
+    <string name="fcm_help">Choose google-services.json for org.homeruntime.tv, then a service account JSON key from the same project limited to sending FCM. Replacing it removes previous registrations.</string>
+    <string name="fcm_client">Choose google-services.json</string>
+    <string name="fcm_account">Choose service account</string>
+    <string name="fcm_remove">Remove Firebase and registrations</string>
+    <string name="fcm_error">Check the file picker, project and both JSON files.</string>
 </resources>

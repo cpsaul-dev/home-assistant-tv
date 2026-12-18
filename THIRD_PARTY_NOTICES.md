@@ -39,3 +39,8 @@ its upstream distribution metadata and any included license files. The
 [wheel manifest](runtime/shroot-probe/kirkwood/community-wheels.sha256) identifies
 the package versions and hashes. The local dictor wheel is built from the
 [dictor 0.1.12 PyPI source distribution](https://pypi.org/project/dictor/0.1.12/#files).
+
+
+## Casa Server notifications
+
+[ntfy 2.38.4](https://github.com/binwiederhier/ntfy/releases/tag/v2.38.4), distributed under Apache License 2.0. The official Linux ARM64 executable is unmodified. Its license is packaged in assets/ntfy-LICENSE. Hogar uses the [Firebase Android messaging SDK](https://github.com/firebase/firebase-android-sdk), Apache License 2.0.

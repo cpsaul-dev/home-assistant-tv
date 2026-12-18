@@ -1,4 +1,5 @@
 package org.homeruntime.tv;
+import org.casa.diagnostics.TechnicalReports;
 
 import android.app.ActivityManager;
 import android.content.ActivityNotFoundException;
@@ -40,6 +41,13 @@ final class Diagnostics {
     }
 
     static synchronized void record(Context context, String event) {
+        switch (event) {
+            case "fcm_notice_unavailable","fcm_setup_error","fcm_refresh_error","push_background_restricted" ->
+                    TechnicalReports.report(TechnicalReports.Failure.CLIENT_PUSH);
+            case "connection_unverified","home_room_sync_failed" ->
+                    TechnicalReports.report(TechnicalReports.Failure.CLIENT_CONNECTION);
+            default -> { }
+        }
         if (!enabled(context)) return;
         Log.i(TAG, event);
         File file = new File(context.getFilesDir(), EVENTS);

@@ -1,0 +1,81 @@
+"""Home Assistant bridge for the optional Casa Server broker."""
+import os
+import asyncio
+import aiohttp
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.components.http import HomeAssistantView, KEY_HASS_USER
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.service import async_register_admin_service
+from .broker import Broker
+from .push import Push, Mobile
+
+DOMAIN = "casa_ntfy"
+
+class Status(HomeAssistantView):
+    url = "/api/casa_ntfy"
+    name = "api:casa_ntfy"
+    requires_auth = True
+
+    def __init__(self, broker):
+        self.broker = broker
+
+    async def get(self, request):
+        broker = self.broker
+        user=request[KEY_HASS_USER].id
+        try:
+            options=await broker.push.request("config",user)
+        except (OSError,ValueError):
+            options={}
+        return self.json({"online":broker.online, "user_id":user, "firebase":options})
+
+@websocket_api.websocket_command({vol.Required("type"): "casa_ntfy/subscribe"})
+@callback
+def subscribe(hass, connection, msg):
+    broker = hass.data[DOMAIN]
+    if not broker.online:
+        connection.send_error(msg["id"], "offline", "ntfy unavailable")
+        return
+    key = (connection, msg["id"])
+    broker.listeners[key] = (connection.user.id, lambda data: connection.send_event(msg["id"], data))
+    def count():
+        hass.async_add_executor_job(broker.write_count, len(broker.listeners))
+    @callback
+    def remove():
+        broker.listeners.pop(key, None)
+        count()
+    connection.subscriptions[msg["id"]] = remove
+    count()
+    connection.send_result(msg["id"])
+
+async def async_setup(hass, config):
+    if os.getenv("CASA_NTFY") != "1":
+        return True
+    broker = hass.data[DOMAIN] = Broker()
+    broker.push = Push()
+    hass.http.register_view(Status(broker))
+    hass.http.register_view(Mobile(broker.push))
+    websocket_api.async_register_command(hass, subscribe)
+
+    async def send(call):
+        user, text = call.data["user_id"], call.data["message"]
+        results = await asyncio.gather(broker.publish(user,text), broker.push.notify(user,text),
+                                       return_exceptions=True)
+        sent = results[1]
+        if isinstance(sent, Exception) or sent.get("failed"):
+            raise HomeAssistantError("FCM delivery incomplete")
+        if isinstance(results[0],Exception) and not sent.get("sent"):
+            raise HomeAssistantError("No notification channel available")
+
+    async_register_admin_service(hass, DOMAIN, "send", send, schema=vol.Schema({
+        vol.Required("user_id"): vol.All(str, vol.Match(r"^[a-f0-9]{32}$")),
+        vol.Required("message"): vol.All(str, vol.Length(min=1, max=500)),
+    }))
+    task = hass.async_create_background_task(broker.run(), "Hogar ntfy")
+    @callback
+    def stop(event):
+        task.cancel()
+    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop)
+    return True

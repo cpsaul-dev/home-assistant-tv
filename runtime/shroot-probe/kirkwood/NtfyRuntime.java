@@ -1,0 +1,107 @@
+package org.casa.runtimecore;
+
+import android.content.Context;
+import android.net.LocalSocket;
+import android.net.LocalSocketAddress;
+import java.io.*;
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+final class NtfyRuntime {
+    private volatile Process process;
+    private volatile boolean closed;
+
+    static boolean enabled(Context context) {
+        return context.getSharedPreferences("alerts",0).getBoolean("enabled",false);
+    }
+
+    static File directory(Context context) { return new File(context.getFilesDir(),"alerts"); }
+
+    static boolean request(Context context, boolean test) {
+        try (LocalSocket socket = new LocalSocket()) {
+            socket.connect(new LocalSocketAddress(new File(directory(context),"bus.sock").getPath(),
+                    LocalSocketAddress.Namespace.FILESYSTEM));
+            socket.setSoTimeout(2000);
+            String body = test ? "{\"test\":true}" : "";
+            String line = test ? "POST /hogar" : "GET /v1/health";
+            socket.getOutputStream().write((line+" HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"
+                    +"Cache: no\r\nFirebase: no\r\nContent-Length: "+body.length()+"\r\n\r\n"+body)
+                    .getBytes(StandardCharsets.US_ASCII));
+            String status = new BufferedReader(new InputStreamReader(socket.getInputStream())).readLine();
+            return status != null && status.startsWith("HTTP/1.1 200 ");
+        } catch (IOException error) { return false; }
+    }
+
+    static void install(Context context, Path config) throws IOException {
+        var assets = context.getAssets();
+        Path custom = config.resolve("custom_components"), component = custom.resolve("casa_ntfy");
+        Path yaml = config.resolve("configuration.yaml");
+        if (Files.isSymbolicLink(custom) || Files.isSymbolicLink(component) || Files.isSymbolicLink(yaml))
+            throw new IOException("Unexpected link");
+        Files.createDirectories(custom);
+        Path marker = component.resolve(".managed-by-casa");
+        if (Files.exists(component) && !Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS))
+            throw new IOException("Unmanaged component");
+        String current = Files.readString(yaml);
+        boolean declared = java.util.regex.Pattern.compile("(?m)^[\"']?casa_ntfy[\"']?\\s*:").matcher(current).find();
+        if (!declared && java.util.regex.Pattern.compile("(?m)^\\.\\.\\.").matcher(current).find())
+            throw new IOException("Manual configuration required");
+        Files.createDirectories(component);
+        if (!Files.exists(marker)) Files.createFile(marker);
+        for (String file : new String[]{"manifest.json","__init__.py","broker.py","push.py","services.yaml"}) {
+            try (var source = assets.open("casa_ntfy/"+file)) {
+                replace(component.resolve(file),source);
+            }
+        }
+        if (!declared) {
+            Path backup = config.resolve(".casa-before-ntfy.yaml");
+            if (!Files.exists(backup)) Files.copy(yaml, backup);
+            if (!current.equals(Files.readString(yaml))) throw new IOException("Configuration changed");
+            replace(yaml,new ByteArrayInputStream((current+"\n# Casa Server notifications\ncasa_ntfy:\n").getBytes(StandardCharsets.UTF_8)));
+        }
+    }
+
+    private static void replace(Path dest,InputStream input) throws IOException {
+        Path tmp = Files.createTempFile(dest.getParent(),".new-", ".tmp");
+        try {
+            Files.copy(input,tmp,StandardCopyOption.REPLACE_EXISTING);
+            Files.move(tmp,dest,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        } finally { Files.deleteIfExists(tmp); }
+    }
+
+    void start(Context context, List<String> core) {
+        File dir = directory(context);
+        try {
+            Files.createDirectories(dir.toPath());
+            var binary = new File(dir,"ntfy");
+            try (var input = context.getAssets().open("ntfy")) { replace(binary.toPath(),input); }
+            if (!binary.setExecutable(true,true)) throw new IOException();
+            try (var input = context.getAssets().open("ntfy.yml")) {
+                replace(new File(dir,"ntfy.yml").toPath(),input);
+            }
+            var args = new ArrayList<>(core);
+            args.addAll(List.of("exec","corelab","--network","host","--bind-create",dir.getAbsolutePath(),
+                    "/casa-alerts","--","/casa-alerts/ntfy","serve","--config","/casa-alerts/ntfy.yml"));
+            for (int delay=2; !closed; delay=Math.min(60,delay*2)) {
+                Files.deleteIfExists(new File(dir,"bus.sock").toPath());
+                synchronized (this) {
+                    if (closed) return;
+                    process = new ProcessBuilder(args).directory(context.getFilesDir())
+                            .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start();
+                }
+                int exit = process.waitFor();
+                if (closed) return;
+                ServerDiagnostics.record(context.getFilesDir(),"ntfy","exit="+exit);
+                Thread.sleep(delay*1000L);
+            }
+        } catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
+        catch (Exception error) { ServerDiagnostics.record(context.getFilesDir(),"ntfy","startup_error"); }
+        finally { close(); }
+    }
+
+    synchronized void close() {
+        closed = true;
+        if (process != null) process.destroy();
+    }
+}

@@ -1,0 +1,5 @@
+<resources>
+    <string name="sentry_on">Enviar errores técnicos a Sentry</string>
+    <string name="sentry_off">Dejar de enviar errores</string>
+    <string name="sentry_help">Opcional. Sentry recibirá el código del fallo, la versión y el nivel de Android. La conexión revela tu IP. No se envían registros ni datos del hogar.</string>
+</resources>

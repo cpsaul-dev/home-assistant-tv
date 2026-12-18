@@ -1,0 +1,18 @@
+<resources>
+    <string name="push_title">Casa Server alerts</string>
+    <string name="push_live">ntfy connected</string>
+    <string name="push_connecting">Connecting to ntfy…</string>
+    <string name="push_channel">ntfy connection indicator</string>
+    <string name="push_sample">Casa Server test notification</string>
+    <string name="push_ntfy">ntfy · Recommended</string>
+    <string name="push_fcm">Firebase Cloud Messaging · For experts</string>
+    <string name="push_fcm_enabled">Firebase selected</string>
+    <string name="push_inactive">Alerts off</string>
+    <string name="push_off">Turn off alerts</string>
+    <string name="push_help">ntfy keeps a private connection to your server with a silent indicator. Firebase uses Google to wake your phone without sending the message text.</string>
+    <string name="push_offline">Enable Notifications in Casa Server and connect over HTTPS.</string>
+    <string name="push_fcm_help">To use Firebase, set up your project in Casa Server.</string>
+    <string name="push_user">User for automations: %1$s</string>
+    <string name="push_saved">Preference saved</string>
+    <string name="push_failed">Could not link. Check your server and Google services. If your project changed, restart Home.</string>
+</resources>

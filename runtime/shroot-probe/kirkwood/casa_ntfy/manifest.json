@@ -1,0 +1,9 @@
+{
+  "domain": "casa_ntfy",
+  "name": "Hogar · ntfy",
+  "version": "1.0.0",
+  "documentation": "https://github.com/cpsaul-dev/home-assistant-tv",
+  "dependencies": ["http", "websocket_api"],
+  "codeowners": [],
+  "iot_class": "local_push"
+}

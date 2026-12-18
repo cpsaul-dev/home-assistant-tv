@@ -1,0 +1,6 @@
+listen-http: "-"
+listen-unix: "/casa-alerts/bus.sock"
+listen-unix-mode: 0600
+web-root: disable
+cache-duration: "0h"
+log-level: warn

@@ -1,6 +1,6 @@
 # Política de privacidad de Hogar / Home
 
-Vigente desde el 18 de diciembre de 2026 para el cliente Android 0.3.94.
+Vigente desde el 18 de diciembre de 2026 para el cliente Android 0.3.95 y las funciones de avisos de Casa Server 0.2.20.
 
 **Responsable y contacto del proyecto**
 Saúl Castellano · [hello@cpsaul.com](mailto:hello@cpsaul.com)
@@ -21,11 +21,19 @@ Hogar es un cliente independiente de Home Assistant. Eliges el servidor y las in
 
 ## Qué compartes al informar de un error
 
-**En esta versión, el equipo de Hogar no recibe automáticamente informes de errores ni estadísticas de uso.** El registro local está activo por defecto. En **Ajustes → Ayuda y diagnóstico → Diagnóstico → Desactivar y borrar el registro local** puedes detenerlo y eliminar los eventos guardados por Hogar. Mientras esté desactivado, los informes manuales solo incluirán los datos de la app y del sistema, sin eventos ni historial de cierres. Esto no borra los registros propios de Android ni las copias ya exportadas. Esta versión no incorpora Sentry, Firebase ni ntfy. El funcionamiento de tus integraciones con Home Assistant es independiente del envío de informes.
+**En esta versión, el equipo de Hogar no recibe automáticamente informes de errores ni estadísticas de uso.** El registro local está activo por defecto. En **Ajustes → Ayuda y diagnóstico → Diagnóstico → Desactivar y borrar el registro local** puedes detenerlo y eliminar los eventos guardados por Hogar. Mientras esté desactivado, los informes manuales solo incluirán los datos de la app y del sistema, sin eventos ni historial de cierres. Esto no borra los registros propios de Android ni las copias ya exportadas. Esta compilación no tiene configurado un destino de Sentry. El registro local no autoriza el envío de informes a terceros. El funcionamiento de tus integraciones con Home Assistant es independiente del envío de informes.
 
 El informe de diagnóstico incluye el identificador de la aplicación, la versión y compilación de Hogar, el nivel de Android y las arquitecturas compatibles. Puede incluir fechas, horas, motivos y códigos de cierre, además de eventos como la apertura de la app, errores de conexión o el número de servidores detectados. Estos datos pueden revelar cuándo utilizaste Hogar.
 
 **Exportar** guarda una copia donde elijas. Si seleccionas almacenamiento en la nube, su proveedor recibe el archivo. **Compartir** entrega el informe a la aplicación que elijas en Android. Si lo envías al equipo por correo, recibiremos el informe y tu dirección de correo. Puedes cancelar antes de elegir el destino. Revisa la copia antes de enviarla. Una muestra de audio del interfono se guarda por separado y no se adjunta al informe técnico.
+
+## Avisos opcionales de Casa Server
+
+Tú eliges si activas avisos y qué proveedor utilizas. La detección consulta la disponibilidad del servicio en tu Home Assistant mediante tu sesión. Las automatizaciones de tu instalación deciden el contenido y la cuenta destinataria. Todos los móviles vinculados a esa cuenta pueden recibirlos. Android puede mostrarlos en la pantalla de bloqueo. Evita incluir secretos en los mensajes.
+
+- **ntfy** procesa el texto y el identificador del usuario en el servidor de tu instalación. Hogar lo recibe mediante la conexión HTTPS con Home Assistant. El servicio local no utiliza ntfy.sh ni conserva una cola de mensajes. Home Assistant puede conservar el contenido en sus trazas.
+- **Firebase Cloud Messaging** utiliza el proyecto configurado por quien administra tu servidor. Google procesa identificadores de instalación, el token de entrega, información de conexión y una referencia temporal. El texto se obtiene por separado desde Home Assistant, que conserva en memoria la referencia y el texto hasta 90 segundos de validez. Los registros caducados se descartan al procesar nuevas solicitudes o al reiniciar. Casa Server guarda cifradas las credenciales de envío y la relación de tokens, usuarios e identificadores aleatorios de móvil. Consulta la [información de privacidad de Firebase](https://firebase.google.com/support/privacy).
+- **Desactivar avisos** en Ajustes → Avisos y permisos → Avisos de Casa Server cierra la suscripción o intenta retirar el token FCM. Si el servidor no estaba accesible, si desinstalas directamente o cambias de cuenta, puede quedar un registro en el servidor. Su administrador puede retirar todos los registros desde Notificaciones → Eliminar Firebase y sus registros. La desactivación de estos avisos no desactiva los de otras funciones como Ring.
 
 ## Destinatarios, conexión y conservación
 

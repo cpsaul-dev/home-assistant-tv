@@ -15,7 +15,9 @@ import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
 final class CloudflareTokenStore {
-    private static final String ALIAS = "casa.cloudflare.token.v1";
+    private static String alias(File directory) {
+        return "firebase".equals(directory.getName()) ? "casa.firebase.v1" : "casa.cloudflare.token.v1";
+    }
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int IV_BYTES = 12;
     private static final int TAG_BITS = 128;
@@ -35,13 +37,13 @@ final class CloudflareTokenStore {
         }
         try {
             var cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, key(true));
+            cipher.init(Cipher.ENCRYPT_MODE, key(directory,true));
             byte[] iv = cipher.getIV();
             if (iv.length != IV_BYTES) throw new GeneralSecurityException("Unexpected IV size");
             byte[] ciphertext = cipher.doFinal(token);
             byte[] encoded = Arrays.copyOf(iv, IV_BYTES + ciphertext.length);
             System.arraycopy(ciphertext, 0, encoded, IV_BYTES, ciphertext.length);
-            byte[] verified = decrypt(encoded);
+            byte[] verified = decrypt(directory,encoded);
             try {
                 if (!Arrays.equals(token, verified)) throw new GeneralSecurityException("Token verification failed");
             } finally {
@@ -67,7 +69,7 @@ final class CloudflareTokenStore {
         var file = encrypted(directory);
         if (file.getBaseFile().isFile()) {
             try {
-                byte[] token = decrypt(file.readFully());
+                byte[] token = decrypt(directory,file.readFully());
                 Files.deleteIfExists(legacy(directory).toPath());
                 return token;
             } catch (GeneralSecurityException error) {
@@ -87,21 +89,21 @@ final class CloudflareTokenStore {
         }
     }
 
-    private static byte[] decrypt(byte[] encoded) throws GeneralSecurityException, IOException {
+    private static byte[] decrypt(File directory, byte[] encoded) throws GeneralSecurityException, IOException {
         if (encoded.length <= IV_BYTES + TAG_BITS / 8) throw new IOException("Invalid encrypted tunnel token");
         var cipher = Cipher.getInstance(TRANSFORMATION);
-        cipher.init(Cipher.DECRYPT_MODE, key(false), new GCMParameterSpec(TAG_BITS, encoded, 0, IV_BYTES));
+        cipher.init(Cipher.DECRYPT_MODE, key(directory,false), new GCMParameterSpec(TAG_BITS, encoded, 0, IV_BYTES));
         return cipher.doFinal(encoded, IV_BYTES, encoded.length - IV_BYTES);
     }
 
-    private static SecretKey key(boolean create) throws GeneralSecurityException, IOException {
+    private static SecretKey key(File directory, boolean create) throws GeneralSecurityException, IOException {
         var store = KeyStore.getInstance("AndroidKeyStore");
         store.load(null);
-        var existing = store.getKey(ALIAS, null);
+        var existing = store.getKey(alias(directory), null);
         if (existing instanceof SecretKey) return (SecretKey) existing;
         if (!create) throw new GeneralSecurityException("Tunnel key missing");
         var generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(ALIAS,
+        generator.init(new KeyGenParameterSpec.Builder(alias(directory),
                 KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
@@ -115,6 +117,6 @@ final class CloudflareTokenStore {
     }
 
     private static AtomicFile encrypted(File directory) {
-        return new AtomicFile(new File(directory, "cloudflare-token.gcm"));
+        return new AtomicFile(new File(directory, "firebase".equals(directory.getName()) ? "registrations.gcm" : "cloudflare-token.gcm"));
     }
 }
