@@ -84,8 +84,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 103
-        versionName = "0.3.97"
+        versionCode = 104
+        versionName = "0.3.98"
     }
 }
 
@@ -121,6 +121,7 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.6.2")
     //noinspection GradleDependency
     implementation("androidx.camera:camera-view:1.6.2")
+    implementation("com.google.android.gms:play-services-home:16.0.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
     implementation("com.google.zxing:core:3.5.4")
     implementation("com.google.android.material:material:1.14.0")

@@ -32,6 +32,8 @@ import java.util.concurrent.Executors;
 
 public class HomeActivity extends ComponentActivity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final ExecutorService pairingWorker = new java.util.concurrent.ThreadPoolExecutor(
+            0, 1, 30, java.util.concurrent.TimeUnit.SECONDS, new java.util.concurrent.SynchronousQueue<>());
     private final ExecutorService deviceControls = Executors.newSingleThreadExecutor();
     private NordicPanel devicePanel;
     private LinearLayout entityGrid;
@@ -121,6 +123,8 @@ public class HomeActivity extends ComponentActivity {
                     });
                 }
             };
+    private boolean dashboardFailed;
+    private boolean lightsInterrupted;
     private long connectionRetryMs = 2_000;
     private TextView status;
     private TextView weather;
@@ -327,6 +331,7 @@ public class HomeActivity extends ComponentActivity {
                             connection.confirmAutomationProximity(this, presence,
                                     () -> homeResumed && assistant == connection && selected.scope().equals(dashboardScope()));
                         } catch (java.io.IOException | org.json.JSONException failure) {
+                            Diagnostics.record(this, "automation_event_unconfirmed");
                             runOnUiThread(() -> {
                                 if (sameOpening(connection, selected.scope())) {
                                     quickFeedback(R.string.automation_trigger_connection);
@@ -384,6 +389,7 @@ public class HomeActivity extends ComponentActivity {
         if (dashboardNetworkManager == null || java.util.Objects.equals(network, dashboardNetwork)) return;
         dashboardNetwork = network;
         dashboardNetworkGeneration++;
+        if (homeResumed) Diagnostics.record(this, network == null ? "network_lost" : "network_changed");
         if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
         connectionRetryMs = 2_000;
         stopDashboardLights();
@@ -401,13 +407,21 @@ public class HomeActivity extends ComponentActivity {
         worker.execute(() -> {
             Runnable disconnected = () -> runOnUiThread(() -> {
                 if (lightUpdatesGeneration != generation) return;
+                if (!lightsInterrupted) Diagnostics.record(this, "state_subscription_interrupted");
+                lightsInterrupted = true;
                 stopDashboardLights();
-                if (homeResumed && grid.isAttachedToWindow()) refreshHandler.postDelayed(reconnectLights, 10_000);
+                if (homeResumed && grid.isAttachedToWindow()) {
+                    refreshHandler.postDelayed(reconnectLights, connectionRetryMs);
+                }
             });
             try {
                 var socket = connection.watchLights(() -> runOnUiThread(() -> {
                     if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
-                            && grid.isAttachedToWindow()) scheduleVisibleRefresh();
+                            && grid.isAttachedToWindow()) {
+                        if (lightsInterrupted) Diagnostics.record(this, "state_subscription_restored");
+                        lightsInterrupted = false;
+                        scheduleVisibleRefresh();
+                    }
                 }), disconnected);
                 runOnUiThread(() -> {
                     if (lightUpdatesGeneration == generation && homeResumed && grid.isAttachedToWindow()
@@ -952,6 +966,7 @@ public class HomeActivity extends ComponentActivity {
         });
         Button first = null;
         for (var option : options) {
+            if (option.label() == R.string.light_group_create) panel.menuDivider(content);
             var button = panel.compactAction(content, option.label(), view -> {
                 popup.dismiss();
                 option.open().run();
@@ -2061,6 +2076,61 @@ public class HomeActivity extends ComponentActivity {
         android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    private final androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> newMatter =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+                    result -> {
+                        int message = MatterSetupService.finishSession(result.getResultCode() == RESULT_OK);
+                        Diagnostics.record(this, message == R.string.home_pair_matter_joined
+                                ? "matter_android_finished" : "matter_android_cancelled_or_unconfirmed");
+                        quickFeedback(message);
+                        if (message == R.string.home_pair_matter_joined) scheduleVisibleRefresh();
+                    });
+
+    void commissionNewMatter(HomeAssistant server, android.widget.TextView status, android.view.View button) {
+        if (assistant != server || server == null) return;
+        if (Build.VERSION.SDK_INT < 27) {
+            status.setText(R.string.matter_android_unavailable);
+            return;
+        }
+        if (!MatterSetupService.begin(server)) {
+            status.setText(R.string.matter_in_progress);
+            return;
+        }
+        Diagnostics.record(this, "matter_android_started");
+        button.setEnabled(false);
+        status.setText(R.string.home_pair_pending);
+        Runnable failed = () -> {
+            Diagnostics.record(this, "matter_android_setup_unavailable");
+            MatterSetupService.cancel(server);
+            button.setEnabled(true);
+            status.setText(R.string.matter_android_unavailable);
+        };
+        try {
+            var request = com.google.android.gms.home.matter.commissioning.CommissioningRequest.builder()
+                    .setCommissioningService(new android.content.ComponentName(this, MatterSetupService.class)).build();
+            com.google.android.gms.home.matter.Matter.getCommissioningClient(this).commissionDevice(request)
+                    .addOnCompleteListener(task -> {
+                        if (task.getException() instanceof com.google.android.gms.common.api.ApiException failure) {
+                            Diagnostics.record(this, "matter_play_status_" + failure.getStatusCode());
+                        }
+                        if (!task.isSuccessful() || assistant != server || !homeResumed
+                                || !status.isAttachedToWindow() || isDestroyed()) {
+                            failed.run();
+                            return;
+                        }
+                        button.setEnabled(true);
+                        status.setText(R.string.matter_new_info);
+                        try {
+                            newMatter.launch(new androidx.activity.result.IntentSenderRequest.Builder(task.getResult()).build());
+                        } catch (RuntimeException unavailable) {
+                            failed.run();
+                        }
+                    });
+        } catch (RuntimeException unavailable) {
+            failed.run();
+        }
+    }
+
     private java.util.function.BiConsumer<String, Integer> matterQrReply;
     private final androidx.activity.result.ActivityResultLauncher<Intent> matterQr =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(), result -> {
@@ -2088,7 +2158,7 @@ public class HomeActivity extends ComponentActivity {
 
     private DevicePairing devicePairing() {
         HomeAssistant connection = assistant;
-        return new DevicePairing(this, connection, worker, () -> assistant == connection, this::showHome);
+        return new DevicePairing(this, connection, worker, pairingWorker, () -> assistant == connection, this::showHome);
     }
 
     private void addDevice() {
@@ -2792,6 +2862,7 @@ public class HomeActivity extends ComponentActivity {
             } catch (Exception exception) {
                 discovered = null;
             }
+            boolean reachable = discovered != null || connected(connection);
             HomeAssistant.HomeSnapshot updated = discovered;
             String name = needsName && updated != null ? readHomeName(connection) : "";
             runOnUiThread(() -> {
@@ -2811,6 +2882,11 @@ public class HomeActivity extends ComponentActivity {
                         refreshHandler.postDelayed(refreshVisibleHome, 500);
                     }
                     return;
+                }
+                if (dashboardFailed != (updated == null)) {
+                    dashboardFailed = updated == null;
+                    Diagnostics.record(this, updated != null ? "dashboard_restored"
+                            : reachable ? "dashboard_snapshot_failed" : "dashboard_api_unreachable");
                 }
                 boolean roomsChanged = false;
                 if (updated != null) {
@@ -2849,9 +2925,9 @@ public class HomeActivity extends ComponentActivity {
                     lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
-                    homeConnectionLabel.setVisibility(updated == null ? View.INVISIBLE : View.VISIBLE);
+                    homeConnectionLabel.setVisibility(reachable ? View.VISIBLE : View.INVISIBLE);
                 }
-                int statusText = updated == null ? R.string.home_connection_failed
+                int statusText = updated == null ? (reachable ? R.string.home_snapshot_failed : R.string.home_connection_failed)
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
                         : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
@@ -2860,7 +2936,7 @@ public class HomeActivity extends ComponentActivity {
                 if (!followUp) devicePanel.showDashboardRefresh(false);
                 refresh.setEnabled(true);
                 refresh.setVisibility(updated == null ? View.VISIBLE : View.GONE);
-                if (findServer != null) findServer.setVisibility(refresh.getVisibility());
+                if (findServer != null) findServer.setVisibility(reachable ? View.GONE : View.VISIBLE);
                 long delay = updated == null ? connectionRetryMs : 20_000;
                 connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
                 if (homeResumed) {
@@ -3145,7 +3221,7 @@ public class HomeActivity extends ComponentActivity {
             try {
                 state = connection.toggle(device.id());
             } catch (Exception ignored) {
-                // A failed request leaves the previous dashboard state visible.
+                Diagnostics.record(this, "device_command_unconfirmed");
             }
             String reported = state;
             runOnUiThread(() -> {
@@ -4310,6 +4386,7 @@ public class HomeActivity extends ComponentActivity {
         if (nfcActions != null) nfcActions.close();
         closePairing();
         if (stopDiscovery != null) stopDiscovery.run();
+        pairingWorker.shutdownNow();
         worker.shutdownNow();
         deviceControls.shutdownNow();
         super.onDestroy();

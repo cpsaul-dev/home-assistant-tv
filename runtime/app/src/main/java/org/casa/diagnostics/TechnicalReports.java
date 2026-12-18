@@ -11,7 +11,7 @@ import org.json.JSONObject;
 
 /** Minimal Sentry envelope. Never accepts logs, exception messages or request context. */
 public final class TechnicalReports {
-    public enum Failure { CLIENT_CONNECTION, CLIENT_PUSH, SERVER_CORE, SERVER_MATTER,
+    public enum Failure { CLIENT_CONNECTION, CLIENT_PAIRING, CLIENT_PUSH, SERVER_CORE, SERVER_MATTER,
         SERVER_PUSH, SERVER_TUNNEL, SERVER_BLUETOOTH, TEST }
     private static volatile TechnicalReports current;
     private static final ExecutorService sender=new ThreadPoolExecutor(1,1,20,TimeUnit.SECONDS,

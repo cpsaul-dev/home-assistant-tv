@@ -429,6 +429,23 @@ final class HomeAssistant {
         return code.matches("[0-9]{11}|[0-9]{21}|MT:[0-9A-Z.\\-]{16,250}") ? code : "";
     }
 
+    static JSONObject matterNetworkCommand(long pin, java.net.InetAddress address) throws org.json.JSONException {
+        if (pin <= 0 || pin > 99999998 || address == null || address.isAnyLocalAddress()
+                || address.isLoopbackAddress() || address.isMulticastAddress()) {
+            throw new IllegalArgumentException("Invalid Matter metadata");
+        }
+        return new JSONObject().put("type", "matter/commission_on_network")
+                .put("pin", pin).put("ip_addr", address.getHostAddress().split("%")[0]);
+    }
+
+    void commissionMatter(long pin, java.net.InetAddress address) throws IOException, org.json.JSONException {
+        if (!"https".equalsIgnoreCase(server.getScheme())) throw new IOException("HTTPS required");
+        var command = matterNetworkCommand(pin, address);
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        HomeSocket.request(server.resolve("/api/websocket").toString(), token, command, 120);
+    }
+
     void pairMatterOnNetwork(String code) throws IOException, org.json.JSONException {
         code = matterCode(code);
         if (code.isEmpty()) throw new IllegalArgumentException("Invalid Matter setup code");

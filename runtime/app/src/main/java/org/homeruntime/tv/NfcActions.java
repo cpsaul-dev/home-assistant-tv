@@ -232,6 +232,7 @@ final class NfcActions {
                     activity.runOnUiThread(() -> finishScan(action));
                 }
             } catch (Exception exception) {
+                Diagnostics.record(activity, "nfc_read_failed");
                 activity.runOnUiThread(() -> finishScan(null));
             }
         }, "casa-nfc-read").start();

@@ -42,9 +42,14 @@ final class Diagnostics {
 
     static synchronized void record(Context context, String event) {
         switch (event) {
-            case "fcm_notice_unavailable","fcm_setup_error","fcm_refresh_error","push_background_restricted" ->
+            case "push_channel_interrupted","call_channel_interrupted","call_session_failed","fcm_notice_unavailable","fcm_setup_error","fcm_refresh_error","push_background_restricted" ->
                     TechnicalReports.report(TechnicalReports.Failure.CLIENT_PUSH);
-            case "connection_unverified","home_room_sync_failed" ->
+            case "pairing_timeout","pairing_rejected","pairing_socket_closed","pairing_dns_failed",
+                    "pairing_auth_failed","pairing_tls_failed","accessory_pairing_unconfirmed",
+                    "matter_android_setup_unavailable" -> TechnicalReports.report(TechnicalReports.Failure.CLIENT_PAIRING);
+            case "automation_operation_failed","automation_event_unconfirmed","device_command_unconfirmed",
+                    "dashboard_api_unreachable","dashboard_snapshot_failed","state_subscription_interrupted",
+                    "connection_unverified","home_room_sync_failed" ->
                     TechnicalReports.report(TechnicalReports.Failure.CLIENT_CONNECTION);
             default -> { }
         }

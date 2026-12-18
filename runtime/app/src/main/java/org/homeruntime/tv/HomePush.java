@@ -131,6 +131,7 @@ public final class HomePush extends Service {
     private void retry(int attempt) {
         main.post(() -> {
             if (generation!=attempt) return;
+            if (delay == 2) Diagnostics.record(this, "push_channel_interrupted");
             generation++;
             online=false;
             RingDelivery.disconnected(this);

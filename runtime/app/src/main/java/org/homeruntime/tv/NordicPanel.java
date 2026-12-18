@@ -1387,6 +1387,14 @@ final class NordicPanel {
         if (current.width != width || current.height != height) window.setLayout(width, height);
     }
 
+    void menuDivider(LinearLayout parent) {
+        var line = new View(activity);
+        line.setBackgroundColor(androidx.core.graphics.ColorUtils.setAlphaComponent(INK_BLUE, 48));
+        var size = new LinearLayout.LayoutParams(-1, dp(1));
+        size.setMargins(dp(12), dp(8), dp(12), 0);
+        parent.addView(line, size);
+    }
+
     Button compactAction(LinearLayout parent, int label, View.OnClickListener listener) {
         Button button = control(label, listener);
         if (label != R.string.setup_guide_back) {

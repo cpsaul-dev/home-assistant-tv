@@ -140,6 +140,7 @@ public final class RingWatch extends Service {
     private void retry(int attempt) {
         main.post(() -> {
             if (generation != attempt) return;
+            if (waitSeconds == 2) Diagnostics.record(this, "call_channel_interrupted");
             generation++;
             manager.notify(SERVICE, indicator(R.string.ring_connecting));
             main.postDelayed(this::connect, waitSeconds * 1000L);

@@ -234,6 +234,7 @@ public final class RingCallActivity extends Activity {
     }
 
     private void end(int message) {
+        if (message == R.string.ring_failed) Diagnostics.record(this, "call_session_failed");
         main.removeCallbacks(timeout);
         doorCheck.cancel();
         finger.cancel();

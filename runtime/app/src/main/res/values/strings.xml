@@ -389,4 +389,11 @@
     <string name="automation_trace">View trace in Home Assistant</string>
     <string name="automation_trace_browser_missing">A browser is needed to open the Home Assistant trace.</string>
     <string name="automation_execution_requested">Request sent. Open the trace to see the result.</string>
+    <string name="matter_new_device">New or reset device</string>
+    <string name="matter_shared_device">Already on another platform</string>
+    <string name="matter_new_info">For a new device, enable Bluetooth and keep your phone nearby. Android uses Google Play services to set up the network. Thread requires a compatible border router.</string>
+    <string name="matter_android_unavailable">Could not start Android setup. Check Google Play services and your home network connection.</string>
+    <string name="matter_unconfirmed">Setup cancelled or unconfirmed. Check your Home Assistant devices before trying again.</string>
+    <string name="home_snapshot_failed">Home Assistant responded, but the device list could not be refreshed. Retrying automatically.</string>
+    <string name="matter_in_progress">Matter setup is already in progress. Wait for it to finish before trying again.</string>
 </resources>

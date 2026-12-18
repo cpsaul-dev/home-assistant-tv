@@ -795,3 +795,15 @@ La ficha de permisos conserva los controles de calibración, prueba y desactivac
 | Continuidad | Mantener una búsqueda si mejora la señal y hay marcha, con una única ampliación limitada | Pasa en JVM | DoorRulesTest, DoorWalkWindowTest |
 | Asociación | Distinguir disparadores activos de otra cerradura, de una etiqueta o deshabilitados | Pasa en JVM | DoorRulesTest |
 | Android y servidor real | Pantalla bloqueada y desbloqueada, medir latencia, cancelar huella, comprobar pausa tras borrar en servidor y revisar texto con fuente ampliada | Bloqueado | Sin Honor ni sesión de Home Assistant accesible. Las simulaciones de reglas no validan la radio ni la interfaz física. |
+
+### Hogar 0.3.98 · Emparejamiento y diagnóstico
+
+Referencia de diseño en fichas-hogar. En el menú + los tres protocolos conservan el mismo nivel y un divisor separa Crear grupo de luces. DevicePairing usa la acción principal azul de NordicPanel para dar de alta, abrir la ventana o actualizar la búsqueda. Compartir y escanear son alternativas. La navegación atrás conserva el estilo propio. Detalles en [diagnóstico de Hogar](diagnostico-hogar.md).
+
+| Criterio observable | Prueba | Resultado | Evidencia |
+| --- | --- | --- | --- |
+| Jerarquía y navegación | Emulador Android API 37, 1080 × 2400, inglés | Pasa | Inspección de +, ambas rutas Matter, botón principal de Zigbee y navegación atrás |
+| Panel y segundo protocolo durante espera | Servidor HTTPS simulado, Matter demorado 45 segundos | Pasa | Nueva suscripción y consulta de registros. Zigbee se abrió 11 segundos después del inicio de Matter, antes de su respuesta |
+| Fallo del asistente | Emulador, Google Play sin conexión a la API de alta | Pasa | Estado 17 y mensaje de error conservando la alternativa de compartir |
+| Alta física Thread | Honor, router de borde y bombilla nueva | Bloqueado | Sin móvil conectado. El emulador no pudo iniciar el asistente. Las pruebas del comando y del menú no verifican esta fase |
+| Tablet, TV, tema alternativo y fuente ampliada | Revisión visual física | Bloqueado | Sin dispositivos conectados |

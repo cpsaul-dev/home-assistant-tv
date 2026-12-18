@@ -25,6 +25,10 @@ Hogar es un cliente independiente de Home Assistant. Eliges el servidor y las in
 
 El informe de diagnóstico incluye el identificador de la aplicación, la versión y compilación de Hogar, el nivel de Android y las arquitecturas compatibles. Puede incluir fechas, horas, motivos y códigos de cierre, además de eventos como la apertura de la app, errores de conexión o el número de servidores detectados. Estos datos pueden revelar cuándo utilizaste Hogar.
 
+El diagnóstico local diferencia los intentos de emparejamiento, las respuestas del servidor y los fallos de red. Puede incluir códigos numéricos de los servicios de Google Play. Los nuevos eventos no guardan el PIN, la dirección del accesorio, el contenido del QR ni las credenciales.
+
+Para dar de alta un dispositivo Matter nuevo en Android, Hogar inicia el asistente de los servicios de Google Play. Este gestiona la conexión del accesorio a Thread o Wi-Fi. Para completar el alta, Hogar transmite a tu Home Assistant la dirección local y el código de configuración que proporciona el asistente sobre una conexión cifrada. Si el dispositivo ya está en otra plataforma, puedes usar su código de uso compartido.
+
 **Exportar** guarda una copia donde elijas. Si seleccionas almacenamiento en la nube, su proveedor recibe el archivo. **Compartir** entrega el informe a la aplicación que elijas en Android. Si lo envías al equipo por correo, recibiremos el informe y tu dirección de correo. Puedes cancelar antes de elegir el destino. Revisa la copia antes de enviarla. Una muestra de audio del interfono se guarda por separado y no se adjunta al informe técnico.
 
 ## Avisos opcionales de Casa Server

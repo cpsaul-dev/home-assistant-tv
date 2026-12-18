@@ -209,7 +209,7 @@ public final class HomeZoneAlerts extends JobService {
                     }
                 }
             } catch (Exception unavailable) {
-                // A departure without a matching server response must never produce an actionable notice.
+                Diagnostics.record(this, "automation_event_unconfirmed");
             } finally {
                 if (jobs.remove(parameters) != null) jobFinished(parameters, false);
             }

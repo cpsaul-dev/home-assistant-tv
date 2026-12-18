@@ -767,6 +767,7 @@ final class AutomationEditor {
             try {
                 update = operation.execute();
             } catch (Exception error) {
+                Diagnostics.record(activity, "automation_operation_failed");
                 update = () -> {
                     updateListStatus(anchor, failure);
                     anchor.announceForAccessibility(anchor.getText());

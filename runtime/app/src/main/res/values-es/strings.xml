@@ -383,4 +383,11 @@
     <string name="automation_trace">Ver traza en Home Assistant</string>
     <string name="automation_trace_browser_missing">Necesitas un navegador para abrir la traza de Home Assistant.</string>
     <string name="automation_execution_requested">Solicitud enviada. Abre la traza para ver el resultado.</string>
+    <string name="matter_new_device">Dispositivo nuevo o restablecido</string>
+    <string name="matter_shared_device">Ya está en otra plataforma</string>
+    <string name="matter_new_info">Para un dispositivo nuevo, activa Bluetooth y acércate con el móvil. Android usará los servicios de Google Play para configurar la red. Thread requiere un router de borde compatible.</string>
+    <string name="matter_android_unavailable">No se pudo iniciar el asistente de Android. Comprueba los servicios de Google Play y la conexión a la red de casa.</string>
+    <string name="matter_unconfirmed">Alta cancelada o sin confirmar. Revisa los dispositivos de Home Assistant antes de repetirla.</string>
+    <string name="home_snapshot_failed">Home Assistant responde, pero no se han podido actualizar los dispositivos. Se reintentará automáticamente.</string>
+    <string name="matter_in_progress">Ya hay un emparejamiento Matter en curso. Espera a que termine antes de volver a intentarlo.</string>
 </resources>

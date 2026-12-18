@@ -122,6 +122,20 @@ final class HomeSocket {
         JSONObject read(JSONObject event) throws JSONException;
     }
 
+    static String pairingFailure(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof TimeoutException || cause instanceof java.net.SocketTimeoutException)
+                return "pairing_timeout";
+            if ("Home Assistant rejected the request".equals(cause.getMessage())) return "pairing_rejected";
+            if ("Unauthorized WebSocket access".equals(cause.getMessage())) return "pairing_auth_failed";
+            if (cause instanceof java.net.UnknownHostException) return "pairing_dns_failed";
+            if (cause instanceof javax.net.ssl.SSLException) return "pairing_tls_failed";
+            if (cause instanceof java.net.SocketException || "Home Assistant disconnected".equals(cause.getMessage()))
+                return "pairing_socket_closed";
+        }
+        return "accessory_pairing_unconfirmed";
+    }
+
     private static JSONObject exchange(String address, String token, JSONObject command, int timeout,
                                        Publish publish, EventResult eventResult) throws IOException, JSONException {
         var ready = new CompletableFuture<Void>();

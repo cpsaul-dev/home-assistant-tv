@@ -14,14 +14,16 @@ final class DevicePairing {
     private final HomeActivity activity;
     private final HomeAssistant connection;
     private final Executor worker;
+    private final Executor matterWorker;
     private final BooleanSupplier connected;
     private final Runnable back;
 
-    DevicePairing(HomeActivity activity, HomeAssistant connection, Executor worker,
+    DevicePairing(HomeActivity activity, HomeAssistant connection, Executor worker, Executor matterWorker,
                   BooleanSupplier connected, Runnable back) {
         this.activity = activity;
         this.connection = connection;
         this.worker = worker;
+        this.matterWorker = matterWorker;
         this.connected = connected;
         this.back = back;
     }
@@ -55,7 +57,10 @@ final class DevicePairing {
     void checkMatter() {
         checkSupport(R.string.home_protocol_matter, (panel, message, support) -> {
             if (support.matter()) showMatter();
-            else message.setText(R.string.home_pair_matter_unavailable);
+            else {
+                Diagnostics.record(activity, "matter_integration_unavailable");
+                message.setText(R.string.home_pair_matter_unavailable);
+            }
         });
     }
 
@@ -80,6 +85,7 @@ final class DevicePairing {
                     }
                 });
             } catch (IOException | JSONException failure) {
+                Diagnostics.record(activity, HomeSocket.pairingFailure(failure));
                 activity.runOnUiThread(() -> {
                     if (visible(message)) message.setText(R.string.home_pair_capabilities_failed);
                 });
@@ -94,7 +100,7 @@ final class DevicePairing {
         var list = new android.widget.LinearLayout(activity);
         list.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(list);
-        if (connection != null) panel.action(R.string.home_pair_bluetooth_refresh, view -> showBluetooth());
+        if (connection != null) panel.primaryAction(R.string.home_pair_bluetooth_refresh, view -> showBluetooth());
         panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
         if (connection == null) return;
@@ -110,6 +116,7 @@ final class DevicePairing {
                                     .openDiscovery(device.id()));
                 });
             } catch (IOException | JSONException failure) {
+                Diagnostics.record(activity, HomeSocket.pairingFailure(failure));
                 activity.runOnUiThread(() -> {
                     if (visible(message)) message.setText(R.string.home_pair_bluetooth_failed);
                 });
@@ -121,7 +128,7 @@ final class DevicePairing {
         var panel = screen(R.string.home_pair_zha, back);
         var status = status(panel);
         status.setText(R.string.home_pair_zigbee_ready);
-        panel.action(R.string.home_pair_zigbee, view -> run((Button) view, status, connection::startZigbeePairing,
+        panel.primaryAction(R.string.home_pair_zigbee, view -> run((Button) view, status, connection::startZigbeePairing,
                 R.string.home_pair_zigbee_open, R.string.home_pair_zigbee_failed));
         end(panel);
     }
@@ -132,7 +139,7 @@ final class DevicePairing {
         status.setText(R.string.home_pair_zigbee_mqtt_hint);
         var topic = field(panel, R.string.home_pair_zigbee_topic);
         topic.setText(R.string.home_pair_zigbee_default_topic);
-        panel.action(R.string.home_pair_zigbee, view -> {
+        panel.primaryAction(R.string.home_pair_zigbee, view -> {
             String base = topic.getText().toString().trim();
             if (!HomeAssistant.validZigbeeTopic(base)) {
                 topic.setError(activity.getString(R.string.home_pair_zigbee_topic_invalid));
@@ -146,11 +153,20 @@ final class DevicePairing {
     }
 
     private void showMatter() {
-        showMatter("");
+        if (activity.isTvClient()) {
+            showMatter("");
+            return;
+        }
+        var panel = screen(R.string.home_pair_matter_thread, back);
+        var status = status(panel);
+        status.setText(R.string.matter_new_info);
+        panel.primaryAction(R.string.matter_new_device, view -> activity.commissionNewMatter(connection, status, view));
+        panel.action(R.string.matter_shared_device, view -> showMatter(""));
+        end(panel);
     }
 
     void showMatter(String scannedCode) {
-        var panel = screen(R.string.home_pair_matter_thread, back);
+        var panel = screen(R.string.home_pair_matter_thread, activity.isTvClient() ? back : this::showMatter);
         var status = status(panel);
         status.setText(R.string.home_pair_matter_on_network);
         var code = field(panel, R.string.home_pair_matter_code);
@@ -176,7 +192,7 @@ final class DevicePairing {
                 });
             });
         }
-        panel.action(R.string.home_pair_matter_join, view -> {
+        panel.primaryAction(R.string.home_pair_matter_join, view -> {
             String value = HomeAssistant.matterCode(code.getText().toString());
             if (value.isEmpty()) {
                 code.setError(activity.getString(R.string.home_pair_matter_invalid));
@@ -187,7 +203,9 @@ final class DevicePairing {
             run((Button) view, status, () -> connection.pairMatterOnNetwork(value),
                     R.string.home_pair_matter_joined, R.string.home_pair_matter_failed);
         });
-        end(panel);
+        panel.navigationAction(R.string.setup_guide_back,
+                view -> { if (activity.isTvClient()) back.run(); else showMatter(); });
+        panel.showFullPage();
     }
 
     private NordicPanel screen(int title, Runnable previous) {
@@ -217,15 +235,18 @@ final class DevicePairing {
     private void run(Button button, TextView status, PairingCall call, int success, int failure) {
         button.setEnabled(false);
         status.setText(R.string.home_pair_pending);
-        worker.execute(() -> {
+        boolean matter = success == R.string.home_pair_matter_joined;
+        Runnable attempt = () -> {
             int outcome = failure;
             try {
                 if (connected.getAsBoolean()) {
+                    Diagnostics.record(activity, matter ? "matter_shared_started" : "zigbee_pairing_started");
                     call.run();
+                    Diagnostics.record(activity, matter ? "matter_shared_confirmed" : "zigbee_pairing_open");
                     outcome = success;
-                }
+                } else Diagnostics.record(activity, "pairing_connection_changed");
             } catch (IOException | JSONException error) {
-                Diagnostics.record(activity, "accessory_pairing_unconfirmed");
+                Diagnostics.record(activity, HomeSocket.pairingFailure(error));
             }
             int message = outcome;
             activity.runOnUiThread(() -> {
@@ -233,7 +254,14 @@ final class DevicePairing {
                 status.setText(message);
                 button.setEnabled(true);
             });
-        });
+        };
+        try {
+            (matter ? matterWorker : worker).execute(attempt);
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            Diagnostics.record(activity, "pairing_already_running");
+            status.setText(R.string.matter_in_progress);
+            button.setEnabled(true);
+        }
     }
 
     private TextView status(NordicPanel panel) {
