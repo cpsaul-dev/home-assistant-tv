@@ -210,7 +210,7 @@
 
 
 
-    <string name="automation_condition">Solo si</string>
+    <string name="automation_condition">Y si (opcional)</string>
     <string name="automation_add_condition">Añadir condición</string>
     <string name="automation_edit_condition">Editar condición</string>
     <string name="automation_remove_condition">Quitar condición</string>
@@ -222,7 +222,7 @@
     <string name="automation_condition_proximity_help">Esta condición lee el evento del disparador de proximidad Bluetooth de Hogar.</string>
     <string name="automation_no_condition">Sin condición</string>
     <string name="automation_required_state">Estado requerido</string>
-    <string name="automation_then">Acción</string>
+    <string name="automation_then">Entonces hacer</string>
 
     <string name="automation_turn_on">Encender o iniciar</string>
     <string name="automation_turn_off">Apagar o detener</string>
@@ -262,7 +262,6 @@
     <string name="pair_phone_server_unreachable">Home Assistant no responde en esta dirección. Comprueba la URL y el acceso desde la red local.</string>
     <string name="automation_manual">Control manual</string>
     <string name="automation_add_action">Añadir una acción</string>
-    <string name="automation_run_short">Ejecutar</string>
     <string name="automation_nfc">Etiqueta NFC</string>
 
     <string name="automation_manual_controls">Controles manuales</string>
@@ -366,7 +365,6 @@
     <string name="home_device_off">Apagado</string>
     <string name="home_device_idle">En reposo</string>
     <string name="home_device_closed">Cerrado</string>
-    <string name="automation_target_device">Dispositivo</string>
     <string name="automation_select_device">Elegir dispositivo</string>
     <string name="nfc_password_optional">Proteger con contraseña (opcional)</string>
     <string name="nfc_password">Contraseña de la etiqueta</string>
@@ -390,4 +388,12 @@
     <string name="matter_unconfirmed">Alta cancelada o sin confirmar. Revisa los dispositivos de Home Assistant antes de repetirla.</string>
     <string name="home_snapshot_failed">Home Assistant responde, pero no se han podido actualizar los dispositivos. Se reintentará automáticamente.</string>
     <string name="matter_in_progress">Ya hay un emparejamiento Matter en curso. Espera a que termine antes de volver a intentarlo.</string>
+    <string name="pairing_registry">Ver dispositivos registrados</string>
+    <string name="pairing_unnamed">Dispositivo sin nombre</string>
+    <string name="pairing_watching">Buscando altas nuevas en Home Assistant…</string>
+    <string name="pairing_found">Dispositivos registrados durante el emparejamiento</string>
+    <string name="pairing_none">No se detectaron altas nuevas. Si el dispositivo ya estaba vinculado, busca su nombre en el registro.</string>
+    <string name="pairing_no_baseline">No se pudo comparar el registro anterior. Consulta los dispositivos registrados.</string>
+    <string name="automation_search">Buscar automatizaciones</string>
+    <string name="automation_no_matches">No hay coincidencias</string>
 </resources>

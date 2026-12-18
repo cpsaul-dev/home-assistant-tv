@@ -37,6 +37,8 @@ final class AutomationEditor {
     private final java.util.Map<String, TriggerKind> triggerKinds = new java.util.HashMap<>();
     private boolean runInProgress;
     private String lastSavedId = "";
+    private String searchText = "";
+    private final java.util.List<java.util.function.Predicate<String>> filters = new ArrayList<>();
 
     AutomationEditor(HomeActivity activity, HomeAssistant assistant, Executor worker, Runnable back) {
         this.activity = activity;
@@ -79,6 +81,7 @@ final class AutomationEditor {
             if (encoded.length() > 100_000) return null;
             var saved = new android.os.Bundle();
             saved.putString("entries", encoded);
+            saved.putString("search", searchText);
             var scroll = listScroll();
             if (scroll != null) saved.putInt("scroll", scroll.getScrollY());
             return saved;
@@ -89,6 +92,7 @@ final class AutomationEditor {
 
     void restore(android.os.Bundle saved) {
         try {
+            searchText = saved.getString("search", "");
             var entries = new JSONArray(saved.getString("entries", "[]"));
             var all = new ArrayList<HomeAssistant.AutomationEntity>();
             var manualEntries = new ArrayList<HomeAssistant.AutomationEntity>();
@@ -243,9 +247,29 @@ final class AutomationEditor {
         } else if (manual.isEmpty() && automatic.isEmpty() && unclassified.isEmpty()) {
             updateListStatus(status, R.string.home_automations_empty);
         }
-        showGroup(R.string.automation_manual_controls, manual);
-        showGroup(R.string.automation_automatic_controls, automatic);
-        showGroup(manual.isEmpty() && automatic.isEmpty() ? 0 : R.string.automation_other_controls, unclassified);
+        filters.clear();
+        if (!manual.isEmpty() || !automatic.isEmpty() || !unclassified.isEmpty()) {
+            var search = field(R.string.automation_search, false);
+            search.setSingleLine(true);
+            search.setText(searchText);
+            search.setSelection(search.length());
+            showGroup(R.string.automation_automatic_controls, automatic);
+            showGroup(R.string.automation_manual_controls, manual);
+            showGroup(R.string.automation_other_controls, unclassified);
+            var empty = panel.status();
+            if (activity.savedBackdrop() != 0) panel.foregroundText(empty);
+            empty.setText(R.string.automation_no_matches);
+            applySearch(empty);
+            search.addTextChangedListener(new android.text.TextWatcher() {
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+                public void onTextChanged(CharSequence s, int start, int before, int count) {}
+                public void afterTextChanged(android.text.Editable s) {
+                    if (!search.isAttachedToWindow()) return;
+                    searchText = s.toString();
+                    applySearch(empty);
+                }
+            });
+        }
         finish(back);
         scheduleListRefresh(listAnchor);
         if (activity.isTvClient()) {
@@ -256,15 +280,76 @@ final class AutomationEditor {
 
     private void showGroup(int heading, List<HomeAssistant.AutomationEntity> items) {
         if (items.isEmpty()) return;
-        if (heading != 0) {
-            var label = panel.section(heading);
-            label.setPadding(0, 0, 0, 0);
-            if (activity.savedBackdrop() != 0) panel.foregroundText(label);
-        }
+        var label = panel.section(heading);
+        if (activity.savedBackdrop() != 0) panel.foregroundText(label);
         var grid = new android.widget.LinearLayout(activity);
         grid.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(grid);
-        panel.showAutomationTiles(grid, items, this::details, this::confirmRun);
+        for (var item : items) {
+            panel.automationRow(grid, item, () -> {
+                if (item.configId().isEmpty()) details(item);
+                else editItem(item);
+            }, () -> details(item), button -> changeEnabled(item, button));
+        }
+        filters.add(query -> {
+            int matches = 0;
+            for (int i = 0; i < items.size(); i++) {
+                var item = items.get(i);
+                boolean visible = normalized(item.label() + " " + item.id()).contains(query);
+                grid.getChildAt(i).setVisibility(visible ? View.VISIBLE : View.GONE);
+                if (visible) matches++;
+            }
+            label.setVisibility(matches == 0 ? View.GONE : View.VISIBLE);
+            grid.setVisibility(label.getVisibility());
+            return matches > 0;
+        });
+    }
+
+    static String normalized(String text) {
+        return java.text.Normalizer.normalize(text.strip().toLowerCase(java.util.Locale.ROOT),
+                java.text.Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+    }
+
+    private void applySearch(TextView empty) {
+        String query = normalized(searchText);
+        boolean found = false;
+        for (var filter : filters) found |= filter.test(query);
+        empty.setVisibility(found ? View.GONE : View.VISIBLE);
+    }
+
+    private void editItem(HomeAssistant.AutomationEntity entry) {
+        var feedback = status;
+        task(feedback, () -> {
+            JSONObject config = assistant.automationConfig(entry.configId());
+            return () -> editGraphically(entry, config);
+        }, R.string.automation_read_error);
+    }
+
+    private void changeEnabled(HomeAssistant.AutomationEntity item, android.widget.CompoundButton button) {
+        boolean enable = button.isChecked();
+        button.setEnabled(false);
+        var anchor = status;
+        worker.execute(() -> {
+            try {
+                assistant.setAutomationEnabled(item.id(), enable);
+                activity.runOnUiThread(() -> {
+                    if (activity.usesConnection(assistant))
+                        DoorRules.refresh(activity, assistant, activity.dashboardScope(), true);
+                    if (anchor.isAttachedToWindow() && anchor == listAnchor) {
+                        button.setEnabled(true);
+                        refreshList(anchor);
+                    }
+                });
+            } catch (Exception error) {
+                Diagnostics.record(activity, "automation_operation_failed");
+                activity.runOnUiThread(() -> {
+                    if (!button.isAttachedToWindow()) return;
+                    button.setChecked(!enable);
+                    button.setEnabled(true);
+                    updateListStatus(anchor, R.string.automation_write_error);
+                });
+            }
+        });
     }
 
     private static JSONArray block(JSONObject config, String current, String legacy) {
@@ -286,7 +371,7 @@ final class AutomationEditor {
         status.setText(entry.label());
         if (!entry.configId().isEmpty()) {
             panel.action(R.string.automation_trace, view -> activity.openAutomationTrace(entry.configId()));
-            panel.action(R.string.home_edit_automations, view -> {
+            panel.primaryAction(R.string.home_edit_automations, view -> {
                 view.setEnabled(false);
                 var feedback = status;
                 task(feedback, () -> {
@@ -443,6 +528,7 @@ final class AutomationEditor {
         }
         screen(R.string.home_edit_automations, previous);
         status.setText(R.string.automation_graphical_limited);
+        NordicPanel.hideWhenEmpty(status);
         var name = field(R.string.automation_name, false);
         name.setText(config.optString("alias", entry.label()));
         section(R.string.automation_when);
@@ -500,6 +586,7 @@ final class AutomationEditor {
 
     private void controlForm(String id, JSONObject config, ControlDraft draft, Runnable previous, boolean creating) {
         screen(creating ? R.string.automation_create : R.string.home_edit_automations, previous);
+        NordicPanel.hideWhenEmpty(status);
         var name = field(R.string.automation_name, false);
         name.setText(config.optString("alias"));
         section(R.string.automation_when);
@@ -508,13 +595,12 @@ final class AutomationEditor {
         if (activity.isPhoneClient() && DoorProximity.supported(activity)) triggers.addMotionPermissionControl();
         section(R.string.automation_condition);
         var conditions = conditionEditor(config);
-        section(R.string.automation_target_device);
+        section(R.string.automation_then);
         var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
             default -> false;
         }).collect(java.util.stream.Collectors.toList());
         Picker target = picker(R.string.automation_select_device, targets, false);
-        section(R.string.automation_then);
         String[] service = {""};
         Button action = panel.action(R.string.automation_add_action, view -> {
             if (target.value == null) return;

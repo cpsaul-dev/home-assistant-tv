@@ -1440,78 +1440,73 @@ final class NordicPanel {
         }
     }
 
-    void showAutomationTiles(LinearLayout grid, java.util.List<HomeAssistant.AutomationEntity> items,
-                             java.util.function.Consumer<HomeAssistant.AutomationEntity> manage,
-                             java.util.function.Consumer<HomeAssistant.AutomationEntity> run) {
+    void addAutomationStep(int label, View.OnClickListener action) {
         var visual = HomeVisual.cream(activity);
-        var screen = activity.getResources().getConfiguration();
-        int screenWidth = screen.screenWidthDp;
-        int columns = screenWidth >= 720 ? 3 : screenWidth >= 350 && screen.fontScale <= 1.3f ? 2 : 1;
-        for (int first = 0; first < items.size(); first += columns) {
-            var row = new EqualHeightRow(activity);
-            add(grid, row);
-            for (int column = 0; column < columns; column++) {
-                int index = first + column;
-                var position = new LinearLayout.LayoutParams(0, -2, 1f);
-                if (column > 0) position.setMarginStart(dp(10));
-                if (index >= items.size()) {
-                    position.height = 0;
-                    row.addView(new View(activity), position);
-                    continue;
-                }
-                var item = items.get(index);
-                var card = new LinearLayout(activity);
-                card.setOrientation(LinearLayout.VERTICAL);
-                card.setPadding(dp(HomeVisual.SECTION_GAP), dp(HomeVisual.SECTION_GAP),
-                        dp(HomeVisual.SECTION_GAP), dp(HomeVisual.SECTION_GAP));
-                card.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
-                row.addView(card, position);
+        var add = compactAction(content, label, action);
+        add.setText(activity.getString(R.string.automation_add_trigger_action, activity.getString(label)));
+        add.setContentDescription(activity.getString(label));
+        add.setTextColor(visual.controlText(true));
+        add.setBackground(visual.controlBackground(true, false, HomeVisual.PILL_RADIUS));
+        add.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
+        add.setMinWidth(0);
+        add.setMinimumWidth(0);
+        add.setPaddingRelative(dp(HomeVisual.PAGE_INSET), 0, dp(HomeVisual.PAGE_INSET), 0);
+        add.getLayoutParams().width = LinearLayout.LayoutParams.WRAP_CONTENT;
+    }
 
-                var title = deviceTileText(item.label(), 16, 2);
-                title.setTextColor(visual.ink);
-                title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-                card.addView(title);
-                var state = deviceTileText(activity.getString(switch (item.state()) {
-                    case "on" -> R.string.automation_enabled;
-                    case "off" -> R.string.automation_disabled;
-                    default -> R.string.automation_unavailable;
-                }), 13, 1);
-                state.setTextColor(visual.muted);
-                var statePlacement = new LinearLayout.LayoutParams(-1, -2);
-                statePlacement.topMargin = dp(4);
-                card.addView(state, statePlacement);
-                card.addView(new Space(activity), new LinearLayout.LayoutParams(0, 0, 1));
+    void automationRow(LinearLayout grid, HomeAssistant.AutomationEntity item, Runnable edit,
+                       Runnable manage, java.util.function.Consumer<android.widget.CompoundButton> toggle) {
+        var visual = HomeVisual.cream(activity);
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
+        row.setPadding(0, 0, dp(4), 0);
+        add(grid, row);
 
-                var controls = new LinearLayout(activity);
-                controls.setGravity(Gravity.CENTER_VERTICAL);
-                add(card, controls);
-                var options = new android.widget.ImageButton(activity);
-                var menuIcon = actionIcon(R.drawable.ic_home_more, 20);
-                menuIcon.setTint(visual.ink);
-                options.setImageDrawable(menuIcon);
-                options.setBackground(visual.controlBackground(false, false, HomeVisual.SHEET_RADIUS));
-                options.setContentDescription(activity.getString(R.string.home_settings) + " · " + item.label());
-                options.setOnClickListener(view -> manage.accept(item));
-                controls.addView(options, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
-                controls.addView(new Space(activity), new LinearLayout.LayoutParams(0, 0, 1));
-                var execute = control(R.string.automation_run_short, view -> run.accept(item));
-                execute.setTextColor(visual.controlText(true));
-                execute.setBackground(new android.graphics.drawable.InsetDrawable(
-                        visual.controlBackground(true, false, HomeVisual.PILL_RADIUS), 0, dp(4), 0, dp(4)));
-                execute.setMinHeight(0);
-                execute.setMinimumHeight(0);
-                execute.setGravity(Gravity.CENTER);
-                execute.setPaddingRelative(dp(HomeVisual.CONTROL_GAP), 0, dp(HomeVisual.CONTROL_GAP), 0);
-                execute.setMinWidth(0);
-                execute.setMinimumWidth(0);
-                execute.setMaxLines(1);
-                execute.setAutoSizeTextTypeUniformWithConfiguration(11, 13, 1,
-                        android.util.TypedValue.COMPLEX_UNIT_SP);
-                execute.setContentDescription(activity.getString(R.string.home_automation_run) + " · " + item.label());
-                execute.setEnabled("on".equals(item.state()));
-                controls.addView(execute, new LinearLayout.LayoutParams(-2, dp(HomeVisual.TOUCH_TARGET)));
-            }
-        }
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setPaddingRelative(dp(HomeVisual.SECTION_GAP), dp(HomeVisual.CONTROL_GAP), dp(4), dp(HomeVisual.CONTROL_GAP));
+        text.setMinimumHeight(dp(HomeVisual.TOUCH_TARGET));
+        text.setBackground(visual.controlBackground(false, false, HomeVisual.TILE_RADIUS));
+        text.setFocusable(true);
+        text.setOnClickListener(v -> edit.run());
+        var title = deviceTileText(item.label(), 16, 2);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        var state = deviceTileText(activity.getString(switch (item.state()) {
+            case "on" -> R.string.automation_enabled;
+            case "off" -> R.string.automation_disabled;
+            default -> R.string.automation_unavailable;
+        }), 13, 1);
+        state.setTextColor(visual.muted);
+        text.addView(state);
+        text.setContentDescription(item.label() + " · " + state.getText());
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+
+        var theme = new ContextThemeWrapper(activity, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        var enabled = new com.google.android.material.materialswitch.MaterialSwitch(theme);
+        enabled.setChecked("on".equals(item.state()));
+        enabled.setEnabled(enabled.isChecked() || "off".equals(item.state()));
+        enabled.setContentDescription(item.label());
+        enabled.setBackground(visual.controlBackground(false, false, HomeVisual.PILL_RADIUS));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        enabled.setThumbTintList(new ColorStateList(states, new int[]{visual.onPrimary, visual.muted}));
+        enabled.setTrackTintList(new ColorStateList(states, new int[]{visual.primary, visual.tonal}));
+        enabled.setOnCheckedChangeListener((button, checked) -> {
+            if (checked != "on".equals(item.state())) toggle.accept(enabled);
+        });
+        row.addView(enabled, new LinearLayout.LayoutParams(-2, dp(HomeVisual.TOUCH_TARGET)));
+
+        var options = new android.widget.ImageButton(activity);
+        var icon = actionIcon(R.drawable.ic_home_more, 20);
+        icon.setTint(visual.ink);
+        options.setImageDrawable(icon);
+        options.setBackground(visual.controlBackground(false, false, HomeVisual.PILL_RADIUS));
+        options.setContentDescription(activity.getString(R.string.home_settings) + " · " + item.label());
+        options.setOnClickListener(view -> manage.run());
+        row.addView(options, new LinearLayout.LayoutParams(dp(HomeVisual.TOUCH_TARGET), dp(HomeVisual.TOUCH_TARGET)));
     }
 
     void fullPageInput(View field) {

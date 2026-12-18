@@ -17,6 +17,7 @@ final class DevicePairing {
     private final Executor matterWorker;
     private final BooleanSupplier connected;
     private final Runnable back;
+    private PairingResults results;
 
     DevicePairing(HomeActivity activity, HomeAssistant connection, Executor worker, Executor matterWorker,
                   BooleanSupplier connected, Runnable back) {
@@ -36,6 +37,7 @@ final class DevicePairing {
         panel.roomIcon(matter, R.drawable.ic_protocol_matter);
         var bluetooth = panel.action(R.string.home_protocol_bluetooth, view -> showBluetooth());
         panel.roomIcon(bluetooth, R.drawable.ic_protocol_bluetooth);
+        registry(panel);
         panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
         zigbee.requestFocus();
@@ -101,6 +103,7 @@ final class DevicePairing {
         list.setOrientation(android.widget.LinearLayout.VERTICAL);
         panel.content.addView(list);
         if (connection != null) panel.primaryAction(R.string.home_pair_bluetooth_refresh, view -> showBluetooth());
+        registry(panel);
         panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
         if (connection == null) return;
@@ -160,7 +163,7 @@ final class DevicePairing {
         var panel = screen(R.string.home_pair_matter_thread, back);
         var status = status(panel);
         status.setText(R.string.matter_new_info);
-        panel.primaryAction(R.string.matter_new_device, view -> activity.commissionNewMatter(connection, status, view));
+        panel.primaryAction(R.string.matter_new_device, view -> activity.commissionNewMatter(connection, status, view, results));
         panel.action(R.string.matter_shared_device, view -> showMatter(""));
         end(panel);
     }
@@ -203,6 +206,7 @@ final class DevicePairing {
             run((Button) view, status, () -> connection.pairMatterOnNetwork(value),
                     R.string.home_pair_matter_joined, R.string.home_pair_matter_failed);
         });
+        registry(panel);
         panel.navigationAction(R.string.setup_guide_back,
                 view -> { if (activity.isTvClient()) back.run(); else showMatter(); });
         panel.showFullPage();
@@ -222,7 +226,12 @@ final class DevicePairing {
         return value;
     }
 
+    private void registry(NordicPanel panel) {
+        results = new PairingResults(activity, connection, worker, panel, back);
+    }
+
     private void end(NordicPanel panel) {
+        registry(panel);
         panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.showFullPage();
     }
@@ -236,7 +245,9 @@ final class DevicePairing {
         button.setEnabled(false);
         status.setText(R.string.home_pair_pending);
         boolean matter = success == R.string.home_pair_matter_joined;
+        var target = results;
         Runnable attempt = () -> {
+            var before = PairingResults.capture(activity, connection);
             int outcome = failure;
             try {
                 if (connected.getAsBoolean()) {
@@ -253,6 +264,7 @@ final class DevicePairing {
                 if (!visible(status)) return;
                 status.setText(message);
                 button.setEnabled(true);
+                if (target != null) target.watch(before, !matter);
             });
         };
         try {

@@ -204,7 +204,7 @@ final class HomeSocket {
         }
     }
 
-    private static List<HomeAssistant.RegisteredDevice> devices(JSONArray values) throws JSONException {
+    static List<HomeAssistant.RegisteredDevice> devices(JSONArray values) throws JSONException {
         var devices = new ArrayList<HomeAssistant.RegisteredDevice>();
         for (int i = 0; i < values.length(); i++) {
             JSONObject device = values.getJSONObject(i);
@@ -217,7 +217,8 @@ final class HomeSocket {
             String entry = value(device, "config_entry_id");
             JSONArray entries = device.optJSONArray("config_entries");
             if (entries != null) entry = entries.length() == 1 ? entries.optString(0) : "";
-            if (!id.isEmpty() && !name.isEmpty()) {
+            if (name.isBlank()) name = manufacturer;
+            if (!id.isEmpty()) {
                 devices.add(new HomeAssistant.RegisteredDevice(id, name, manufacturer, model, entry));
             }
         }

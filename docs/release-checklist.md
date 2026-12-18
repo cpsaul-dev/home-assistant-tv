@@ -807,3 +807,14 @@ Referencia de diseño en fichas-hogar. En el menú + los tres protocolos conserv
 | Fallo del asistente | Emulador, Google Play sin conexión a la API de alta | Pasa | Estado 17 y mensaje de error conservando la alternativa de compartir |
 | Alta física Thread | Honor, router de borde y bombilla nueva | Bloqueado | Sin móvil conectado. El emulador no pudo iniciar el asistente. Las pruebas del comando y del menú no verifican esta fase |
 | Tablet, TV, tema alternativo y fuente ampliada | Revisión visual física | Bloqueado | Sin dispositivos conectados |
+
+### Hogar 0.3.99 · Registro de altas y Automatizaciones
+
+Referencia de diseño en fichas-hogar y flujo de automatizaciones de Home Assistant. El menú + da acceso al registro completo. PairingResults emplea las filas de dispositivos existentes y distingue entre permiso de unión, alta encontrada, fin sin altas y registro no disponible. El editor usa el fondo y controles de Hogar con una lista vertical, buscador, interruptor y menú. El nombre abre la edición cuando hay configuración disponible, mientras que la ejecución manual requiere confirmación desde las opciones. El formulario agrupa disparadores, condiciones opcionales y acciones. Los botones de añadir usan el mismo estilo.
+
+| Caso | Entorno y evidencia | Resultado |
+| --- | --- | --- |
+| Dos equipos sin entidades en Inicio | Android API 37, 1080 × 2400, inglés, HTTPS simulado. Aparecieron en Zigbee con nombre, fabricante y modelo. El registro previo no se marcó como nuevo | Pasa |
+| Identificador anterior, nombre cambiado, dispositivo sin nombre y fallo de lectura inicial | Pruebas JVM de PairingResults | Pasa |
+| Interruptor, búsqueda y edición | En el emulador se activó una regla simulada, se filtró por nombre y se abrió su formulario tocando el resultado. Revisión visual de lista y formulario | Pasa |
+| Pulsador real, Zigbee2MQTT, Bluetooth, alta física Matter, tablet y mando | Sin prueba física en esta sesión. Las pruebas de comparación de registro cubren la lógica compartida, sin validar esos transportes | Bloqueado |

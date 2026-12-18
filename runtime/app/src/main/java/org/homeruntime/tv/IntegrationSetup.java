@@ -31,6 +31,8 @@ final class IntegrationSetup {
     private boolean closed;
     private boolean busy;
     private boolean discovered;
+    private java.util.Set<String> before;
+    private boolean captured;
 
     IntegrationSetup(HomeActivity activity, HomeAssistant connection, Executor worker, Runnable back) {
         this.activity = activity;
@@ -117,6 +119,8 @@ final class IntegrationSetup {
         String type = step.optString("type");
         if ("create_entry".equals(type) || "abort".equals(type)) {
             flowId = null;
+            var results = new PairingResults(activity, connection, worker, panel, back);
+            if ("create_entry".equals(type)) results.watch(before, false);
             status.setText("create_entry".equals(type) ? R.string.integration_added : R.string.integration_aborted);
         } else if ("form".equals(type)) {
             showForm(panel, status, step);
@@ -318,6 +322,10 @@ final class IntegrationSetup {
         status.setText(R.string.checking);
         worker.execute(() -> {
             try {
+                if (!captured) {
+                    before = PairingResults.capture(activity, connection);
+                    captured = true;
+                }
                 JSONObject result = request.run();
                 activity.runOnUiThread(() -> {
                     busy = false;

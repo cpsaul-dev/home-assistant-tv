@@ -45,10 +45,7 @@ final class AutomationConditionEditor {
         rows = new LinearLayout(activity);
         rows.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(rows);
-        var add = panel.compactAction(panel.content, R.string.automation_add_condition, view -> choose());
-        var visual = HomeVisual.cream(activity);
-        add.setTextColor(visual.controlText(false));
-        add.setBackground(visual.controlBackground(false, true, HomeVisual.PILL_RADIUS));
+        panel.addAutomationStep(R.string.automation_add_condition, view -> choose());
         refresh();
     }
 

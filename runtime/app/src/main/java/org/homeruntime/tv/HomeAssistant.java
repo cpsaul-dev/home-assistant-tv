@@ -182,6 +182,13 @@ final class HomeAssistant {
         return summary.toString();
     }
 
+    java.util.List<RegisteredDevice> pairingRegistry() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        return HomeSocket.devices(HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "config/device_registry/list"), 4).getJSONArray("result"));
+    }
+
     java.util.List<RegisteredDevice> registeredDevices() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");

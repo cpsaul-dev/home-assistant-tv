@@ -849,7 +849,8 @@ public class HomeActivity extends ComponentActivity {
                 new HeaderOption(R.string.home_protocol_zigbee, R.drawable.ic_protocol_zigbee, pairing::showZigbee),
                 new HeaderOption(R.string.home_protocol_matter, R.drawable.ic_protocol_matter, pairing::checkMatter),
                 new HeaderOption(R.string.home_protocol_bluetooth, R.drawable.ic_protocol_bluetooth, pairing::showBluetooth),
-                new HeaderOption(R.string.light_group_create, 0, this::showLightGroupForm)));
+                new HeaderOption(R.string.light_group_create, 0, this::showLightGroupForm),
+                new HeaderOption(R.string.pairing_registry, 0, () -> showDeviceRegistry(this::showHome))));
     }
 
     private void showLightGroupForm() {
@@ -2076,6 +2077,7 @@ public class HomeActivity extends ComponentActivity {
         android.widget.Toast.makeText(this, R.string.server_app_missing, android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    private Runnable matterResults;
     private final androidx.activity.result.ActivityResultLauncher<androidx.activity.result.IntentSenderRequest> newMatter =
             registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
                     result -> {
@@ -2083,10 +2085,28 @@ public class HomeActivity extends ComponentActivity {
                         Diagnostics.record(this, message == R.string.home_pair_matter_joined
                                 ? "matter_android_finished" : "matter_android_cancelled_or_unconfirmed");
                         quickFeedback(message);
+                        Runnable callback = matterResults;
+                        matterResults = null;
+                        if (callback != null) callback.run();
                         if (message == R.string.home_pair_matter_joined) scheduleVisibleRefresh();
                     });
 
-    void commissionNewMatter(HomeAssistant server, android.widget.TextView status, android.view.View button) {
+    void commissionNewMatter(HomeAssistant server, android.widget.TextView status, android.view.View button,
+                             PairingResults results) {
+        button.setEnabled(false);
+        status.setText(R.string.home_pair_pending);
+        worker.execute(() -> {
+            var before = PairingResults.capture(this, server);
+            runOnUiThread(() -> {
+                if (isDestroyed() || !button.isAttachedToWindow() || assistant != server) return;
+                button.setEnabled(true);
+                launchMatter(server, status, button, () -> results.watch(before, false));
+            });
+        });
+    }
+
+    private void launchMatter(HomeAssistant server, android.widget.TextView status, android.view.View button,
+                              Runnable results) {
         if (assistant != server || server == null) return;
         if (Build.VERSION.SDK_INT < 27) {
             status.setText(R.string.matter_android_unavailable);
@@ -2101,6 +2121,7 @@ public class HomeActivity extends ComponentActivity {
         status.setText(R.string.home_pair_pending);
         Runnable failed = () -> {
             Diagnostics.record(this, "matter_android_setup_unavailable");
+            matterResults = null;
             MatterSetupService.cancel(server);
             button.setEnabled(true);
             status.setText(R.string.matter_android_unavailable);
@@ -2121,6 +2142,7 @@ public class HomeActivity extends ComponentActivity {
                         button.setEnabled(true);
                         status.setText(R.string.matter_new_info);
                         try {
+                            matterResults = results;
                             newMatter.launch(new androidx.activity.result.IntentSenderRequest.Builder(task.getResult()).build());
                         } catch (RuntimeException unavailable) {
                             failed.run();
@@ -2256,7 +2278,21 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
-    private void showDeviceRegistry(Runnable back) {
+    boolean usesConnection(HomeAssistant connection) {
+        return connection != null && connection == assistant;
+    }
+
+    void registeredRow(NordicPanel panel, LinearLayout entries, HomeAssistant connection,
+                       HomeAssistant.RegisteredDevice device, Runnable back) {
+        String details = (device.manufacturer() + " " + device.model()).trim();
+        String name = device.name().isBlank() ? getString(R.string.pairing_unnamed) : device.name();
+        String label = details.isEmpty() || details.equalsIgnoreCase(name)
+                ? name : getString(R.string.home_registry_row, name, details);
+        panel.categoryRow(entries, label,
+                view -> editRegisteredDevice(connection, device, () -> showDeviceRegistry(back)));
+    }
+
+    void showDeviceRegistry(Runnable back) {
         backAction = back;
         HomeAssistant connection = assistant;
         var panel = new NordicPanel(this, R.string.devices_section, true);
@@ -2281,13 +2317,7 @@ public class HomeActivity extends ComponentActivity {
                 if (!message.isAttachedToWindow() || assistant != connection) return;
                 message.setVisibility(devices.isEmpty() ? View.VISIBLE : View.GONE);
                 message.setText(R.string.home_registry_empty);
-                for (var device : devices) {
-                    String details = (device.manufacturer() + " " + device.model()).trim();
-                    String label = details.isEmpty() || details.equalsIgnoreCase(device.name())
-                            ? device.name() : getString(R.string.home_registry_row, device.name(), details);
-                    panel.categoryRow(entries, label,
-                            view -> editRegisteredDevice(connection, device, () -> showDeviceRegistry(back)));
-                }
+                for (var device : devices) registeredRow(panel, entries, connection, device, back);
             });
         });
     }

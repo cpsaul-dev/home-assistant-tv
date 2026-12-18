@@ -20,3 +20,11 @@ La versión distribuida sin DSN no envía estos registros a Sentry. Con DSN y co
 En el móvil abre **+ → Matter → Dispositivo nuevo o restablecido** y sigue el asistente de Android cerca de la bombilla con Bluetooth activo, la red de casa accesible y un router de borde Thread. Si el dispositivo ya está en otra plataforma, elige **Ya está en otra plataforma** e introduce el código generado al compartirlo. No repitas el alta sin comprobar antes la lista de dispositivos.
 
 Consulta las guías de [Matter de Home Assistant](https://www.home-assistant.io/integrations/matter/) y [servicios de Google Play](https://developers.google.com/android/reference/com/google/android/gms/common/api/CommonStatusCodes).
+
+## Resultado de emparejamiento desde Hogar 0.3.99
+
+El menú **+ → Ver dispositivos registrados** consulta el registro de Home Assistant sin aplicar los filtros de las tarjetas de Inicio. Si un pulsador Zigbee solo informa de eventos, puedes buscarlo allí y elegirlo en **Automatizaciones → + → Añadir disparador → Disparador de dispositivo** si su integración proporciona disparadores.
+
+Durante un alta iniciada desde Hogar se compara la lista de identificadores anterior con la que devuelve Home Assistant mientras la pantalla está visible. La comparación dura hasta 80 segundos para Zigbee y 35 segundos tras Matter o un alta de integración. Los nombres, fabricantes y modelos se muestran si están disponibles. El registro puede incorporar dispositivos de otras integraciones durante ese tiempo. El resultado identifica altas nuevas en la instalación, sin atribuirles un protocolo concreto. Un equipo que se vuelve a emparejar con el mismo identificador sigue en el registro completo.
+
+Si la lectura inicial falla se indica que no se pudo comparar. Una lista vacía o una ventana de búsqueda abierta no confirman un alta. El diagnóstico guarda solo el resultado de la consulta o de la comparación, sin nombres ni identificadores.
