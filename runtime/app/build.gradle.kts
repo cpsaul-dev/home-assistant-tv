@@ -69,8 +69,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 93
-        versionName = "0.3.87"
+        versionCode = 94
+        versionName = "0.3.88"
     }
 }
 

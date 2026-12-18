@@ -16,3 +16,5 @@ En las luces sin RGB, la ficha da prioridad al encendido y muestra el brillo dir
 En Mi Kettle, los preajustes de temperatura son botones con icono, grados y uso. Resalta la selección y deshabilita las temperaturas que la entidad no admite. Con poco ancho o letra ampliada, usa dos filas. El control de duración conserva su deslizador.
 
 En teléfono, Interfono → Configuración de la tarjeta agrupa Ajustar audio y Acción rápida. La medición solo se inicia al pulsar Calibrar interferencia. Durante la escucha se puede detener, comparar el original y el filtrado, elegir la intensidad y guardar o restablecer. Se reutilizan el panel crema y los controles seleccionables de Hogar. La calibración no ofrece acciones de apertura del portal.
+
+En Ajustar audio, «Grabar muestra (5 s)» es una acción secundaria independiente de calibrar. Tras la cuenta atrás se sustituye por escuchar, guardar WAV y eliminar. Se conserva la calibración y se usa el selector de documentos del sistema para decidir el destino.

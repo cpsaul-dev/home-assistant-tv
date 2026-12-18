@@ -29,3 +29,9 @@ En el móvil abre Interfono → Configuración de la tarjeta → Ajustar audio. 
 Compara el sonido original con el filtrado durante los 30 segundos de escucha. Prueba Suave, Normal o Intensa y pulsa «Guardar calibración». El móvil guarda el nivel y las frecuencias por conexión y timbre. Guardar activa Mejorar voz. Para deshacerlo, pulsa «Restablecer ajustes» y luego «Guardar calibración».
 
 Los tonos guardados necesitan tres lecturas coincidentes antes de atenuarse. Los tonos nuevos se siguen detectando automáticamente. Un detector de tonos no separa por completo la voz de cualquier ruido. Reduce la intensidad si el habla se oye artificial.
+
+## Muestra de diagnóstico · 0.3.88
+
+En Interfono → Configuración de la tarjeta → Ajustar audio, pulsa «Grabar muestra (5 s)» cuando se oiga el ruido y nadie esté hablando. Se abre una sesión de solo recepción sin micrófono. La muestra contiene el sonido que llega del portero antes de los filtros de Hogar, incluida cualquier voz del portal. Salir a segundo plano interrumpe una grabación en curso.
+
+«Escuchar muestra» permite comprobarla antes de exportar. «Guardar WAV» abre el selector de Android. Elige Descargas y adjunta interfono.wav manualmente si quieres compartirlo. El formato es PCM mono de 16 bits a 48 kHz. «Eliminar muestra» descarta la muestra en memoria. Al cerrar la pantalla también se descarta. Las copias exportadas se eliminan por separado desde Archivos.

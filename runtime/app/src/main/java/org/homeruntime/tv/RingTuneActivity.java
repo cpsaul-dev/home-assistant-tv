@@ -22,8 +22,12 @@ public final class RingTuneActivity extends Activity {
     private TextView status, frequencies;
     private Button start, compare, save, reset;
     private final Button[] levels = new Button[3];
+    private static final int EXPORT = 88;
+    private Button record, play, export, delete;
+    private RingSample sample;
+    private boolean recording;
     private boolean original, preview;
-    private final Runnable timeout = () -> stop(preview ? R.string.ring_preview_done : R.string.ring_tune_failed);
+    private final Runnable timeout = () -> stop(preview ? R.string.ring_preview_done : failure());
 
     static void show(Activity host, String source) {
         host.startActivity(new Intent(host,RingTuneActivity.class).putExtra("source",source));
@@ -41,8 +45,27 @@ public final class RingTuneActivity extends Activity {
         status.setText(R.string.ring_connecting);
         frequencies = panel.status();
         start = panel.primaryAction(R.string.ring_measure,v -> {
-            if (audio == null) begin();
+            if (audio == null) begin(false);
             else stop(R.string.ring_preview_done);
+        });
+        panel.status().setText(R.string.ring_sample_hint);
+        record = panel.action(R.string.ring_sample_record,v -> begin(true));
+        play = panel.action(R.string.ring_sample_play,v -> {
+            try { sample.play(); }
+            catch (RuntimeException error) { sample.stop(); status.setText(R.string.ring_sample_silent); }
+        });
+        export = panel.action(R.string.ring_sample_save,v -> {
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/wav")
+                        .putExtra(Intent.EXTRA_TITLE,"interfono.wav"),EXPORT);
+            } catch (android.content.ActivityNotFoundException error) { status.setText(R.string.ring_sample_error); }
+        });
+        delete = panel.action(R.string.ring_sample_delete,v -> {
+            sample.stop();
+            sample = null;
+            status.setText(R.string.ring_sample_deleted);
+            render();
         });
         panel.status().setText(R.string.ring_strength);
         var row = new NordicPanel.EqualHeightRow(this);
@@ -106,6 +129,10 @@ public final class RingTuneActivity extends Activity {
     private void render() {
         boolean busy = audio != null && !preview;
         start.setEnabled(line != null && !line.camera().isEmpty());
+        record.setEnabled(start.isEnabled() && audio == null);
+        record.setVisibility(sample == null ? View.VISIBLE : View.GONE);
+        for (Button button : new Button[]{play,export,delete})
+            button.setVisibility(sample != null && audio == null ? View.VISIBLE : View.GONE);
         start.setText(audio == null ? R.string.ring_measure : R.string.ring_stop_preview);
         compare.setVisibility(preview ? View.VISIBLE : View.GONE);
         compare.setText(original ? R.string.ring_filtered : R.string.ring_original);
@@ -126,24 +153,54 @@ public final class RingTuneActivity extends Activity {
         }
     }
 
-    private void begin() {
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request,result,data);
+        if (request != EXPORT || result != RESULT_OK || !valid()) return;
+        var current = sample;
+        if (current == null || data == null || data.getData() == null) {
+            status.setText(R.string.ring_sample_error);
+            return;
+        }
+        worker.execute(() -> {
+            boolean ok = false;
+            try (var stream = getContentResolver().openOutputStream(data.getData(),"wt")) {
+                if (stream != null) { current.write(stream); ok = true; }
+            } catch (Exception error) { ok = false; }
+            int label = ok ? R.string.ring_sample_saved : R.string.ring_sample_error;
+            runOnUiThread(() -> { if (valid() && current == sample && audio == null) status.setText(label); });
+        });
+    }
+
+    private int failure() { return recording ? R.string.ring_sample_failed : R.string.ring_tune_failed; }
+
+    private void begin(boolean capture) {
         if (!valid() || line == null || audio != null) return;
+        recording = capture;
+        if (sample != null) sample.stop();
         original = false;
         status.setText(R.string.ring_connecting);
         audio = new RingAudio(this,line.camera(),true,
-                ok -> { if (!ok) stop(R.string.ring_tune_failed); },
-                ok -> { if (!ok || !valid()) stop(R.string.ring_tune_failed); });
-        audio.configure(draft,this::measured);
+                ok -> { if (!ok) stop(failure()); },
+                ok -> { if (!ok || !valid()) stop(failure()); });
+        if (capture) audio.recordSample(this::measured);
+        else audio.configure(draft,this::measured);
         main.postDelayed(timeout,35000);
         render();
         try { audio.connect(server,worker); }
-        catch (Exception unavailable) { stop(R.string.ring_tune_failed); }
+        catch (Exception unavailable) { stop(failure()); }
     }
 
     private void measured(JSONObject message) {
         if (audio == null || !valid()) return;
         if ("countdown".equals(message.optString("type"))) {
-            status.setText(getString(R.string.ring_seconds,message.optInt("data")));
+            status.setText(getString(recording ? R.string.ring_sample_seconds : R.string.ring_seconds,message.optInt("data")));
+            return;
+        }
+        if (recording) {
+            if (!"sample".equals(message.optString("type"))) { stop(failure()); return; }
+            try { sample = new RingSample(message.optString("data")); }
+            catch (IllegalArgumentException invalid) { stop(failure()); return; }
+            stop(R.string.ring_sample_ready);
             return;
         }
         var profile = RingProfile.parse(draft.level(),message.optJSONArray("data"));
@@ -159,13 +216,14 @@ public final class RingTuneActivity extends Activity {
         main.removeCallbacks(timeout);
         if (audio != null) audio.close();
         audio = null;
-        preview = false;
+        preview = recording = false;
         status.setText(reason);
         render();
     }
 
     @Override protected void onStop() {
         if (audio != null) stop(R.string.ring_preview_done);
+        if (sample != null) sample.stop();
         super.onStop();
     }
 

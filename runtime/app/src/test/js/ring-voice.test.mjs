@@ -116,3 +116,38 @@ test("Stored tone requires a match and responds to strength during preview",()=>
     advance([],6);
     assert.deepEqual(depth(),[]);
 });
+
+test("Only connected, unmuted input fills a five-second mono sample and cancellation discards it", () => {
+    const pc = {connectionState:"connecting"}, track = {muted:true}, messages = [];
+    let processor;
+    const record = runInNewContext(page.slice(page.indexOf("function recordOriginal"),page.indexOf("pc.ontrack ="))+"\nrecordOriginal", {
+        pc,btoa,audio:{play:()=>Promise.resolve()},failed:assert.fail,send:(type,data)=>messages.push([type,data]),
+        MediaStream:class {constructor(tracks){ assert.equal(tracks[0],track); }},
+        AudioContext:class {
+            constructor(options){assert.equal(options.sampleRate,48000);}
+            createMediaStreamSource(){return {connect(){},disconnect(){}};}
+            createScriptProcessor(){return processor = {connect(){},disconnect(){}};}
+            resume(){return Promise.resolve();}
+            close(){}
+        }
+    });
+    const feed = () => processor.onaudioprocess({inputBuffer:{getChannelData:()=>new Float32Array(4096).fill(-0.5)}});
+    const first = record(track);
+    feed();
+    pc.connectionState = "connected";
+    feed();
+    assert.equal(messages.length,0);
+    track.muted = false;
+    feed();
+    first.close();
+    assert.equal(processor.onaudioprocess,null);
+    assert.deepEqual(messages.splice(0),[["countdown",5]]);
+    record(track);
+    for(let i=0;i<59;i++) feed();
+    assert.deepEqual(messages.slice(0,5).map(m=>m[1]),[5,4,3,2,1]);
+    assert.equal(messages[5][0],"sample");
+    const bytes = Buffer.from(messages[5][1],"base64");
+    assert.equal(bytes.length,480000);
+    assert.equal(bytes.readInt16LE(479998),-16384);
+    assert.equal(processor.onaudioprocess,null);
+});

@@ -720,3 +720,10 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Pulsar Intensa, alternar entre original y filtrado, guardar y reiniciar el proceso. Se recuperaron la intensidad y ambos valores. Repetir con habla sin zumbido y comprobar que conserva los valores anteriores.
 - [x] Ejecutar lint, 52 pruebas unitarias Android y 8 de JavaScript. La prueba de nivel comprueba los tres ajustes de reducción sobre un tono almacenado.
 - [ ] En Honor físico recorrer desde la tarjeta, comprobar texto ampliado y contraste, y comparar con el portero real en silencio y durante una conversación. La prueba de emulador abrió directamente Ajustar audio.
+
+## Hogar 0.3.88 · Muestra del portero
+
+- [x] Emulador Android en inglés con Ring simulado por HTTPS y micrófono denegado. Verificar oferta de solo recepción y cierre tras cinco segundos. Probar los controles de reproducción y eliminación. El emulador tenía la salida de sonido desactivada.
+- [x] Guardar en Descargas y analizar el WAV de 240 000 muestras, mono, 48 kHz y 16 bits. La primera prueba produjo silencio. Tras conectar el elemento multimedia se conservaron los tonos de 137,4 y 923,7 Hz. La captura rechaza PCM completamente nulo.
+- [x] Pasar calidad Android y nueve pruebas JS. Retirar servidor y componentes simulados de la compilación final.
+- [ ] Escuchar el WAV en el Honor y analizar el zumbido del interfono real.

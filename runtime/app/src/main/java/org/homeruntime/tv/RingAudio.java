@@ -19,6 +19,14 @@ final class RingAudio extends RingSocket {
     private RingProfile profile = RingProfile.DEFAULT;
     private Consumer<JSONObject> calibration;
 
+    private boolean capture;
+
+    void recordSample(Consumer<JSONObject> observer) {
+        capture = true;
+        improve = false;
+        calibration = java.util.Objects.requireNonNull(observer);
+    }
+
     void configure(RingProfile settings, Consumer<JSONObject> observer) {
         profile = settings;
         calibration = observer;
@@ -102,15 +110,17 @@ final class RingAudio extends RingSocket {
     private void start() {
         if (!closed && loaded && authenticated && !started) {
             started = true;
-            page.evaluateJavascript(profile.script()+"improveVoice("+improve+");start("+(calibration!=null)+")",null);
+            page.evaluateJavascript(profile.script()+"improveVoice("+improve+");start("+(calibration!=null)+","+capture+")",null);
         }
     }
 
     private void signalFromPage(String json) {
         if (closed || !started) return;
+        if (json.length() > 650000) { fail(); return; }
         try {
             var msg = new JSONObject(json);
             switch (msg.getString("type")) {
+                case "sample" -> { if (capture) calibration.accept(msg); }
                 case "countdown","measured" -> { if (calibration != null) calibration.accept(msg); }
                 case "plain" -> { if (improve) enhancement.accept(false); }
                 case "enhanced" -> { if (improve) enhancement.accept(true); }

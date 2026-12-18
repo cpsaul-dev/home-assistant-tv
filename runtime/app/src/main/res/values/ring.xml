@@ -53,4 +53,16 @@
     <string name="ring_preview_done">Preview ended</string>
     <string name="ring_stop_preview">Stop listening</string>
     <string name="ring_tune_failed">Could not measure audio. Try again when the intercom is active.</string>
+    <string name="ring_sample_record">Record sample (5 s)</string>
+    <string name="ring_sample_hint">Record only the hum, without conversations. Phone mic off. Audio stays here until you save it.</string>
+    <string name="ring_sample_seconds">Recording… %1$d s</string>
+    <string name="ring_sample_ready">Sample ready · 5 seconds without filters</string>
+    <string name="ring_sample_play">Play sample</string>
+    <string name="ring_sample_save">Save WAV</string>
+    <string name="ring_sample_delete">Delete sample</string>
+    <string name="ring_sample_deleted">Sample deleted</string>
+    <string name="ring_sample_saved">WAV saved</string>
+    <string name="ring_sample_error">Could not save the sample</string>
+    <string name="ring_sample_failed">Could not record. Try again with the intercom active.</string>
+    <string name="ring_sample_silent">Could not play sample</string>
 </resources>

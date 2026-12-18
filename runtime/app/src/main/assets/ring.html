@@ -12,7 +12,7 @@ pc.onconnectionstatechange = () => {
     if(pc.connectionState === "connected") send("connected");
     if(["disconnected","failed","closed"].includes(pc.connectionState)) failed();
 };
-// Only the incoming track is processed. No audio samples cross the native bridge.
+// Only the incoming track is processed. Only explicit diagnostic capture exports PCM to the app.
 let enhanceVoice = true, receiver;
 function improveVoice(value) {
     enhanceVoice = value;
@@ -232,12 +232,61 @@ function incomingAudio(track) {
     }};
 }
 
+let recording = false;
+function recordOriginal(track) {
+    const ctx = new AudioContext({sampleRate:48000});
+    let source, processor, done = false;
+    function close() {
+        if (done) return;
+        done = true;
+        if (processor) processor.onaudioprocess = null;
+        processor?.disconnect();
+        source?.disconnect();
+        audio.srcObject = null;
+        ctx.close();
+    }
+    try {
+        const bytes = new Uint8Array(48000 * 5 * 2);
+        const pcm = new DataView(bytes.buffer);
+        let offset = 0, last = 0;
+        // Chromium needs an attached media element to start remote audio playout.
+        const stream = new MediaStream([track]);
+        audio.muted = true;
+        audio.srcObject = stream;
+        audio.play().catch(failed);
+        source = ctx.createMediaStreamSource(stream);
+        processor = ctx.createScriptProcessor(4096,1,1);
+        processor.onaudioprocess = event => {
+            if (done || pc.connectionState !== "connected" || track.muted) return;
+            const seconds = Math.ceil((bytes.length-offset)/96000);
+            if (last !== seconds) send("countdown",last=seconds);
+            const input = event.inputBuffer.getChannelData(0);
+            for (let i=0; i<input.length && offset<bytes.length; i++,offset+=2)
+                pcm.setInt16(offset,Math.max(-32768,Math.min(32767,Math.round(input[i]*32768))),true);
+            if (offset !== bytes.length) return;
+            close();
+            let raw = "";
+            for (let i=0;i<bytes.length;i+=16384)
+                raw += String.fromCharCode(...bytes.subarray(i,i+16384));
+            if (bytes.some(value => value !== 0)) send("sample",btoa(raw));
+            else failed();
+        };
+        // Leave the output buffer silent. Only the incoming WebRTC track feeds the capture.
+        source.connect(processor);
+        processor.connect(ctx.destination);
+        ctx.resume().catch(failed);
+        return {close};
+    } catch (error) { close(); throw error; }
+}
+
 pc.ontrack = e => {
     e.track.onended = failed;
     receiver?.close();
-    receiver = incomingAudio(e.track);
+    try { receiver = recording ? recordOriginal(e.track) : incomingAudio(e.track); }
+    catch { failed(); }
 };
-async function start(listenOnly=false) {
+async function start(listenOnly=false,capture=false) {
+    recording = listenOnly && capture;
     tuning = listenOnly;
     try {
         if (tuning) {
