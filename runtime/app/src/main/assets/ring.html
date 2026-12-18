@@ -12,10 +12,109 @@ pc.onconnectionstatechange = () => {
     if(pc.connectionState === "connected") send("connected");
     if(["disconnected","failed","closed"].includes(pc.connectionState)) failed();
 };
+// Only the incoming track is processed. No audio samples cross the native bridge.
+let enhanceVoice = true, receiver;
+function improveVoice(value) {
+    enhanceVoice = value;
+    if (receiver) receiver.apply();
+}
+
+function humTracker(analyser, filters, context) {
+    const bins = new Float32Array(analyser.frequencyBinCount);
+    const hz = context.sampleRate / analyser.fftSize;
+    const history = filters.map(() => ({hits:0,active:false}));
+    return () => {
+        analyser.getFloatFrequencyData(bins);
+        filters.forEach((filter,i) => {
+            const center = filter.frequency.value;
+            const k = Math.round(center / hz);
+            const peak = Math.max(bins[k-1],bins[k],bins[k+1]);
+            const floor = Math.max(-100,bins[k-4],bins[k+4],bins[k-5],bins[k+5]);
+            const state = history[i];
+            // Require a narrow persistent peak. Release slowly through brief speech.
+            const tone = peak > -75 && peak-floor > 12 && bins[k] >= peak-3;
+            state.hits = Math.max(0,Math.min(8,state.hits + (tone ? 1 : -1)));
+            const active = state.hits >= (state.active ? 2 : 5);
+            if (state.active !== active) {
+                state.active = active;
+                filter.gain.setTargetAtTime(active ? -22 : 0,context.currentTime,0.06);
+            }
+        });
+    };
+}
+
+function incomingAudio(track) {
+    const stream = new MediaStream([track]);
+    let graph, timer, watchdog;
+    audio.srcObject = stream;
+    function direct() {
+        clearInterval(timer);
+        clearTimeout(watchdog);
+        const previous = graph;
+        graph = null;
+        if (previous) previous.close().catch(()=>{});
+        audio.muted = false;
+    }
+    function apply() {
+        direct();
+        if (!enhanceVoice) return;
+        try {
+            const ctx = graph = new AudioContext({latencyHint:"interactive"});
+            function fallback() {
+                if (graph !== ctx) return;
+                direct();
+                send("plain");
+            }
+            const input = ctx.createMediaStreamSource(stream);
+            const analyser = ctx.createAnalyser();
+            analyser.fftSize = ctx.sampleRate > 56000 ? 32768 : 16384;
+            analyser.smoothingTimeConstant = 0;
+            input.connect(analyser);
+            let last = input;
+            function band(type,frequency,q,gain=0) {
+                const node = ctx.createBiquadFilter();
+                node.type = type;
+                node.frequency.value = frequency;
+                node.Q.value = q;
+                node.gain.value = gain;
+                last.connect(node);
+                last = node;
+                return node;
+            }
+            band("highpass",75,-3);
+            const filters = [50,60,100,120,150,180,200,240,250,300,360].map(
+                frequency => band("peaking",frequency,frequency/5));
+            band("highshelf",5800,0,-3);
+            const level = ctx.createDynamicsCompressor();
+            level.threshold.value = -18;
+            level.knee.value = 10;
+            level.ratio.value = 2;
+            level.attack.value = 0.008;
+            level.release.value = 0.2;
+            last.connect(level);
+            const tick = humTracker(analyser,filters,ctx);
+            watchdog = setTimeout(fallback,2000);
+            ctx.resume().then(() => {
+                if (graph !== ctx) return;
+                clearTimeout(watchdog);
+                if (ctx.state !== "running") return fallback();
+                level.connect(ctx.destination);
+                audio.muted = true;
+                ctx.onstatechange = () => { if (ctx.state !== "running") fallback(); };
+                timer = setInterval(tick,250);
+                send("enhanced");
+            }).catch(fallback);
+        } catch { direct(); send("plain"); }
+    }
+    audio.play().catch(failed);
+    apply();
+    return {apply,close:direct};
+}
+
 pc.ontrack = e => {
     e.track.onended = failed;
-    audio.srcObject = new MediaStream([e.track]);
-    audio.play().catch(failed);
+    receiver?.close();
+    receiver = incomingAudio(e.track);
 };
 async function start() {
     try {
@@ -42,5 +141,5 @@ async function receive(raw) {
     } catch { failed(); }
 }
 function mute(value) { if(mic) mic.enabled = !value; }
-window.onpagehide = () => { mic?.stop(); pc.close(); };
+window.onpagehide = () => { receiver?.close(); mic?.stop(); pc.close(); };
 </script>

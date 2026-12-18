@@ -14,6 +14,8 @@ final class RingAudio extends RingSocket {
     private static final String ORIGIN = "https://appassets.androidplatform.net/";
     private final Activity host;
     private final Consumer<Boolean> state;
+    private final Consumer<Boolean> enhancement;
+    private boolean improve;
     private final String camera;
     private final ArrayList<JSONObject> pending = new ArrayList<>();
     private WebSocket socket;
@@ -22,8 +24,10 @@ final class RingAudio extends RingSocket {
     private String session;
     private int id;
 
-    RingAudio(Activity host, String camera, Consumer<Boolean> state) {
+    RingAudio(Activity host, String camera, boolean improve, Consumer<Boolean> enhancement, Consumer<Boolean> state) {
         this.host = host;
+        this.enhancement = enhancement;
+        this.improve = improve;
         this.camera = camera;
         this.state = state;
     }
@@ -85,7 +89,7 @@ final class RingAudio extends RingSocket {
     private void start() {
         if (!closed && loaded && authenticated && !started) {
             started = true;
-            page.evaluateJavascript("start()",null);
+            page.evaluateJavascript("improveVoice("+improve+");start()",null);
         }
     }
 
@@ -94,6 +98,8 @@ final class RingAudio extends RingSocket {
         try {
             var msg = new JSONObject(json);
             switch (msg.getString("type")) {
+                case "plain" -> { if (improve) enhancement.accept(false); }
+                case "enhanced" -> { if (improve) enhancement.accept(true); }
                 case "connected" -> state.accept(true);
                 case "failed" -> fail();
                 case "offer" -> {
@@ -140,6 +146,11 @@ final class RingAudio extends RingSocket {
                 }
             } catch (Exception invalid) { fail(); }
         });
+    }
+
+    void improveVoice(boolean value) {
+        improve = value;
+        if (started && !closed) page.evaluateJavascript("improveVoice("+value+")",null);
     }
 
     void mute(boolean value) { if (!closed) page.evaluateJavascript("mute("+value+")",null); }

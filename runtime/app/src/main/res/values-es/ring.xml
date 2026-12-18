@@ -28,4 +28,7 @@
     <string name="ring_incoming">Están llamando al portal</string>
     <string name="ring_ignore">Descartar</string>
     <string name="ring_pickup">Contestar</string>
+    <string name="ring_voice_on">Mejorar voz · Sí</string>
+    <string name="ring_voice_off">Mejorar voz · No</string>
+    <string name="ring_voice_unavailable">Audio original · Mejora no disponible</string>
 </resources>

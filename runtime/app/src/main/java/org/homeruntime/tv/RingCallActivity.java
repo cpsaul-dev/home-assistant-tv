@@ -23,6 +23,8 @@ public final class RingCallActivity extends Activity {
     private int oldMode;
     private boolean oldSpeaker, muted, connected, incoming, resumed, opening;
     private TextView status;
+    private static final String VOICE = "ring_improve_voice";
+    private Button improve;
     private Button listen, toggle, mute, speaker, door, hang;
     private final Runnable timeout = () -> end(R.string.ring_failed);
 
@@ -50,6 +52,12 @@ public final class RingCallActivity extends Activity {
             mute.setText(muted ? R.string.ring_unmute : R.string.ring_mute);
         });
         speaker = panel.action(R.string.ring_speaker,v -> speaker(!route.isSpeakerphoneOn()));
+        improve = panel.action(R.string.ring_voice_on,v -> {
+            boolean enabled = !prefs.getBoolean(VOICE,true);
+            prefs.edit().putBoolean(VOICE,enabled).apply();
+            improve.setText(enabled ? R.string.ring_voice_on : R.string.ring_voice_off);
+            audio.improveVoice(enabled);
+        });
         door = panel.action(R.string.ring_door,v -> authenticate());
         door.setFilterTouchesWhenObscured(true);
         hang = panel.navigationAction(R.string.ring_hang,v -> { end(R.string.ring_done); finish(); });
@@ -91,6 +99,7 @@ public final class RingCallActivity extends Activity {
         toggle.setText(enabled() ? R.string.ring_disable : R.string.ring_enable);
         door.setVisibility(connected && !line.button().isEmpty() ? View.VISIBLE : View.GONE);
         mute.setVisibility(connected ? View.VISIBLE : View.GONE);
+        improve.setVisibility(connected ? View.VISIBLE : View.GONE);
         speaker.setVisibility(connected ? View.VISIBLE : View.GONE);
         hang.setVisibility(audio != null || incoming ? View.VISIBLE : View.GONE);
         hang.setText(audio == null ? android.R.string.cancel : R.string.ring_hang);
@@ -141,7 +150,11 @@ public final class RingCallActivity extends Activity {
         speaker(false);
         muted = false;
         mute.setText(R.string.ring_mute);
-        audio = new RingAudio(this,line.camera(),ok -> {
+        boolean enabled = prefs.getBoolean(VOICE,true);
+        improve.setText(enabled ? R.string.ring_voice_on : R.string.ring_voice_off);
+        audio = new RingAudio(this,line.camera(),enabled,active -> {
+            improve.setText(active ? R.string.ring_voice_on : R.string.ring_voice_unavailable);
+        },ok -> {
             if (!ok || !valid()) { end(R.string.ring_failed); return; }
             connected = true;
             main.removeCallbacks(timeout);

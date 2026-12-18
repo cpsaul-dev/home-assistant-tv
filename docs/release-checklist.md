@@ -698,3 +698,12 @@ Evidencia en Honor 0.3.82. Tras actualizar, 54 búsquedas iniciadas y 54 cerrada
 - [x] En emulador Android API 37 y con Home Assistant simulado por HTTPS, recibir el aviso con pantalla apagada y verlo en el bloqueo. Tocar el aviso abre los controles sin iniciar el micrófono. Comprobar audio WebRTC de prueba en ambos sentidos, silencio y colgado. Sin huella registrada la apertura queda bloqueada.
 - [x] Probar cambios de estado parciales, duplicados, eventos caducados, puertas distintas, controles ocultos y audio no disponible. Pasaron 52 pruebas unitarias y lint.
 - [ ] En Honor físico, verificar permisos, entrega en reposo prolongado, conversación con el portal real, salida de sonido, cancelar huella y autenticar con el propietario presente. Verificar con Wi‑Fi y datos móviles.
+
+## Hogar 0.3.85 · Mejorar voz
+
+Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglés, panel claro, servidor HTTPS de prueba con WebRTC y voz sintética.
+
+- [x] Comprobar «Mejorar voz» activo en la primera llamada, desactivar, colgar, volver a llamar y confirmar que sigue desactivado. Reactivar sin cortar el audio.
+- [x] Inyectar voz con tonos de 100 y 150 Hz. En doce mediciones con ambas bandas activas la atenuación mediana fue de 21 y 19 dB respectivamente. Al retirar los tonos se liberaron las dos bandas. La llamada mantuvo tráfico de audio en ambos sentidos.
+- [x] Ejecutar pruebas del detector a 44,1, 48 y 96 kHz con tonos persistentes, transitorios y espectro ancho.
+- [ ] Comparar la inteligibilidad con el interfono real en el Honor, auricular y altavoz. Revisar texto ampliado y el estado de recuperación ante fallo del motor de audio.

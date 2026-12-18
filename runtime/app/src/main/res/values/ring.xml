@@ -28,4 +28,7 @@
     <string name="ring_incoming">Someone is at the door</string>
     <string name="ring_ignore">Dismiss</string>
     <string name="ring_pickup">Answer</string>
+    <string name="ring_voice_on">Enhance voice · On</string>
+    <string name="ring_voice_off">Enhance voice · Off</string>
+    <string name="ring_voice_unavailable">Original audio · Enhancement unavailable</string>
 </resources>
