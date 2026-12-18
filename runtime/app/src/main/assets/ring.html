@@ -371,7 +371,7 @@ pc.ontrack = e => {
     try { receiver = recording ? recordOriginal(e.track) : incomingAudio(e.track); }
     catch { failed(); }
 };
-async function start(listenOnly=false,capture=false) {
+async function start(listenOnly=false,capture=false,muted=false) {
     recording = listenOnly && capture;
     tuning = listenOnly;
     try {
@@ -380,6 +380,7 @@ async function start(listenOnly=false,capture=false) {
         } else {
             const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
             mic = stream.getAudioTracks()[0];
+            mic.enabled = !muted;
             mic.onended = failed;
             pc.addTransceiver(mic,{direction:"sendrecv",streams:[stream]});
         }

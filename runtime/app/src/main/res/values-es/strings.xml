@@ -182,9 +182,9 @@
     <string name="home_automations">Automatizaciones</string>
     <string name="home_automation_run">Ejecutar automatización</string>
     <string name="home_location">Ubicación al abrir la puerta</string>
-    <string name="home_location_enable">Permitir ubicación aproximada</string>
+    <string name="home_location_enable">Permitir ubicación</string>
     <string name="home_location_disable">Dejar de usar la ubicación</string>
-    <string name="home_location_explanation">Hogar consulta la ubicación por red cuando pides abrir una cerradura. No usa GPS ni guarda un historial. Si no puede verificar que estás en casa, pide confirmación.</string>
+    <string name="home_location_explanation">Al abrir una puerta, Hogar compara tu ubicación por red con la zona Casa. La ubicación precisa es opcional. Si hay dudas, tendrás que deslizar antes de identificarte.</string>
 
     <string name="nfc_enable_button">Abrir ajustes de NFC</string>
     <string name="home_tile_unavailable">No disponible</string>

@@ -1302,6 +1302,22 @@ final class NordicPanel {
         dialog.show();
     }
 
+    void showCompactActivity() {
+        content.setPadding(dp(20),dp(HomeVisual.PAGE_INSET),dp(20),dp(HomeVisual.PAGE_INSET));
+        heading.setTextSize(23);
+        var scroll = new ScrollView(activity);
+        scroll.setBackground(shape(PAPER));
+        scroll.setClipToOutline(true);
+        scroll.addView(content);
+        activity.setContentView(scroll);
+        var window = activity.getWindow();
+        window.setBackgroundDrawableResource(android.R.color.transparent);
+        window.setDimAmount(0.24f);
+        var screen = activity.getResources().getConfiguration();
+        window.setLayout(dp(Math.min(360,screen.screenWidthDp-32)),android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        activity.setFinishOnTouchOutside(true);
+    }
+
     void showCompactDialog(android.app.Dialog dialog) {
         showCompactDialog(dialog, 23);
     }

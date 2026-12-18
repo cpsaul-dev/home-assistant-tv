@@ -187,9 +187,9 @@
     <string name="home_automations">Automations</string>
     <string name="home_automation_run">Run automation</string>
     <string name="home_location">Location when unlocking</string>
-    <string name="home_location_enable">Allow approximate location</string>
+    <string name="home_location_enable">Allow location</string>
     <string name="home_location_disable">Stop using location</string>
-    <string name="home_location_explanation">Hogar checks the network location only when you request to open a lock. It does not use GPS or keep a location history. If it cannot verify that you are home, it asks for confirmation.</string>
+    <string name="home_location_explanation">When opening a door, Home checks your network location against your home zone. Precise location is optional. If uncertain, slide before authenticating.</string>
 
     <string name="nfc_enable_button">Open NFC settings</string>
     <string name="home_tile_unavailable">Unavailable</string>

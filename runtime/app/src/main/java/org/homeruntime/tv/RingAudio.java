@@ -19,7 +19,9 @@ final class RingAudio extends RingSocket {
     private RingProfile profile = RingProfile.DEFAULT;
     private Consumer<JSONObject> calibration;
 
-    private boolean capture;
+    private boolean capture, muted;
+
+    void initialMute(boolean value) { muted = value; }
 
     void recordSample(Consumer<JSONObject> observer) {
         capture = true;
@@ -116,7 +118,7 @@ final class RingAudio extends RingSocket {
     private void start() {
         if (!closed && loaded && authenticated && !started) {
             started = true;
-            page.evaluateJavascript(profile.script()+"improveVoice("+improve+");start("+(calibration!=null)+","+capture+")",null);
+            page.evaluateJavascript(profile.script()+"improveVoice("+improve+");start("+(calibration!=null)+","+capture+","+muted+")",null);
         }
     }
 

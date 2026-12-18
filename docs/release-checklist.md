@@ -746,3 +746,11 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - [x] Ejecutar 13 pruebas JS, incluidas reconstrucción de impulso, silencio, cambio de intensidad y limitación independiente de graves.
 - [x] Procesar localmente la mezcla de cinco segundos de voz simulada y ruido real en Chromium con Web Audio. En Intensa, variación RMS de −24,5 dB en la pausa final, −10,8 dB en el tramo del impacto y −2,5 dB en la frase posterior. Sin archivos de audio en el repositorio.
 - [ ] Comprobar latencia, consonantes y voces bajas durante una conversación real en el Honor.
+
+## Hogar 0.3.92 · Puertas y llamadas
+
+- [x] Android emulado y Home Assistant HTTPS simulado. Verificar ficha detallada por pulsación larga, gesto reforzado con ubicación desconocida, rechazo de huella incorrecta sin orden y una sola orden tras huella válida en cada puerta.
+- [x] Probar recepción con pantalla apagada, Contestar, Rechazar, Colgar y alternativa con dos acciones al denegar pantalla completa. Confirmar que Escuchar empieza con micrófono silenciado y que Hablar pasa a conversación WebRTC.
+- [x] Probar el margen de ubicación, coordenadas inválidas y antigüedad de lectura en DoorCheckTest.
+- [ ] Honor físico. Medir precisión dentro y fuera de Casa, comprobar el tono con la pantalla bloqueada, el ahorro de batería y una llamada del Ring real.
+- [x] Con bloqueo y PIN configurados en el emulador, el timbre abrió la actividad y la notificación de llamada desapareció al agotar el tiempo. El emulador sin audio permite comprobar la solicitud de sonido, pero queda pendiente escuchar el tono en el teléfono.

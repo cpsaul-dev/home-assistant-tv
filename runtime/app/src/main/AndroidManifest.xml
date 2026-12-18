@@ -1,5 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.USE_FINGERPRINT" />
@@ -38,9 +39,11 @@
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity android:name=".RingTuneActivity" android:exported="false"
             android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+        <activity android:name=".RingSettingsActivity" android:exported="false"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <activity android:name=".RingCallActivity" android:exported="false"
             android:excludeFromRecents="true" android:taskAffinity="org.homeruntime.tv.ring"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
+            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar" />
         <receiver android:name=".RingWatch$Decline" android:exported="false" />
         <service android:name=".RingWatch" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"

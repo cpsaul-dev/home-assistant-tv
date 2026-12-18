@@ -36,6 +36,16 @@ enum CardQuickAction {
         return actions;
     }
 
+    static String key(String scope, String id) {
+        return "card_quick_action_" + scope + "_" + id;
+    }
+
+    static CardQuickAction read(android.content.SharedPreferences prefs, String scope, HomeAssistant.Device device) {
+        var fallback = device.ring() != null && device.ring().camera().isEmpty()
+                && !device.ring().openButton().isBlank() ? RING_OPEN : HomeAssistant.isLock(device.id()) ? OPEN : MENU;
+        return saved(prefs.getString(key(scope,device.id()), fallback.name()));
+    }
+
     static CardQuickAction saved(String name) {
         try {
             return valueOf(name);

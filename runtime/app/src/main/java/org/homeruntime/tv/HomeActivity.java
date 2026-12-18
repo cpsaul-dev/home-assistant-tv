@@ -450,6 +450,8 @@ public class HomeActivity extends ComponentActivity {
         homeResumed = false;
         if (devicePanel != null) devicePanel.showDashboardRefresh(false);
         stopDashboardLights();
+        clearDoorTap();
+        doorCheck.cancel();
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         if (nfcActions != null) nfcActions.pause();
@@ -1089,6 +1091,8 @@ public class HomeActivity extends ComponentActivity {
             if (!group.visible(isTvClient())) continue;
             var button = panel.action(group.title, view -> showSettingsGroup(group, back, 0));
             if (focus == null || group == selected) focus = button;
+            if (group == SettingsGroup.DEVICES && isPhoneClient())
+                panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         }
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -1111,7 +1115,7 @@ public class HomeActivity extends ComponentActivity {
             }
             case DEVICES -> {
                 items.put(R.string.devices_section, this::showDeviceRegistry);
-                items.put(R.string.home_integrations, this::showIntegrations);
+                if (!isPhoneClient()) items.put(R.string.home_integrations, this::showIntegrations);
                 items.put(R.string.network_setup, ignored -> networkSetup());
             }
             case ALERTS -> {
@@ -2056,6 +2060,10 @@ public class HomeActivity extends ComponentActivity {
         var panel = new NordicPanel(this, R.string.home_integrations, true);
         var message = panel.status();
         message.setText(connection == null ? R.string.setup_required : R.string.checking);
+        var ring = isPhoneClient() && connection != null ? panel.action(R.string.home_ring, v ->
+                startActivity(new Intent(this,RingSettingsActivity.class))) : null;
+        if (ring != null && (displayedSnapshot == null || displayedSnapshot.devices().stream()
+                .noneMatch(d -> d.ring() != null && d.ring().camera().isEmpty()))) ring.setVisibility(View.GONE);
         var reload = panel.action(R.string.reload_matter, null);
         reload.setVisibility(View.GONE);
         var matterLog = panel.action(R.string.matter_log, view -> worker.execute(() -> {
@@ -2123,7 +2131,11 @@ public class HomeActivity extends ComponentActivity {
                                 });
                             });
                         });
-                panel.showMenuTiles(entries, installed,
+                if (ring != null && installed.stream().anyMatch(i -> "ring".equals(i.domain())))
+                    ring.setVisibility(View.VISIBLE);
+                var other = installed.stream().filter(i -> ring == null || !"ring".equals(i.domain()))
+                        .collect(java.util.stream.Collectors.toList());
+                panel.showMenuTiles(entries, other,
                         item -> item.title() + "\n" + getString("loaded".equals(item.state())
                                 ? R.string.home_integration_loaded : R.string.home_integration_not_loaded),
                         item -> showInformation(item.title(), getString(R.string.home_integration_row,
@@ -2905,7 +2917,7 @@ public class HomeActivity extends ComponentActivity {
         var favorites = explicitFavorites(devices);
         favoriteHeading.setVisibility(favorites.isEmpty() ? View.GONE : View.VISIBLE);
         favoriteGrid.setVisibility(favoriteHeading.getVisibility());
-        devicePanel.showEntityTiles(favoriteGrid, favorites, this::selectDevice,
+        devicePanel.showEntityTiles(favoriteGrid, favorites, this::tapDevice,
                 (anchor, device) -> holdDashboardTile(anchor, device, favorites), this::reorderDashboardTile, dashboardDragMode);
         if (!favorites.isEmpty()) {
             devices = devices.stream().filter(device -> !favorites.contains(device))
@@ -2916,7 +2928,7 @@ public class HomeActivity extends ComponentActivity {
         deviceHeading.setVisibility(devices.isEmpty() ? View.GONE : View.VISIBLE);
         entityGrid.setVisibility(deviceHeading.getVisibility());
         var remaining = devices;
-        devicePanel.showEntityTiles(entityGrid, remaining, this::selectDevice,
+        devicePanel.showEntityTiles(entityGrid, remaining, this::tapDevice,
                 (anchor, device) -> holdDashboardTile(anchor, device, remaining), this::reorderDashboardTile, dashboardDragMode);
         showUnavailableDevices(unavailable);
         cameraHeading.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
@@ -2982,9 +2994,65 @@ public class HomeActivity extends ComponentActivity {
         return sorted;
     }
 
+    private Runnable pendingDoorTap;
+    private String tappedId;
+
+    private void clearDoorTap() {
+        if (pendingDoorTap != null) refreshHandler.removeCallbacks(pendingDoorTap);
+        pendingDoorTap = null;
+        tappedId = null;
+    }
+
+    private boolean doorTile(HomeAssistant.Device device) {
+        return isPhoneClient() && !isQuickHome() && (HomeAssistant.isLock(device.id()) ||
+                device.ring()!=null && device.ring().camera().isEmpty());
+    }
+
+    private void tapDevice(HomeAssistant.Device device) {
+        boolean twice = device.id().equals(tappedId);
+        clearDoorTap();
+        if (!doorTile(device) || dashboardDragMode || Build.VERSION.SDK_INT < 30) { selectDevice(device); return; }
+        var connection = assistant;
+        String scope = dashboardScope();
+        var grid = entityGrid;
+        Runnable activate = () -> {
+            clearDoorTap();
+            if (connection == null || !sameOpening(connection,scope) || grid != entityGrid
+                    || !grid.isAttachedToWindow() || lockCommandRunning || doorAuthentication != null) return;
+            var action = CardQuickAction.read(settings,scope,device);
+            if (action == CardQuickAction.MENU || !CardQuickAction.choices(device,true).contains(action)) {
+                selectDevice(device);
+                return;
+            }
+            doorCheck.begin(this,connection,worker,action == CardQuickAction.RING_OPEN ?
+                    R.string.ring_door : action.label,device.label(),!twice,() -> {
+                if (!sameOpening(connection,scope) || lockCommandRunning) return;
+                verifyDoor(device,action == CardQuickAction.RING_OPEN ? R.string.ring_door : action.label,() -> {
+                    if (!sameOpening(connection,scope) || lockCommandRunning) return;
+                    switch (action) {
+                        case RING_OPEN -> quickRing(connection,device);
+                        case OPEN -> changeLock(device,LockAction.OPEN);
+                        case UNLOCK_AND_OPEN -> changeLock(device,LockAction.UNLOCK_AND_OPEN);
+                        case UNLOCK -> changeLock(device,LockAction.UNLOCK);
+                        case LOCK -> changeLock(device,LockAction.LOCK);
+                        default -> { }
+                    }
+                });
+            });
+        };
+        if (twice) activate.run();
+        else {
+            tappedId = device.id();
+            pendingDoorTap = activate;
+            refreshHandler.postDelayed(activate,android.view.ViewConfiguration.getDoubleTapTimeout());
+        }
+    }
+
     private void holdDashboardTile(View anchor, HomeAssistant.Device device, java.util.List<HomeAssistant.Device> group) {
+        clearDoorTap();
+        if (doorTile(device)) { selectDevice(device); return; }
         if (supportsCardQuickActions(device)) {
-            var action = CardQuickAction.saved(settings.getString(cardActionKey(device), CardQuickAction.MENU.name()));
+            var action = CardQuickAction.read(settings,dashboardScope(),device);
             if (action != CardQuickAction.MENU && CardQuickAction.choices(device, true).contains(action)) {
                 if (action == CardQuickAction.CLEAN) quickClean(device);
                 else quickDoor(device, action);
@@ -3052,7 +3120,7 @@ public class HomeActivity extends ComponentActivity {
         var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(this, R.style.HomePopup), anchor);
         boolean favorite = settings.getStringSet("favorite_devices", java.util.Set.of()).contains(device.id());
         menu.getMenu().add(0, 6, 0, R.string.home_device_rename);
-        if (supportsCardQuickActions(device)) menu.getMenu().add(0, 7, 0, R.string.card_quick_action);
+        if (supportsCardQuickActions(device) && device.ring() == null) menu.getMenu().add(0, 7, 0, R.string.card_quick_action);
         menu.getMenu().add(0, 1, 1, favorite ? R.string.home_tile_unfavorite : R.string.home_tile_favorite);
         menu.getMenu().add(0, 2, 1, R.string.home_tile_hide);
         int index = group.indexOf(device);
@@ -3347,6 +3415,12 @@ public class HomeActivity extends ComponentActivity {
 
     private void selectDevice(HomeAssistant.Device device) {
         if (device.ring() != null) {
+            if (isPhoneClient() && device.ring().camera().isEmpty()) {
+                startActivity(new Intent(this,RingCallActivity.class).putExtra("source",device.id())
+                        .putExtra("label",device.label()).putExtra("battery",device.ring().battery())
+                        .putExtra("scope",dashboardScope()));
+                return;
+            }
             new RingPanel(this, device).show(this::openCamera,
                     supportsCardQuickActions(device) ? () -> showCardQuickSettings(device, R.string.card_quick_action) : null);
             return;
@@ -3458,7 +3532,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private String cardActionKey(HomeAssistant.Device device) {
-        return "card_quick_action_" + dashboardScope() + "_" + device.id();
+        return CardQuickAction.key(dashboardScope(),device.id());
     }
 
     private void showCardQuickSettings(HomeAssistant.Device device, int title) {
@@ -3468,22 +3542,15 @@ public class HomeActivity extends ComponentActivity {
         String key = cardActionKey(device);
         Runnable back = this::showHome;
         backAction = back;
-        boolean audio = device.ring() != null && device.ring().camera().isEmpty();
-        var panel = new NordicPanel(this, audio ? R.string.ring_card_settings : title, true);
-        if (audio) {
-            panel.action(R.string.ring_tune, v -> {
-                if (scope.equals(dashboardScope())) RingTuneActivity.show(this,device.id());
-            });
-            panel.status().setText(R.string.card_quick_action);
-        }
-        panel.status().setText(R.string.card_quick_description);
-        var selected = CardQuickAction.saved(settings.getString(key, CardQuickAction.MENU.name()));
+        var panel = new NordicPanel(this, title, true);
+        panel.status().setText(doorTile(device) ? R.string.door_gestures : R.string.card_quick_description);
+        var selected = CardQuickAction.read(settings,scope,device);
         var choices = new LinearLayout(this);
         choices.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(choices);
         java.util.function.Consumer<Boolean> choicesFor = canOpen -> {
             for (var option : CardQuickAction.choices(device, canOpen)) {
-                var button = panel.compactAction(choices, option.label, view -> {
+                var button = panel.compactAction(choices, doorTile(device) && option == CardQuickAction.MENU ? R.string.ring_details : option.label, view -> {
                     if (assistant != connection || !scope.equals(dashboardScope())) return;
                     settings.edit().putString(key, option.name()).apply();
                     back.run();
@@ -3553,7 +3620,7 @@ public class HomeActivity extends ComponentActivity {
                 var connection = assistant;
                 if (connection != null && !lockCommandRunning && Build.VERSION.SDK_INT >= 30) {
                     var scope = dashboardScope();
-                    verifyDoor(device, R.string.ring_door, () -> {
+                    authorizeSensitiveAction(connection,device,R.string.ring_door,R.string.door_confirm_open,() -> {
                         if (assistant == connection && scope.equals(dashboardScope())) quickRing(connection, device);
                     });
                 }
@@ -3815,10 +3882,10 @@ public class HomeActivity extends ComponentActivity {
 
     private static final String LOCATION = android.Manifest.permission.ACCESS_COARSE_LOCATION;
     private Runnable locationPermissionResult;
-    private final androidx.activity.result.ActivityResultLauncher<String> locationPermission =
-            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    private final androidx.activity.result.ActivityResultLauncher<String[]> locationPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions(),
                     granted -> {
-                        if (granted) settings.edit().putBoolean("use_home_location", true).apply();
+                        if (Boolean.TRUE.equals(granted.get(LOCATION))) settings.edit().putBoolean("use_home_location", true).apply();
                         if (locationPermissionResult != null) locationPermissionResult.run();
                         locationPermissionResult = null;
                     });
@@ -3890,80 +3957,16 @@ public class HomeActivity extends ComponentActivity {
 
     private void enableHomeLocation(Runnable afterRequest) {
         if (isTvClient() || locationPermissionResult != null) return;
-        if (checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+        if (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
             settings.edit().putBoolean("use_home_location", true).apply();
             afterRequest.run();
             return;
         }
         locationPermissionResult = afterRequest;
-        locationPermission.launch(LOCATION);
+        locationPermission.launch(new String[]{LOCATION,android.Manifest.permission.ACCESS_FINE_LOCATION});
     }
 
-    void checkNearHome(HomeAssistant connection, java.util.function.Consumer<Boolean> result) {
-        var manager = getSystemService(android.location.LocationManager.class);
-        if (connection == null || isTvClient() || manager == null || !homeResumed
-                || !settings.getBoolean("use_home_location", false)
-                || checkSelfPermission(LOCATION) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            result.accept(false);
-            return;
-        }
-        try {
-            String provider = android.location.LocationManager.NETWORK_PROVIDER;
-            if (android.os.Build.VERSION.SDK_INT >= 30 && manager.isProviderEnabled(provider)) {
-                var cancel = new android.os.CancellationSignal();
-                var handler = new Handler(Looper.getMainLooper());
-                Runnable timeout = () -> {
-                    cancel.cancel();
-                    result.accept(false);
-                };
-                handler.postDelayed(timeout, 4000);
-                try {
-                    manager.getCurrentLocation(provider, cancel, getMainExecutor(), location -> {
-                        if (cancel.isCanceled()) return;
-                        handler.removeCallbacks(timeout);
-                        evaluateHomeLocation(connection, location, result);
-                    });
-                } catch (IllegalArgumentException | SecurityException error) {
-                    handler.removeCallbacks(timeout);
-                    result.accept(false);
-                }
-            } else {
-                evaluateHomeLocation(connection, manager.getLastKnownLocation(provider), result);
-            }
-        } catch (IllegalArgumentException | SecurityException error) {
-            result.accept(false);
-        }
-    }
-
-    private void evaluateHomeLocation(HomeAssistant connection, android.location.Location location,
-                                      java.util.function.Consumer<Boolean> result) {
-        long age = android.os.SystemClock.elapsedRealtimeNanos()
-                - (location != null ? location.getElapsedRealtimeNanos() : 0L);
-        if (location == null || !location.hasAccuracy() || location.isFromMockProvider()
-                || age < 0 || age > 15_000_000_000L) {
-            result.accept(false);
-            return;
-        }
-        worker.execute(() -> {
-            boolean near = false;
-            try {
-                var zone = connection.homeZone();
-                if (Double.isFinite(zone.radius()) && zone.radius() > 0) {
-                    var distance = new float[1];
-                    android.location.Location.distanceBetween(location.getLatitude(), location.getLongitude(),
-                            zone.latitude(), zone.longitude(), distance);
-                    near = distance[0] + 2 * location.getAccuracy() <= zone.radius();
-                }
-            } catch (java.io.IOException | org.json.JSONException | IllegalArgumentException ignored) {
-                // Missing or unreliable location requires confirmation.
-            }
-            boolean inside = near;
-            runOnUiThread(() -> result.accept(inside && !isDestroyed() && homeResumed
-                    && assistant == connection && settings.getBoolean("use_home_location", false)
-                    && android.os.SystemClock.elapsedRealtimeNanos()
-                        - location.getElapsedRealtimeNanos() <= 15_000_000_000L));
-        });
-    }
+    private final DoorCheck doorCheck = new DoorCheck();
 
     private void requestLockChange(HomeAssistant.Device device, LockAction action) {
         if (!HomeAssistant.isLock(device.id()) || lockCommandRunning || remoteOpening != null) return;
@@ -3994,25 +3997,11 @@ public class HomeActivity extends ComponentActivity {
             quickFeedback(R.string.door_biometric_needed);
             return;
         }
-        verifyDoor(device, title, () -> checkDoorPresence(connection, scope, device.id(), nearby -> {
-            if (!sameOpening(connection, scope)) return;
-            if (nearby) accepted.run();
-            else showRemoteConfirmation(connection, scope, device.label(), title, confirmLabel, accepted);
-        }));
-    }
-
-    private void checkDoorPresence(HomeAssistant connection, String scope, String id,
-                                   java.util.function.Consumer<Boolean> result) {
-        if (!sameOpening(connection, scope)) return;
-        if (!HomeAssistant.isLock(id) || !DoorProximity.hasFreshPresence(this, scope, id)) {
-            result.accept(false);
-        } else if (settings.getBoolean("use_home_location", false)) {
-            checkNearHome(connection, inside -> {
-                if (sameOpening(connection, scope)) {
-                    result.accept(inside && DoorProximity.hasFreshPresence(this, scope, id));
-                }
-            });
-        } else result.accept(true);
+        if (doorAuthentication != null) return;
+        doorCheck.begin(this,connection,worker,title,device.label(),false,() -> {
+            if (!sameOpening(connection,scope)) return;
+            verifyDoor(device,title,() -> { if (sameOpening(connection,scope)) accepted.run(); });
+        });
     }
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")

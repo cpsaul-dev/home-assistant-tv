@@ -21,15 +21,20 @@ public final class RingCallActivity extends Activity {
     private RingAudio audio;
     private AudioManager route;
     private int oldMode;
+    private boolean answered;
+    private Button decline;
     private boolean oldSpeaker, muted, connected, incoming, resumed, opening;
-    private TextView status, hint;
+    private TextView status;
+    private final DoorCheck doorCheck = new DoorCheck();
+    private HomeVisual visual;
     static final String VOICE = "ring_improve_voice";
-    private Button improve;
+
     private android.widget.LinearLayout controls;
-    private Button listen, toggle, mute, speaker, door, hang;
+    private Button listen, mute, speaker, door, hang;
     private final Runnable timeout = () -> end(R.string.ring_failed);
 
     @Override protected void onCreate(Bundle saved) {
+        if (getIntent().hasExtra("incoming")) setTheme(android.R.style.Theme_Material_Light_NoActionBar);
         super.onCreate(saved);
         prefs = RingWatch.settings(this);
         scope = HomeConnection.scope(prefs);
@@ -37,42 +42,60 @@ public final class RingCallActivity extends Activity {
         incoming = getIntent().hasExtra("incoming");
         if (source == null || incoming && (saved != null || !validIncoming(source))) { finish(); return; }
         if (incoming) {
-            RingWatch.dismiss(this);
+            if (!RingWatch.pending(this,getIntent().getLongExtra("incoming",0))) { finish(); return; }
+            prefs.registerOnSharedPreferenceChangeListener(callState);
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             if (Build.VERSION.SDK_INT >= 27) {
                 setShowWhenLocked(true);
                 setTurnScreenOn(true);
-            }
+            } else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED |
+                    android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
-        var panel = new NordicPanel(this,R.string.ring_calls,true);
+        if (getIntent().hasExtra("scope") && !scope.equals(getIntent().getStringExtra("scope"))) {
+            finish();
+            return;
+        }
+        visual = HomeVisual.cream(this);
+        var panel = new NordicPanel(this,R.string.ring_label,true);
+        var label = getIntent().getStringExtra("label");
+        if (label != null && !label.isBlank()) panel.heading.setText(label);
+        var battery = getIntent().getStringExtra("battery");
+        if (battery != null && !battery.isBlank()) panel.showDeviceBattery(battery);
         status = panel.status();
         status.setText(R.string.ring_connecting);
-        listen = panel.primaryAction(R.string.ring_answer, v -> permission(1));
+        NordicPanel.hideWhenEmpty(status);
         controls = new NordicPanel.EqualHeightRow(this);
         var position = new android.widget.LinearLayout.LayoutParams(-1,-2);
         position.topMargin = HomeVisual.dp(this,HomeVisual.CONTROL_GAP);
         panel.content.addView(controls,position);
         mute = panel.compactAction(controls,R.string.ring_mute,v -> {
+            if (!connected || audio == null) return;
             muted = !muted;
             audio.mute(muted);
-            mute.setText(muted ? R.string.ring_unmute : R.string.ring_mute);
+            updateMic();
         });
         speaker = panel.compactAction(controls,R.string.ring_speaker,v -> speaker(!route.isSpeakerphoneOn()));
-        improve = panel.action(R.string.ring_voice_on,v -> {
-            boolean enabled = !prefs.getBoolean(VOICE,true);
-            prefs.edit().putBoolean(VOICE,enabled).apply();
-            improve.setText(enabled ? R.string.ring_voice_on : R.string.ring_voice_off);
-            audio.improveVoice(enabled);
+        hang = panel.compactAction(controls,R.string.ring_hang,v -> {
+            end(R.string.ring_done);
+            if (incoming) finish();
+            else status.setText("");
         });
+        decorate(hang,R.drawable.ic_ring_hang,false);
         door = panel.primaryAction(R.string.ring_door,v -> authenticate());
         door.setFilterTouchesWhenObscured(true);
-        hang = panel.navigationAction(R.string.ring_hang,v -> { end(R.string.ring_done); finish(); });
-        toggle = panel.action(R.string.ring_enable,v -> {
-            if (enabled()) subscribe("");
-            else permission(2);
-        });
-        hint = panel.status();
-        hint.setText(R.string.ring_hint);
-        panel.show();
+        listen = panel.action(incoming ? R.string.ring_pickup : R.string.ring_answer, v -> permission());
+        icon(door,R.drawable.ic_home_lock_open);
+        icon(listen,R.drawable.ic_ring_listen);
+        if (incoming) {
+            decline = panel.action(R.string.ring_ignore,v -> {
+                if (RingWatch.pending(this,getIntent().getLongExtra("incoming",0))) RingWatch.dismiss(this);
+                finish();
+            });
+            decline.setBackground(visual.shape(visual.errorText,HomeVisual.TILE_RADIUS,android.graphics.Color.TRANSPARENT));
+            decline.setTextColor(visual.onPrimary);
+            panel.showFullPage();
+            if (getIntent().getBooleanExtra("answer",false)) answer();
+        } else panel.showCompactActivity();
         render();
         worker.execute(() -> {
             try {
@@ -82,69 +105,90 @@ public final class RingCallActivity extends Activity {
                     if (!valid()) return;
                     server = ha;
                     line = result;
-                    status.setText(line.camera().isEmpty() ? R.string.ring_missing : R.string.ring_available);
+                    status.setText(line.camera().isEmpty() ? getText(R.string.ring_missing) : "");
                     render();
-                    if (incoming && getIntent().getBooleanExtra("answer",false) && resumed && validIncoming(source) && !line.camera().isEmpty()) permission(1);
+                    if (incoming && answered && resumed && validIncoming(source) && !line.camera().isEmpty()) permission();
+                    else if (incoming && !answered) status.setText(R.string.ring_incoming);
                 });
             } catch (Exception offline) { runOnUiThread(() -> status.setText(R.string.ring_missing)); }
         });
     }
 
+    private final SharedPreferences.OnSharedPreferenceChangeListener callState = (p,key) -> {
+        if (RingWatch.PENDING.equals(key) && !answered && !RingWatch.pending(this,getIntent().getLongExtra("incoming",0))) finish();
+    };
+
+    private void answer() {
+        if (!RingWatch.pending(this,getIntent().getLongExtra("incoming",0))) { finish(); return; }
+        answered = true;
+        RingWatch.dismiss(this);
+        render();
+    }
+
     private boolean validIncoming(String event) {
         long age = System.currentTimeMillis() - getIntent().getLongExtra("incoming",0);
-        return age >= -5000 && age < 45000 && scope.equals(getIntent().getStringExtra("scope"))
+        return age >= -5000 && age < RingWatch.TIMEOUT && scope.equals(getIntent().getStringExtra("scope"))
                 && event.equals(RingWatch.selected(prefs));
     }
 
     private boolean valid() { return !isFinishing() && !isDestroyed() && scope.equals(HomeConnection.scope(prefs)); }
-    private boolean enabled() { return !RingWatch.selected(prefs).isEmpty(); }
-    private void render() {
-        hint.setVisibility(!incoming && audio == null ? View.VISIBLE : View.GONE);
-        boolean ready = line != null && !line.camera().isEmpty();
-        listen.setVisibility(audio == null && ready ? View.VISIBLE : View.GONE);
-        toggle.setVisibility(!incoming && audio == null && (ready || enabled()) ? View.VISIBLE : View.GONE);
-        toggle.setText(enabled() ? R.string.ring_disable : R.string.ring_enable);
-        door.setVisibility(connected && !line.button().isEmpty() ? View.VISIBLE : View.GONE);
-        controls.setVisibility(connected ? View.VISIBLE : View.GONE);
-        improve.setVisibility(connected ? View.VISIBLE : View.GONE);
-
-        hang.setVisibility(audio != null || incoming ? View.VISIBLE : View.GONE);
-        hang.setText(audio == null ? android.R.string.cancel : R.string.ring_hang);
+    private void icon(Button button,int resource) {
+        var image = androidx.appcompat.content.res.AppCompatResources.getDrawable(this,resource).mutate();
+        image.setTintList(button.getTextColors());
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(image,null,null,null);
+        button.setCompoundDrawablePadding(HomeVisual.dp(this,HomeVisual.CONTROL_GAP));
     }
 
-    private boolean granted(String key) { return checkSelfPermission(key) == PackageManager.PERMISSION_GRANTED; }
-    private void permission(int action) {
+    private void decorate(Button button,int resource,boolean active) {
+        button.setSelected(active);
+        button.setMinWidth(0);
+        button.setTextSize(HomeVisual.LABEL_SP);
+        button.setBackground(visual.controlBackground(false,true,HomeVisual.TILE_RADIUS));
+        button.setTextColor(visual.controlText(false));
+        if (button == hang) {
+            button.setBackground(visual.shape(visual.errorText,HomeVisual.TILE_RADIUS,android.graphics.Color.TRANSPARENT));
+            button.setTextColor(visual.onPrimary);
+        }
+        var image = androidx.appcompat.content.res.AppCompatResources.getDrawable(this,resource).mutate();
+        image.setTintList(button.getTextColors());
+        button.setCompoundDrawablesRelativeWithIntrinsicBounds(null,image,null,null);
+    }
+
+    private void updateMic() {
+        mute.setText(muted ? R.string.ring_unmute : R.string.ring_mute);
+        decorate(mute,R.drawable.ic_ring_mic,!muted);
+        if (connected) status.setText(muted ? R.string.ring_muted : R.string.ring_talking);
+    }
+
+    private void render() {
+        listen.setVisibility(audio == null ? View.VISIBLE : View.GONE);
+        listen.setEnabled(line != null && !line.camera().isEmpty());
+        if (incoming) {
+            decline.setVisibility(audio == null ? View.VISIBLE : View.GONE);
+            door.setVisibility(connected ? View.VISIBLE : View.GONE);
+        }
+        door.setEnabled(!opening && line != null && !line.button().isEmpty());
+        controls.setVisibility(audio != null ? View.VISIBLE : View.GONE);
+        mute.setEnabled(connected);
+        speaker.setEnabled(connected);
+    }
+
+    private void permission() {
         if (!valid() || audio != null || line == null || line.camera().isEmpty()) return;
-        var needs = new java.util.ArrayList<String>();
-        if (!granted(Manifest.permission.RECORD_AUDIO)) needs.add(Manifest.permission.RECORD_AUDIO);
-        if (action == 2 && Build.VERSION.SDK_INT >= 33 && !granted(Manifest.permission.POST_NOTIFICATIONS))
-            needs.add(Manifest.permission.POST_NOTIFICATIONS);
-        if (!needs.isEmpty()) requestPermissions(needs.toArray(new String[0]),action);
-        else if (action == 2) subscribe(line.event());
+        if (incoming && !answered) {
+            answer();
+            if (!answered) return;
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},1);
         else begin();
     }
 
     @Override public void onRequestPermissionsResult(int code,String[] names,int[] results) {
         super.onRequestPermissionsResult(code,names,results);
-        if (results.length == 0 || java.util.Arrays.stream(results).anyMatch(r -> r != PackageManager.PERMISSION_GRANTED))
+        if (code != 1 || results.length != 1 || results[0] != PackageManager.PERMISSION_GRANTED)
             status.setText(R.string.ring_permissions);
-        else main.post(() -> { if (resumed) permission(code); });
-    }
-
-    private void subscribe(String event) {
-        if (!valid()) return;
-        if (!event.isEmpty() && !getSystemService(NotificationManager.class).areNotificationsEnabled()) {
-            status.setText(R.string.ring_permissions);
-            return;
-        }
-        try {
-            RingWatch.enable(this,event);
-            status.setText(event.isEmpty() ? R.string.ring_disabled : R.string.ring_enabled);
-        } catch (IllegalStateException | SecurityException denied) {
-            RingWatch.enable(this,"");
-            status.setText(R.string.ring_permissions);
-        }
-        render();
+        else main.post(() -> { if (resumed) permission(); });
     }
 
     private void begin() {
@@ -155,22 +199,22 @@ public final class RingCallActivity extends Activity {
         oldSpeaker = route.isSpeakerphoneOn();
         route.setMode(AudioManager.MODE_IN_COMMUNICATION);
         speaker(false);
-        muted = false;
-        mute.setText(R.string.ring_mute);
+        muted = !incoming;
+        updateMic();
         boolean enabled = prefs.getBoolean(VOICE,true);
-        improve.setText(enabled ? R.string.ring_voice_on : R.string.ring_voice_off);
         audio = new RingAudio(this,line.camera(),enabled,active -> {
-            improve.setText(active ? R.string.ring_voice_on : R.string.ring_voice_unavailable);
+            if (!active && valid()) status.setText(R.string.ring_voice_unavailable);
         },ok -> {
             if (!ok || !valid()) { end(R.string.ring_failed); return; }
             connected = true;
             main.removeCallbacks(timeout);
             main.postDelayed(timeout,300000);
-            status.setText(R.string.ring_talking);
+            updateMic();
             render();
         });
         render();
         main.postDelayed(timeout,35000);
+        audio.initialMute(muted);
         audio.configure(RingProfile.read(prefs,scope,line.event()),null);
         try { audio.connect(server,worker); }
         catch (Exception unavailable) { end(R.string.ring_failed); }
@@ -178,11 +222,13 @@ public final class RingCallActivity extends Activity {
 
     private void speaker(boolean value) {
         route.setSpeakerphoneOn(value);
-        speaker.setText(value ? R.string.ring_earpiece : R.string.ring_speaker);
+        speaker.setText(R.string.ring_speaker);
+        decorate(speaker,R.drawable.ic_robot_speaker,value);
     }
 
     private void end(int message) {
         main.removeCallbacks(timeout);
+        doorCheck.cancel();
         finger.cancel();
         if (audio == null) return;
         connected = false;
@@ -195,7 +241,7 @@ public final class RingCallActivity extends Activity {
     }
 
     private void authenticate() {
-        if (!valid() || !connected || opening || !resumed) return;
+        if (!valid() || line == null || line.button().isEmpty() || opening || !resumed) return;
         var lock = getSystemService(KeyguardManager.class);
         if (lock.isDeviceLocked()) {
             lock.requestDismissKeyguard(this,new KeyguardManager.KeyguardDismissCallback() {
@@ -203,15 +249,25 @@ public final class RingCallActivity extends Activity {
             });
             return;
         }
+        doorCheck.begin(this,server,worker,R.string.ring_door,getString(R.string.ring_label),false,() -> {
+            if (valid() && resumed && !opening && !lock.isDeviceLocked()) verify(lock);
+        });
+    }
+
+    private void verify(KeyguardManager lock) {
         finger.request(this,() -> {
-            if (!valid() || !connected || !resumed || opening || lock.isDeviceLocked()) return;
+            if (!valid() || !resumed || opening || lock.isDeviceLocked()) return;
             opening = true;
             door.setEnabled(false);
             worker.execute(() -> {
                 try {
                     if (!scope.equals(HomeConnection.scope(prefs))) return;
                     server.openRingDoor(line.event(),line.button());
-                    runOnUiThread(() -> status.setText(R.string.ring_sent));
+                    runOnUiThread(() -> {
+                        if (!valid()) return;
+                        status.setText(R.string.ring_sent);
+                        main.postDelayed(() -> { opening=false; render(); },3000);
+                    });
                 } catch (Exception error) {
                     runOnUiThread(() -> {
                         opening = false;
@@ -224,13 +280,14 @@ public final class RingCallActivity extends Activity {
     }
 
     @Override protected void onResume() { super.onResume(); resumed = true; }
-    @Override protected void onPause() { resumed = false; finger.cancel(); super.onPause(); }
+    @Override protected void onPause() { resumed = false; doorCheck.cancel(); finger.cancel(); super.onPause(); }
     @Override protected void onStop() {
         end(R.string.ring_done);
         if (incoming) finish();
         super.onStop();
     }
     @Override protected void onDestroy() {
+        if (prefs != null) prefs.unregisterOnSharedPreferenceChangeListener(callState);
         main.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         super.onDestroy();

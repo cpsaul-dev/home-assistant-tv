@@ -89,7 +89,7 @@ public final class RingWatch extends Service {
         main.removeCallbacksAndMessages(null);
         if (socket != null) socket.cancel();
         socket = null;
-        manager.cancel(CALL);
+        dismiss(this);
     }
 
     private void connect() {
@@ -144,33 +144,59 @@ public final class RingWatch extends Service {
         });
     }
 
+    static final String PENDING = "ring_pending_at";
+    static final long TIMEOUT = 45000L;
+
     public static final class Decline extends BroadcastReceiver {
-        @Override public void onReceive(Context context, Intent intent) { dismiss(context); }
+        @Override public void onReceive(Context context, Intent intent) {
+            if (pending(context,intent.getLongExtra("incoming",0))) dismiss(context);
+        }
     }
 
-    static void dismiss(Context context) { context.getSystemService(NotificationManager.class).cancel(CALL); }
+    static boolean pending(Context c,long at) {
+        return at>0 && settings(c).getLong(PENDING,0)==at;
+    }
+
+    static void dismiss(Context context) {
+        settings(context).edit().remove(PENDING).apply();
+        context.getSystemService(NotificationManager.class).cancel(CALL);
+    }
+
+    static boolean fullScreen(Context c) {
+        return Build.VERSION.SDK_INT < 34 || c.getSystemService(NotificationManager.class).canUseFullScreenIntent();
+    }
 
     private void notifyCall(String event, long at) {
         if (!manager.areNotificationsEnabled()) return;
+        long remaining = at+TIMEOUT-System.currentTimeMillis();
+        if (remaining<=0 || manager.getNotificationChannel(CALLS).getImportance()==NotificationManager.IMPORTANCE_NONE) return;
         int flags = PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT;
-        var answer = PendingIntent.getActivity(this, CALL, new Intent(this, RingCallActivity.class)
+        var intent = new Intent(this,RingCallActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra("answer", true).putExtra("incoming", at).putExtra("source", event).putExtra("scope", HomeConnection.scope(prefs)), flags);
-        var decline = PendingIntent.getBroadcast(this, CALL, new Intent(this, Decline.class), flags);
-        var view = PendingIntent.getActivity(this, CALL + 1, new Intent(this, RingCallActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                .putExtra("incoming", at).putExtra("source", event).putExtra("scope", HomeConnection.scope(prefs)), flags);
-        var notification = new NotificationCompat.Builder(this, CALLS)
+                .putExtra("incoming",at).putExtra("source",event).putExtra("scope",HomeConnection.scope(prefs));
+        var answer = PendingIntent.getActivity(this,CALL,new Intent(intent).putExtra("answer",true),flags);
+        var decline = PendingIntent.getBroadcast(this,CALL,new Intent(this,Decline.class).putExtra("incoming",at),flags);
+        var view = PendingIntent.getActivity(this,CALL+1,intent,flags);
+        var caller = new androidx.core.app.Person.Builder().setName(getText(R.string.ring_label)).build();
+        var builder = new NotificationCompat.Builder(this,CALLS)
                 .setSmallIcon(R.drawable.ic_home_ring).setCategory(NotificationCompat.CATEGORY_CALL)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setContentIntent(view)
-                .setTimeoutAfter(Math.max(1000, at + 45000 - System.currentTimeMillis()))
+                .setDeleteIntent(decline).setOngoing(true).setTimeoutAfter(remaining)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
-                .setContentTitle(getText(R.string.ring_calls))
-                .setContentText(getText(R.string.ring_incoming))
-                .addAction(0,getText(R.string.ring_ignore),decline)
-                .addAction(0,getText(R.string.ring_pickup),answer)
-                .setAutoCancel(true).build();
-        manager.notify(CALL, notification);
+                .setContentTitle(getText(R.string.ring_calls)).setContentText(getText(R.string.ring_incoming));
+        // Android requires CallStyle to have full-screen access or be the service notification.
+        // Our service already owns a separate, silent notification.
+        boolean fullscreen = fullScreen(this);
+        if (fullscreen) builder.setFullScreenIntent(view,true)
+                .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller,decline,answer));
+        else builder.addAction(R.drawable.ic_ring_hang,getText(R.string.ring_ignore),decline)
+                .addAction(R.drawable.ic_ring_listen,getText(R.string.ring_pickup),answer);
+        var notification = builder.build();
+        notification.flags |= Notification.FLAG_INSISTENT;
+        prefs.edit().putLong(PENDING,at).apply();
+        try { manager.notify(CALL,notification); }
+        catch (SecurityException | IllegalArgumentException denied) { dismiss(this); return; }
+        main.postDelayed(() -> { if (pending(this,at)) dismiss(this); },remaining);
     }
 
     @Override public void onDestroy() {

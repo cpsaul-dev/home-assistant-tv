@@ -71,11 +71,8 @@ final class RingPanel {
             add(panel.content, label(activity.getText(R.string.home_ring_waiting), false), HomeVisual.SECTION_GAP);
         }
 
-        if (configureCard == null && activity.isPhoneClient() && ring.camera().isEmpty()) {
-            panel.action(R.string.ring_card_settings, view -> RingTuneActivity.show(activity,device.id()));
-        }
         if (configureCard != null) {
-            panel.action(activity.isPhoneClient() && ring.camera().isEmpty() ? R.string.ring_card_settings : R.string.card_quick_action, view -> {
+            panel.action(R.string.card_quick_action, view -> {
                 dialog.dismiss();
                 configureCard.run();
             });
@@ -89,10 +86,6 @@ final class RingPanel {
     }
 
     private void showAudioAccess() {
-        if (activity.isPhoneClient()) {
-            primaryAction(R.string.ring_calls, view -> activity.startActivity(
-                    new android.content.Intent(activity, RingCallActivity.class).putExtra("source", device.id())));
-        }
         var launch = activity.getPackageManager().getLaunchIntentForPackage(RING_APP);
         if (launch != null) {
             panel.action(R.string.home_ring_open_app, button -> {
