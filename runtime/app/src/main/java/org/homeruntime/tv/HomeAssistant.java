@@ -954,6 +954,19 @@ final class HomeAssistant {
         request("/api/services/lock/lock", new JSONObject().put("entity_id", entityId).toString());
     }
 
+    void mobileResponse(String action) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        request("/api/events/mobile_app_notification_action",new JSONObject().put("action",action).toString());
+    }
+
+    String registerMobile(JSONObject registration) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        var response = new JSONObject(request("/api/mobile_app/registrations", registration.toString(), 16384));
+        String hook = response.getString("webhook_id");
+        if (!hook.matches("[A-Za-z0-9_-]{16,256}")) throw new IOException("Invalid registration");
+        return hook;
+    }
+
     JSONObject pushConfig() throws Exception {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         return new JSONObject(request("/api/casa_ntfy",null,4096));

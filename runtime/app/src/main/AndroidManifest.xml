@@ -49,8 +49,9 @@
         </service>
         <service android:name=".HomePush" android:exported="false" android:foregroundServiceType="specialUse">
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="Opt-in private Home Assistant alert delivery from a self-hosted ntfy service"/>
+                android:value="Opt-in private Home Assistant alert delivery via a secure WebSocket"/>
         </service>
+        <receiver android:name=".HomePush$Response" android:exported="false" />
         <receiver android:name=".HomePush$Boot" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

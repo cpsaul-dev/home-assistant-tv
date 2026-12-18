@@ -1,12 +1,38 @@
 # Avisos de Hogar
 
+## Canal directo desde Hogar 0.3.101
+
+1. Activa la integración Aplicación móvil (`mobile_app`) en Home Assistant y conecta Hogar mediante HTTPS. No hace falta instalar Companion.
+2. En **Ajustes → Avisos y permisos → Avisos de Home Assistant**, selecciona **Home Assistant · Recomendado** y concede el permiso. Vuelve a entrar para comprobar la conexión y ver el nombre del móvil, por ejemplo «Hogar 1234abcd».
+3. En Home Assistant busca la acción de notificación del dispositivo. Sustituye el identificador de ejemplo por el de tu instalación. Prueba primero con una regla que no controle dispositivos.
+
+```yaml
+action: notify.mobile_app_hogar_1234abcd
+data:
+  title: Hogar
+  message: Prueba de entrega
+  data:
+    actions:
+      - action: HOGAR_RECIBIDO
+        title: Recibido
+```
+
+Hogar confirma la publicación en Android, lo cual no acredita lectura. El canal requiere conexión, mantiene un indicador silencioso y reintenta conectarse tras una interrupción. Los avisos que se envían durante un corte pueden perderse. No hay reenvío automático por Firebase.
+
+Los botones admiten hasta tres respuestas simples con identificadores de letras ASCII, números, guiones y guiones bajos. Durante cinco minutos, con el móvil desbloqueado, cada botón puede enviar un evento `mobile_app_notification_action` con el campo `action`. Usa un identificador distinto por solicitud y comprueba el usuario y el contexto en el servidor. No utilices estas respuestas como autorización de apertura. No se admiten enlaces, respuestas de texto ni comandos remotos. Las acciones protegidas de Hogar mantienen su propio flujo.
+
+### Migración gradual
+
+La actualización conserva el proveedor elegido. Al cambiar al canal directo, ese móvil deja de recibir los avisos de `casa_ntfy.send`. Revisa y adapta las acciones de cada automatización a su destinatario. Prueba entrega, reconexión y respuestas antes de retirar una ruta. Puedes volver al proveedor anterior desde el mismo menú. Firebase conserva su canal de Casa Server y necesita el componente actual. Las reglas de llegada, NFC, luces al salir y las llamadas siguen sus propios mecanismos. No desinstales el componente mientras haya dependencias.
+
+
 Hogar 0.3.96 y Casa Server 0.2.21 incorporan un canal opcional de avisos de automatizaciones. El APK de actualización del servidor necesita una instalación ya inicializada. Conserva una copia de seguridad antes de actualizar. El instalador completo anterior necesita esta actualización para ofrecer avisos.
 
-## Configuración
+## Compatibilidad con instalaciones anteriores
 
 1. En Casa Server abre **Notificaciones → Activar y reiniciar**. La primera activación añade el componente casa_ntfy y su entrada a configuration.yaml. Guarda una copia previa en .casa-before-ntfy.yaml y respeta componentes ajenos. El componente se mantiene inactivo si desactivas el servicio.
-2. En Hogar abre la vivienda conectada mediante HTTPS. Al detectar el servicio, Hogar ofrece la vinculación. También puedes abrir **Ajustes → Avisos y permisos → Avisos de Casa Server**. Elige un proveedor y concede el permiso de notificaciones. Cada móvil hace su elección.
-3. En **ntfy · Recomendado** el móvil abre un WebSocket seguro con Home Assistant usando su sesión existente. El servidor accede a ntfy mediante un socket Unix privado. El túnel habitual es suficiente. El indicador silencioso tiene un canal de Android separado. La prueba de Casa Server envía un aviso genérico a las conexiones ntfy activas. La cifra de conexiones refleja suscripciones abiertas, no una lista histórica.
+2. En Hogar abre la vivienda conectada mediante HTTPS. Al detectar el servicio, Hogar ofrece la vinculación. También puedes abrir **Ajustes → Avisos y permisos → Avisos de Home Assistant**. Elige un proveedor y concede el permiso de notificaciones. Cada móvil hace su elección.
+3. En **ntfy · Compatibilidad** el móvil abre un WebSocket seguro con Home Assistant usando su sesión existente. El servidor accede a ntfy mediante un socket Unix privado. El túnel habitual es suficiente. El indicador silencioso tiene un canal de Android separado. La prueba de Casa Server envía un aviso genérico a las conexiones ntfy activas. La cifra de conexiones refleja suscripciones abiertas, no una lista histórica.
 4. En Home Assistant añade la acción **casa_ntfy.send**. Usa el identificador de usuario que muestra Hogar en el ajuste de avisos. Prueba con un texto sin datos privados.
 
 ```yaml
@@ -28,7 +54,7 @@ Se necesitan servicios de Google compatibles. El máximo actual es de 64 registr
 
 ## Interfono Ring
 
-Activa las llamadas en Ajustes → Integraciones → Ring. Con los avisos de Casa Server activos, Hogar intenta vincular esa entidad a la cuenta. El componente de Home Assistant comprueba permisos de lectura y acepta eventos recientes de tipo ring o ding de la integración Ring. La vinculación es un servicio del componente, no crea una automatización editable.
+Activa las llamadas en Ajustes → Integraciones → Ring. En el canal directo de mobile_app, Ring conserva la escucha independiente de Hogar. Con ntfy o Firebase activos, Hogar intenta vincular esa entidad a la cuenta. El componente de Home Assistant comprueba permisos de lectura y acepta eventos recientes de tipo ring o ding de la integración Ring. La vinculación es un servicio del componente, no crea una automatización editable.
 
 Cada móvil comprueba que una prueba llegue por su canal en diez segundos antes de retirar la escucha independiente de Ring. Para ntfy la comprobación se repite al reconectar. Para FCM la confirmación dura hasta 24 horas y se vuelve a comprobar al reabrir Hogar. Si no se confirma la vinculación, se conserva la escucha directa cuando Android lo permite. Una interrupción de red, las restricciones de segundo plano o los retrasos de entrega aún pueden impedir recibir una llamada. Revisa los permisos de pantalla completa, sonido y notificaciones. El aviso caduca a los 45 segundos, no activa el micrófono ni abre la puerta. Contestar y abrir conservan sus propios controles.
 

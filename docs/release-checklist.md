@@ -829,3 +829,14 @@ Referencia en fichas-hogar y capturas del panel de Habitaciones y el editor. Cam
 | Desplazar categorías y abrir Habitaciones | Reproducido el fragmento junto a Sensores. Tras el cambio se ve la primera pastilla completa sin el fragmento | Pasa |
 | Automatizaciones | Cuatro reglas sin búsqueda, 22 con búsqueda, filtro de una coincidencia. Verificadas filas incompletas, alta nueva y pasos de aviso de luces simulados | Pasa |
 | Mando, móvil físico, RTL y llamadas reales | Sin prueba en este ciclo | Pendiente |
+
+### Hogar 0.3.101 · Avisos directos
+
+Referencia en avisos-hogar. Selección dentro de Avisos y permisos. Se conservan el proveedor anterior y los controles para cambiar o desactivar. Sin cambios en automatizaciones instaladas.
+
+| Caso | Entorno y evidencia | Resultado |
+| --- | --- | --- |
+| Alta y reconexión | Android API 37 y Core 2026.12.2 aislado con puente local de pruebas TLS y sesión de laboratorio. Registro 201, suscripción, confirmación aceptada, nueva entrega tras cortar el transporte y al repetir el registro | Pasa |
+| Condición y respuesta | Dos reglas de laboratorio. Con condición falsa no hubo ejecución, con verdadera llegó al segundo plano. Pulsación en Android, evento HTTP 200 y segunda regla ejecutada. También se confirmó otro aviso con pantalla apagada | Pasa |
+| Desactivar | Indicador de avisos desactivados y servicio HomePush detenido | Pasa |
+| Retirar ntfy | Faltan teléfono físico, Firebase real, llamadas de Ring y revisión individual de reglas de la instalación. El componente sigue dando servicio a Firebase | Pendiente |

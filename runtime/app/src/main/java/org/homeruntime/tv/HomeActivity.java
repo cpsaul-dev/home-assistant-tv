@@ -3934,20 +3934,27 @@ public class HomeActivity extends ComponentActivity {
             var info=result;
             runOnUiThread(() -> {
                 if (!homeResumed || isFinishing() || isDestroyed() || !scope.equals(HomeConnection.scope(settings))) return;
+                boolean secure=current!=null && settings.getString("url","").startsWith("https://");
                 boolean available=info!=null && info.optBoolean("online");
                 var firebase=info==null ? null : info.optJSONObject("firebase");
                 boolean configured=firebase!=null && firebase.has("app");
-                if (automatic && ((!available && !configured) || guideShowing || backAction!=null
+                if (automatic && ((!secure && !available && !configured) || guideShowing || backAction!=null
                         || !hasWindowFocus())) return;
                 settings.edit().putBoolean("push_asked_"+scope,true).apply();
                 var dialog=new android.app.Dialog(this);
                 var panel=new NordicPanel(this,R.string.push_title,true);
                 String mode=HomePush.mode(settings);
-                int active="ntfy".equals(mode) ? (HomePush.connected() ? R.string.push_live : R.string.push_connecting)
+                int active=HomePush.socketMode(mode) ? (HomePush.connected() ? R.string.push_live : R.string.push_connecting)
                         : "fcm".equals(mode) ? R.string.push_fcm_enabled : R.string.push_inactive;
                 panel.status().setText(active);
-                panel.status().setText(available ? R.string.push_help : R.string.push_offline);
-                panel.action(R.string.push_ntfy,v -> {
+                panel.status().setText(secure ? R.string.push_help : R.string.push_offline);
+                panel.primaryAction(R.string.push_native,v -> {
+                    dialog.dismiss();
+                    choosePush(scope,MobileChannel.MODE,"");
+                }).setEnabled(secure);
+                if (MobileChannel.MODE.equals(mode)) panel.status().setText(getString(
+                        R.string.push_registered,MobileChannel.name(FirebaseAlerts.device(settings))));
+                if (available || "ntfy".equals(mode)) panel.action(R.string.push_ntfy,v -> {
                     dialog.dismiss();
                     choosePush(scope,"ntfy","");
                 }).setEnabled(available);
@@ -3956,8 +3963,8 @@ public class HomeActivity extends ComponentActivity {
                     choosePush(scope,"fcm",String.valueOf(firebase));
                 }).setEnabled(configured);
                 if (!configured) panel.status().setText(R.string.push_fcm_help);
-                if (!automatic && info!=null) panel.status().setText(getString(R.string.push_user,info.optString("user_id")));
-                if ("ntfy".equals(mode)) panel.action(R.string.push_channel,v -> {
+                if (!automatic && info!=null && !MobileChannel.MODE.equals(mode)) panel.status().setText(getString(R.string.push_user,info.optString("user_id")));
+                if (HomePush.socketMode(mode)) panel.action(R.string.push_channel,v -> {
                     try {
                         startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
@@ -3984,7 +3991,7 @@ public class HomeActivity extends ComponentActivity {
                     runOnUiThread(() -> {
                         RingDelivery.changed(this);
                         RingWatch.recover(this);
-                        if ("ntfy".equals(mode)) HomePush.recover(this);
+                        if (HomePush.socketMode(mode)) HomePush.recover(this);
                         else stopService(new Intent(this,HomePush.class));
                         android.widget.Toast.makeText(this,R.string.push_saved,android.widget.Toast.LENGTH_SHORT).show();
                     });

@@ -38,6 +38,13 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         var p=RingWatch.settings(context);
         if (!HomeConnection.scope(p).equals(scope)) return;
 
+        if (MobileChannel.MODE.equals(mode)) {
+            String version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
+            var registration=MobileChannel.registration(device(p),version,android.os.Build.VERSION.RELEASE);
+            String hook=HomeConnection.open(p).registerMobile(registration);
+            if (!scope.equals(HomeConnection.scope(p))) return;
+            new TokenStore(p,MobileChannel.key(scope)).save(p.edit(),hook);
+        }
         if ("fcm".equals(mode)) {
             initialize(context,options);
             String token=Tasks.await(FirebaseMessaging.getInstance().getToken(),20,TimeUnit.SECONDS);

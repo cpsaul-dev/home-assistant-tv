@@ -18,7 +18,7 @@ final class RingDelivery {
 
     private static String route(SharedPreferences p) {
         String bell=RingWatch.selected(p), mode=HomePush.mode(p);
-        if (bell.isEmpty() || "off".equals(mode)) return "";
+        if (bell.isEmpty() || MobileChannel.MODE.equals(mode) || "off".equals(mode)) return "";
         return HomeConnection.scope(p)+":"+mode+":"+bell;
     }
 

@@ -42,7 +42,7 @@ final class Diagnostics {
 
     static synchronized void record(Context context, String event) {
         switch (event) {
-            case "push_channel_interrupted","call_channel_interrupted","call_session_failed","fcm_notice_unavailable","fcm_setup_error","fcm_refresh_error","push_background_restricted" ->
+            case "push_response_failed","push_channel_interrupted","call_channel_interrupted","call_session_failed","fcm_notice_unavailable","fcm_setup_error","fcm_refresh_error","push_background_restricted" ->
                     TechnicalReports.report(TechnicalReports.Failure.CLIENT_PUSH);
             case "pairing_timeout","pairing_rejected","pairing_socket_closed","pairing_dns_failed",
                     "pairing_auth_failed","pairing_tls_failed","accessory_pairing_unconfirmed",
