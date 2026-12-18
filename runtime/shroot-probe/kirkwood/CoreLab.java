@@ -161,7 +161,7 @@ public final class CoreLab extends Service {
             Files.createDirectories(config.toPath());
             var configuration = new File(config, "configuration.yaml").toPath();
             if (Files.notExists(configuration)) Files.write(configuration,
-                    ("homeassistant:\n  name: Casa UID Lab\nhttp:\n  server_host: 127.0.0.1\n"
+                    ("homeassistant:\n  name: Casa\nhttp:\n  server_host: 127.0.0.1\n"
                     + "  server_port: 39127\nonboarding:\napi:\nconfig:\nfrontend:\n")
                     .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
             if (continuous && new File(config, ".storage/http").isFile()) {

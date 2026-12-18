@@ -21,7 +21,7 @@
     <string name="restart_server">Restart server</string>
     <string name="tunnel_restart">Changes apply when the server restarts.</string>
     <string name="tunnel_save_error">The tunnel settings could not be saved.</string>
-    <string name="casa_credits">Designed by Saúl Castellano Pacheco\nBuilt with Codex by OpenAI\n\nCasa source code is licensed under the European Union Public Licence (EUPL-1.2).\nCasa is an independent, unofficial project for Home Assistant.</string>
+    <string name="casa_credits">Casa source code is licensed under the European Union Public Licence (EUPL-1.2).\nCasa is an independent, unofficial project for Home Assistant.</string>
     <string name="about">About</string>
     <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server and Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
     <string name="ble_settings">Bluetooth bridge</string>
@@ -40,4 +40,6 @@
     <string name="diagnostics_save_hint">Save a report to Downloads</string>
     <string name="diagnostics_saved">Saved to Downloads as %1$s.</string>
     <string name="diagnostics_save_failed">Could not save the diagnostic report.</string>
+    <string name="link_home">Link to Home</string>
+    <string name="link_home_hint">After setting up your Home Assistant account</string>
 </resources>

@@ -21,7 +21,7 @@
     <string name="restart_server">Reiniciar servidor</string>
     <string name="tunnel_restart">Los cambios se aplican al reiniciar el servidor.</string>
     <string name="tunnel_save_error">No se pudo guardar la configuración del túnel.</string>
-    <string name="casa_credits">Diseñado por Saúl Castellano Pacheco\nDesarrollado con Codex de OpenAI\n\nEl código de Casa se distribuye bajo la Licencia Pública de la Unión Europea (EUPL-1.2).\nCasa es un proyecto independiente y no oficial para Home Assistant.</string>
+    <string name="casa_credits">El código de Casa se distribuye bajo la Licencia Pública de la Unión Europea (EUPL-1.2).\nCasa es un proyecto independiente y no oficial para Home Assistant.</string>
     <string name="about">Acerca de</string>
     <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server y Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
     <string name="ble_settings">Puente Bluetooth</string>
@@ -40,4 +40,6 @@
     <string name="diagnostics_save_hint">Guardar informe en Descargas</string>
     <string name="diagnostics_saved">Guardado en Descargas como %1$s.</string>
     <string name="diagnostics_save_failed">No se pudo guardar el informe de diagnóstico.</string>
+    <string name="link_home">Vincular con Hogar</string>
+    <string name="link_home_hint">Tras crear tu cuenta en Home Assistant</string>
 </resources>

@@ -134,6 +134,13 @@ public final class LabActivity extends Activity {
                         ? R.string.ble_active : R.string.ble_inactive,
                 this::configureBluetooth);
         tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::saveDiagnostics);
+        String caller = getCallingPackage();
+        if ("org.homeruntime.tv".equals(caller) && getIntent().getBooleanExtra("pair_home", false)
+                && getPackageManager().checkSignatures(getPackageName(), caller)
+                == android.content.pm.PackageManager.SIGNATURE_MATCH) {
+            var link = tileRow(panel, horizontal, 12);
+            tile(link, horizontal, R.string.link_home, R.string.link_home_hint, this::returnToHome);
+        }
         var footer = new TextView(this);
         footer.setText(getString(R.string.about_version, versionName()));
         footer.setGravity(Gravity.CENTER);
@@ -493,6 +500,25 @@ public final class LabActivity extends Activity {
         updateStatus(serverTile, R.string.server, false, true);
         updateStatus(matterTile, R.string.matter_server, false, true);
         startForegroundService(new Intent(this, CoreLab.class).setAction(CoreLab.RUN_CONTINUOUSLY));
+    }
+
+    private void returnToHome() {
+        worker.execute(() -> {
+            int port = 0;
+            try {
+                if (health()) port = CoreLab.configuredPort(getFilesDir());
+            } catch (IOException | JSONException ignored) { }
+            int readyPort = port;
+            ui.post(() -> {
+                if (!visible || isFinishing() || browser != null) return;
+                if (readyPort == 0) {
+                    Toast.makeText(this, R.string.service_down, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                setResult(RESULT_OK, new Intent().putExtra("server_port", readyPort));
+                finish();
+            });
+        });
     }
 
     private boolean health() {
