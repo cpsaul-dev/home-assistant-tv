@@ -31,4 +31,26 @@
     <string name="ring_voice_on">Mejorar voz · Sí</string>
     <string name="ring_voice_off">Mejorar voz · No</string>
     <string name="ring_voice_unavailable">Audio original · Mejora no disponible</string>
+    <string name="ring_card_settings">Configuración de la tarjeta</string>
+    <string name="ring_tune">Ajustar audio</string>
+    <string name="ring_tune_hint">Calibra en silencio durante 5 segundos. Solo se escucha el portero. Guardar activa Mejorar voz en este móvil.</string>
+    <string name="ring_measure">Calibrar interferencia</string>
+    <string name="ring_strength">Reducción del zumbido</string>
+    <string name="ring_soft">Suave</string>
+    <string name="ring_normal">Normal</string>
+    <string name="ring_strong">Intensa</string>
+    <string name="ring_original">Escuchar original</string>
+    <string name="ring_filtered">Escuchar filtrado</string>
+    <string name="ring_store">Guardar calibración</string>
+    <string name="ring_saved">Calibración guardada</string>
+    <string name="ring_reset">Restablecer ajustes</string>
+    <string name="ring_reset_hint">Pulsa Guardar para volver al modo automático</string>
+    <string name="ring_automatic">Detección automática</string>
+    <string name="ring_frequencies">Frecuencias · %1$s Hz</string>
+    <string name="ring_seconds">Midiendo… %1$d s</string>
+    <string name="ring_no_tone">Sin tono estable. Se conservan los ajustes anteriores.</string>
+    <string name="ring_preview">Compara el audio durante 30 segundos</string>
+    <string name="ring_preview_done">Escucha finalizada</string>
+    <string name="ring_stop_preview">Detener escucha</string>
+    <string name="ring_tune_failed">No se pudo medir el audio. Vuelve a intentarlo con el portero activo.</string>
 </resources>

@@ -16,6 +16,19 @@ final class RingAudio extends RingSocket {
     private final Consumer<Boolean> state;
     private final Consumer<Boolean> enhancement;
     private boolean improve;
+    private RingProfile profile = RingProfile.DEFAULT;
+    private Consumer<JSONObject> calibration;
+
+    void configure(RingProfile settings, Consumer<JSONObject> observer) {
+        profile = settings;
+        calibration = observer;
+        if (started && !closed) page.evaluateJavascript(profile.script(),null);
+    }
+
+    void compare(boolean original) {
+        if (started && !closed && calibration != null)
+            page.evaluateJavascript("receiver?.compare("+original+")",null);
+    }
     private final String camera;
     private final ArrayList<JSONObject> pending = new ArrayList<>();
     private WebSocket socket;
@@ -66,7 +79,7 @@ final class RingAudio extends RingSocket {
         });
         page.setWebChromeClient(new WebChromeClient() {
             @Override public void onPermissionRequest(PermissionRequest request) {
-                if (!closed && started && android.net.Uri.parse(ORIGIN).buildUpon().path("").build().equals(request.getOrigin().buildUpon().path("").build())
+                if (calibration == null && !closed && started && android.net.Uri.parse(ORIGIN).buildUpon().path("").build().equals(request.getOrigin().buildUpon().path("").build())
                         && java.util.Arrays.asList(request.getResources()).contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                     request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
                 else request.deny();
@@ -89,7 +102,7 @@ final class RingAudio extends RingSocket {
     private void start() {
         if (!closed && loaded && authenticated && !started) {
             started = true;
-            page.evaluateJavascript("improveVoice("+improve+");start()",null);
+            page.evaluateJavascript(profile.script()+"improveVoice("+improve+");start("+(calibration!=null)+")",null);
         }
     }
 
@@ -98,6 +111,7 @@ final class RingAudio extends RingSocket {
         try {
             var msg = new JSONObject(json);
             switch (msg.getString("type")) {
+                case "countdown","measured" -> { if (calibration != null) calibration.accept(msg); }
                 case "plain" -> { if (improve) enhancement.accept(false); }
                 case "enhanced" -> { if (improve) enhancement.accept(true); }
                 case "connected" -> state.accept(true);

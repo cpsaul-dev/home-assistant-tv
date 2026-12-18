@@ -19,7 +19,39 @@ function improveVoice(value) {
     if (receiver) receiver.apply();
 }
 
-function humTracker(analyser, filters, context) {
+function calibrationWindow(report) {
+    const groups = [];
+    let frames = 0, last = -1, began;
+    return (found,time) => {
+        if (began === undefined) began = time;
+        frames++;
+        for (const p of found) {
+            if (p.voiced) continue;
+            let g = groups.find(g=>Math.abs(g.hz-p.frequency)<1.2);
+            if (!g) {
+                g = {hz:p.frequency,count:0,level:p.db};
+                groups.push(g);
+            }
+            if (g.frame === frames || Math.abs(g.level-p.db)>6) continue;
+            g.frame = frames;
+            g.hz += (p.frequency-g.hz)/++g.count;
+            g.level += (p.db-g.level)/g.count;
+        }
+        const left = Math.max(0,Math.ceil(5-(time-began)));
+        if (left !== last) {
+            last = left;
+            if (left) report("countdown",left);
+            else {
+                const hz = groups.filter(g=>g.count>=Math.max(10,frames*0.6))
+                    .sort((a,b)=>b.level-a.level).slice(0,6).map(g=>Math.round(g.hz*10)/10);
+                report("measured",hz);
+            }
+        }
+        return !left;
+    };
+}
+
+function humTracker(analyser, filters, context, profile={level:1,hz:[]}, measure=null) {
     const bins = new Float32Array(analyser.frequencyBinCount);
     const hz = context.sampleRate / analyser.fftSize;
     const end = Math.min(bins.length-9,Math.ceil(8000/hz));
@@ -35,12 +67,14 @@ function humTracker(analyser, filters, context) {
             const floor = Math.max(-100,
                 Math.min(Math.max(bins[k-5],bins[k-4]),Math.max(bins[k-8],bins[k-7])),
                 Math.min(Math.max(bins[k+4],bins[k+5]),Math.max(bins[k+7],bins[k+8])));
-            if (db-floor < 13) continue;
+            if (db-floor < 8) continue;
             // Interpolate the spectral maximum between FFT bins in log magnitude.
             const left = Math.max(-140,bins[k-1])-db;
             const right = Math.max(-140,bins[k+1])-db;
             const frequency = (k+0.5*(left-right)/(left+right))*hz;
-            if (frequency >= 30 && frequency <= 8000) found.push({frequency,db});
+            const known = profile.hz.some(f=>Math.abs(f-frequency)<1.5);
+            if (db-floor < (known ? 8 : measure ? 10 : 13)) continue;
+            if (frequency >= 30 && frequency <= 8000) found.push({frequency,db,known});
         }
         return found.sort((a,b)=>b.db-a.db).slice(0,24);
     }
@@ -65,6 +99,7 @@ function humTracker(analyser, filters, context) {
         const now = context.currentTime;
         const found = peaks();
         protectVowels(found);
+        if (measure && measure(found,now)) measure = null;
         for (const t of tracks) t.seen = false;
         for (const p of found) {
             let t = tracks.find(t => Math.abs(t.frequency-p.frequency) < 1);
@@ -78,19 +113,23 @@ function humTracker(analyser, filters, context) {
             t.clear = p.voiced ? Math.max(0,t.clear-1) : Math.min(5,t.clear+1);
             t.frequency += (p.frequency-t.frequency)*0.2;
             t.db += (p.db-t.db)*0.2;
-            if (!t.slot && t.hits >= 7 && t.clear >= 3 && !p.voiced) {
+            if (!t.slot && t.hits >= (p.known ? 3 : 7) && t.clear >= 3 && !p.voiced) {
                 const slot = slots.find(s => !s.busy && s.freeAt <= now);
                 if (!slot) continue;
                 slot.busy = true;
                 t.slot = slot;
                 slot.filter.frequency.value = t.frequency;
-                slot.filter.Q.value = t.frequency/2.5;
-                slot.filter.gain.setTargetAtTime(-20,now,0.06);
+                t.depth = -1;
             } else if (t.slot) {
                 t.slot.filter.frequency.setTargetAtTime(t.frequency,now,0.15);
             }
         }
         for (const t of tracks) {
+            if (t.slot && t.depth !== profile.level) {
+                t.depth = profile.level;
+                t.slot.filter.Q.value = t.frequency/[1.5,2.5,4][t.depth];
+                t.slot.filter.gain.setTargetAtTime([-12,-20,-28][t.depth],now,0.06);
+            }
             if (!t.seen) t.hits = Math.max(0,t.hits-2);
             if (t.slot && (t.hits < 3 || !t.clear)) {
                 t.slot.filter.gain.setTargetAtTime(0,now,0.06);
@@ -103,6 +142,12 @@ function humTracker(analyser, filters, context) {
     };
 }
 
+const profile = {hz:[],level:1};
+let tuning = false;
+function configureVoice(hz,level) {
+    profile.hz = hz;
+    profile.level = level;
+}
 function incomingAudio(track) {
     const stream = new MediaStream([track]);
     let graph, timer, watchdog;
@@ -152,23 +197,39 @@ function incomingAudio(track) {
             level.attack.value = 0.008;
             level.release.value = 0.2;
             last.connect(level);
-            const tick = humTracker(analyser,filters,ctx);
+            const measure = tuning ? calibrationWindow((type,data)=>{
+                if (type === "measured" && data.length) profile.hz = data;
+                send(type,data);
+            }) : null;
+            const tick = humTracker(analyser,filters,ctx,profile,measure);
             watchdog = setTimeout(fallback,2000);
             ctx.resume().then(() => {
                 if (graph !== ctx) return;
                 clearTimeout(watchdog);
                 if (ctx.state !== "running") return fallback();
-                level.connect(ctx.destination);
+                const output = ctx.createGain();
+                level.connect(output);
+                output.connect(ctx.destination);
+                ctx.compare = original => {
+                    output.gain.value = original ? 0 : 1;
+                    audio.muted = !original;
+                };
                 audio.muted = true;
                 ctx.onstatechange = () => { if (ctx.state !== "running") fallback(); };
-                timer = setInterval(tick,250);
+                timer = setInterval(()=>{
+                    if (pc.connectionState === "connected" && !track.muted) tick();
+                },250);
                 send("enhanced");
             }).catch(fallback);
         } catch { direct(); send("plain"); }
     }
     audio.play().catch(failed);
     apply();
-    return {apply,close:direct};
+    return {apply,close:direct,compare(original) {
+        if (!graph) return;
+        // Switching output leaves the same analyser and tone history running.
+        graph.compare(original);
+    }};
 }
 
 pc.ontrack = e => {
@@ -176,12 +237,17 @@ pc.ontrack = e => {
     receiver?.close();
     receiver = incomingAudio(e.track);
 };
-async function start() {
+async function start(listenOnly=false) {
+    tuning = listenOnly;
     try {
-        const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
-        mic = stream.getAudioTracks()[0];
-        mic.onended = failed;
-        pc.addTransceiver(mic,{direction:"sendrecv",streams:[stream]});
+        if (tuning) {
+            pc.addTransceiver("audio",{direction:"recvonly"});
+        } else {
+            const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true},video:false});
+            mic = stream.getAudioTracks()[0];
+            mic.onended = failed;
+            pc.addTransceiver(mic,{direction:"sendrecv",streams:[stream]});
+        }
         const offer = await pc.createOffer();
         send("offer",offer.sdp);
         await pc.setLocalDescription(offer);

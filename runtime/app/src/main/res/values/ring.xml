@@ -31,4 +31,26 @@
     <string name="ring_voice_on">Enhance voice · On</string>
     <string name="ring_voice_off">Enhance voice · Off</string>
     <string name="ring_voice_unavailable">Original audio · Enhancement unavailable</string>
+    <string name="ring_card_settings">Card settings</string>
+    <string name="ring_tune">Adjust audio</string>
+    <string name="ring_tune_hint">Stay quiet for 5 seconds. Only the intercom is heard. Saving turns on Enhance voice on this phone.</string>
+    <string name="ring_measure">Calibrate interference</string>
+    <string name="ring_strength">Hum reduction</string>
+    <string name="ring_soft">Gentle</string>
+    <string name="ring_normal">Normal</string>
+    <string name="ring_strong">Strong</string>
+    <string name="ring_original">Listen to original</string>
+    <string name="ring_filtered">Listen with filter</string>
+    <string name="ring_store">Save calibration</string>
+    <string name="ring_saved">Calibration saved</string>
+    <string name="ring_reset">Reset settings</string>
+    <string name="ring_reset_hint">Save to return to automatic mode</string>
+    <string name="ring_automatic">Automatic detection</string>
+    <string name="ring_frequencies">Frequencies · %1$s Hz</string>
+    <string name="ring_seconds">Measuring… %1$d s</string>
+    <string name="ring_no_tone">No steady tone. Previous settings kept.</string>
+    <string name="ring_preview">Compare audio for 30 seconds</string>
+    <string name="ring_preview_done">Preview ended</string>
+    <string name="ring_stop_preview">Stop listening</string>
+    <string name="ring_tune_failed">Could not measure audio. Try again when the intercom is active.</string>
 </resources>

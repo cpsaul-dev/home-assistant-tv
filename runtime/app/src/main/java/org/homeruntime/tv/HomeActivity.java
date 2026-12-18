@@ -3468,7 +3468,14 @@ public class HomeActivity extends ComponentActivity {
         String key = cardActionKey(device);
         Runnable back = this::showHome;
         backAction = back;
-        var panel = new NordicPanel(this, title, true);
+        boolean audio = device.ring() != null && device.ring().camera().isEmpty();
+        var panel = new NordicPanel(this, audio ? R.string.ring_card_settings : title, true);
+        if (audio) {
+            panel.action(R.string.ring_tune, v -> {
+                if (scope.equals(dashboardScope())) RingTuneActivity.show(this,device.id());
+            });
+            panel.status().setText(R.string.card_quick_action);
+        }
         panel.status().setText(R.string.card_quick_description);
         var selected = CardQuickAction.saved(settings.getString(key, CardQuickAction.MENU.name()));
         var choices = new LinearLayout(this);

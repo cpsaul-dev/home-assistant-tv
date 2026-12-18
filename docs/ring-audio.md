@@ -21,3 +21,11 @@ Durante la conversación, «Mejorar voz» aparece debajo de la salida de sonido 
 La página local de WebRTC analiza el espectro entrante cuatro veces por segundo. Busca máximos entre 30 Hz y 8 kHz, estima su frecuencia entre los puntos de la FFT y exige al menos siete lecturas estables. Descarta grupos de armónicos compatibles con vocales, incluso con fundamental ausente. Asigna hasta seis filtros estrechos a los tonos confirmados. Un tono de voz sostenido que parezca una interferencia o que coincida con ella puede verse afectado. Usa el botón para comparar con el audio directo. Las bandas se liberan de forma gradual cuando desaparece el tono. También reduce graves, suaviza agudos y comprime picos de volumen. El detector no conserva grabaciones ni transmite mediciones. La pista de micrófono, la acción de apertura y los permisos se mantienen separados.
 
 La prueba reproducible del detector se ejecuta con `node --test runtime/app/src/test/js/ring-voice.test.mjs`.
+
+## Calibración del interfono · 0.3.87
+
+En el móvil abre Interfono → Configuración de la tarjeta → Ajustar audio. Con el zumbido presente, pulsa «Calibrar interferencia» y evita hablar durante los cinco segundos de medición. La sesión solicita únicamente recepción de audio al portero. Se muestran hasta seis frecuencias en Hz si la señal es estable. Cuando no se encuentra ninguna se mantiene el ajuste anterior.
+
+Compara el sonido original con el filtrado durante los 30 segundos de escucha. Prueba Suave, Normal o Intensa y pulsa «Guardar calibración». El móvil guarda el nivel y las frecuencias por conexión y timbre. Guardar activa Mejorar voz. Para deshacerlo, pulsa «Restablecer ajustes» y luego «Guardar calibración».
+
+Los tonos guardados necesitan tres lecturas coincidentes antes de atenuarse. Los tonos nuevos se siguen detectando automáticamente. Un detector de tonos no separa por completo la voz de cualquier ruido. Reduce la intensidad si el habla se oye artificial.

@@ -24,7 +24,7 @@ for (const rate of [44100,48000,96000]) {
     });
 }
 
-function detector(rate) {
+function detector(rate, profile, measure) {
     const fftSize = rate > 56000 ? 32768 : 16384;
     let peaks = [];
     const analyser = {fftSize,frequencyBinCount:fftSize/2,getFloatFrequencyData(bins) {
@@ -38,12 +38,13 @@ function detector(rate) {
     const param = () => ({value:0,setTargetAtTime(db){this.value=db;}});
     const filters = Array.from({length:6},()=>({frequency:param(),gain:param(),Q:param()}));
     const clock = {sampleRate:rate,currentTime:0};
-    const tick = tracker(analyser,filters,clock);
+    const tick = tracker(analyser,filters,clock,profile,measure);
     return {
         advance(tones,n) {
             peaks=tones;
             for(let i=0;i<n;i++) {clock.currentTime+=0.25;tick();}
         },
+        depth:()=>filters.map(f=>f.gain.value).filter(db=>db<0),
         active:()=>filters.filter(f=>f.gain.value<0).map(f=>f.frequency.value).sort((a,b)=>a-b)
     };
 }
@@ -78,4 +79,40 @@ test("Unavailable audio engine keeps the original track and leaves the microphon
     assert.equal(audio.muted,false);
     assert.deepEqual(signals,["plain"]);
     output.close();
+});
+
+const windowFor = runInNewContext(page.slice(page.indexOf("function calibrationWindow"),page.indexOf("function humTracker"))+"\ncalibrationWindow");
+test("Five second measurement keeps only stable unvoiced peaks",()=>{
+    const reports=[];
+    const measure = windowFor((type,data)=>reports.push([type,data]));
+    const {advance} = detector(48000,undefined,measure);
+    advance([137.4,923.7,210,420,630,840,1120],6);
+    advance([137.4,923.7,210,420,630,840],14);
+    assert.deepEqual(reports.map(r=>r[1]),[5,4,3,2,1]);
+    advance([137.4,923.7],5);
+    assert.equal(reports.length,6);
+    assert.equal(reports[5][0],"measured");
+    assert.deepEqual(Array.from(reports[5][1]).sort((a,b)=>a-b),[137.4,923.7]);
+});
+test("Silence yields no new calibration",()=>{
+    let result;
+    const measure = windowFor((type,data)=>{if(type==="measured")result=data;});
+    detector(48000,undefined,measure).advance([],21);
+    assert.equal(result.length,0);
+});
+test("Stored tone requires a match and responds to strength during preview",()=>{
+    const profile={level:0,hz:[137.4]};
+    const {advance,depth}=detector(48000,profile);
+    advance([],4);
+    assert.deepEqual(depth(),[]);
+    advance([137.6,611],3);
+    assert.deepEqual(depth(),[-12]);
+    profile.level=1;
+    advance([137.6],1);
+    assert.deepEqual(depth(),[-20]);
+    profile.level=2;
+    advance([137.6],1);
+    assert.deepEqual(depth(),[-28]);
+    advance([],6);
+    assert.deepEqual(depth(),[]);
 });

@@ -14,3 +14,5 @@ Ring agrupa las entidades de una misma entrada del registro de Home Assistant. L
 En las luces sin RGB, la ficha da prioridad al encendido y muestra el brillo directamente si la entidad lo admite. El icono de estado va junto a su texto. La pista y el tirador aparecen desde el primer fotograma de la ficha. El ajuste se envía al soltar. Las luces con capacidad de temperatura pueden ajustarla desde la misma ficha.
 
 En Mi Kettle, los preajustes de temperatura son botones con icono, grados y uso. Resalta la selección y deshabilita las temperaturas que la entidad no admite. Con poco ancho o letra ampliada, usa dos filas. El control de duración conserva su deslizador.
+
+En teléfono, Interfono → Configuración de la tarjeta agrupa Ajustar audio y Acción rápida. La medición solo se inicia al pulsar Calibrar interferencia. Durante la escucha se puede detener, comparar el original y el filtrado, elegir la intensidad y guardar o restablecer. Se reutilizan el panel crema y los controles seleccionables de Hogar. La calibración no ofrece acciones de apertura del portal.

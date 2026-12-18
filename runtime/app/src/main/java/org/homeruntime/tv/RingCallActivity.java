@@ -23,7 +23,7 @@ public final class RingCallActivity extends Activity {
     private int oldMode;
     private boolean oldSpeaker, muted, connected, incoming, resumed, opening;
     private TextView status;
-    private static final String VOICE = "ring_improve_voice";
+    static final String VOICE = "ring_improve_voice";
     private Button improve;
     private Button listen, toggle, mute, speaker, door, hang;
     private final Runnable timeout = () -> end(R.string.ring_failed);
@@ -164,6 +164,7 @@ public final class RingCallActivity extends Activity {
         });
         render();
         main.postDelayed(timeout,35000);
+        audio.configure(RingProfile.read(prefs,scope,line.event()),null);
         try { audio.connect(server,worker); }
         catch (Exception unavailable) { end(R.string.ring_failed); }
     }
