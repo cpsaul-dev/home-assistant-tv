@@ -784,3 +784,14 @@ Referencia de llamada 0.3.84. Emulador de teléfono API 37, 1080 × 2400, inglé
 - **Pasa** · Home Assistant Core 2026.12.2 y ntfy real en contenedor ARM64 aislado, con cuenta y entidad de prueba. Verificar vinculación, eventos antiguos, movimiento, timbrazo, duplicado, aislamiento entre cuentas y desvinculación.
 - **Pasa** · Android API 37 en emulador con Home Assistant simulado por HTTPS. Antes de la prueba se observa RingWatch. Al confirmar la referencia por ntfy solo queda HomePush. Con pantalla apagada, dos envíos del mismo timbrazo producen un único aviso de llamada con Contestar y Rechazar. Rechazar lo cierra.
 - **Bloqueado** · Falta timbre físico, comprobación del audio en una llamada real, entrega por Google y batería del Honor. No se realizó ninguna apertura de puerta.
+
+### Hogar 0.3.97 · Aviso al acercarme
+
+La ficha de permisos conserva los controles de calibración, prueba y desactivación. DoorProximitySetup reutiliza el texto de estado para indicar pausa y tiempos locales en español e inglés.
+
+| Criterio observable | Prueba | Resultado | Evidencia |
+| --- | --- | --- | --- |
+| Visitas seguidas | Alejarse y regresar en menos de un minuto sin avisos duplicados durante una visita | Pasa en JVM | DoorApproachTest y DoorRulesTest |
+| Continuidad | Mantener una búsqueda si mejora la señal y hay marcha, con una única ampliación limitada | Pasa en JVM | DoorRulesTest, DoorWalkWindowTest |
+| Asociación | Distinguir disparadores activos de otra cerradura, de una etiqueta o deshabilitados | Pasa en JVM | DoorRulesTest |
+| Android y servidor real | Pantalla bloqueada y desbloqueada, medir latencia, cancelar huella, comprobar pausa tras borrar en servidor y revisar texto con fuente ampliada | Bloqueado | Sin Honor ni sesión de Home Assistant accesible. Las simulaciones de reglas no validan la radio ni la interfaz física. |

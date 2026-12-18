@@ -20,7 +20,7 @@ public final class DoorApproachTest {
         assertEquals(second, second.sample(12500, -72, -63));
     }
 
-    @Test public void toleratesSmallDropsAndDebouncesASecondVisit() {
+    @Test public void toleratesSmallDropsAndRearmsOnDeparture() {
         var near = DoorApproach.EMPTY.sample(1000, -60, -63).sample(2000, -61, -63);
         assertTrue(near.sample(3000, -70, -63).near());
         var firstWeak = near.sample(3000, -72, -63);
@@ -31,7 +31,7 @@ public final class DoorApproachTest {
         assertFalse(near.fresh(17_001));
         assertFalse(near.fresh(1000));
         var soon = away.sample(4000, -60, -63).sample(5000, -61, -63);
-        assertEquals(2000, soon.lastNotice());
+        assertEquals(soon.lastReading(), soon.lastNotice());
         var leftAgain = soon.sample(6000, -72, -63).sample(7000, -73, -63);
         var returned = leftAgain.sample(64000, -60, -63).sample(65000, -60, -63);
         assertEquals(65000, returned.lastNotice());
@@ -58,12 +58,12 @@ public final class DoorApproachTest {
         assertEquals(66_000, returned.sample(67_000, -40, -42).lastNotice());
     }
 
-    @Test public void stalePresenceDoesNotBypassThrottleOrThreshold() {
+    @Test public void stalePresenceRequiresNewEvidence() {
         var near = DoorApproach.EMPTY.sample(1000, -40, -42).sample(2000, -41, -42);
         var soon = near.sample(25_000, -40, -42).sample(26_000, -42, -42);
-        assertEquals(2000, soon.lastNotice());
+        assertEquals(soon.lastReading(), soon.lastNotice());
         var weak = soon.sample(90_000, -43, -42).sample(91_000, -43, -42);
         assertFalse(weak.fresh(91_000));
-        assertEquals(2000, weak.lastNotice());
+        assertEquals(26000, weak.lastNotice());
     }
 }

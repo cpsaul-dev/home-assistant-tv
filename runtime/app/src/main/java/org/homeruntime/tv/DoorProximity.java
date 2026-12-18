@@ -36,6 +36,7 @@ public final class DoorProximity extends BroadcastReceiver {
     private static final int NOTICE = 42;
     private static final int SCANNER = 43;
     private static boolean scanRegistered;
+    private static int lastSignal;
     private static final DoorScanSession<ScanCallback> stepScan = new DoorScanSession<>();
     private static final long NOTICE_TIMEOUT_MS = 60_000;
     private static final Handler NOTICE_HANDLER = new Handler(Looper.getMainLooper());
@@ -112,6 +113,7 @@ public final class DoorProximity extends BroadcastReceiver {
         var scanner = backgroundPermission(context) ? scanner(context.getApplicationContext()) : null;
         if (!DoorArrival.active(context) || configured == null || scanner == null) return false;
         if (scanRegistered) return true;
+        lastSignal = 0;
         try {
             var filter = new ScanFilter.Builder().setDeviceAddress(configured.address()).build();
             var options = new ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build();
@@ -170,6 +172,7 @@ public final class DoorProximity extends BroadcastReceiver {
     }
 
     static void disable(Context context) {
+        DoorRules.reset(context);
         DoorArrival.disable(context);
         preferences(context).edit().clear().apply();
     }
@@ -268,21 +271,25 @@ public final class DoorProximity extends BroadcastReceiver {
             if (device == null || !binding.address().equals(device.getAddress())) continue;
             long time = reading.getTimestampNanos() / 1_000_000;
             if (time < started || time > now || now - time > DoorApproach.FRESH_MS) continue;
-            approach = approach.sample(time, reading.getRssi(), binding.threshold());
+            if (time <= approach.lastReading() || reading.getRssi() >= 0) continue;
+            if (DoorWalkWindow.approaching(lastSignal, reading.getRssi(), binding.threshold())) {
+                DoorArrival.approaching(context, time);
+            }
+            lastSignal = reading.getRssi();
+            DoorTiming.reading(time);
+            approach = approach.sample(time, lastSignal, binding.threshold());
         }
         if (approach.equals(prior)) return;
         if (prior.lastReading() < started) android.util.Log.i(DoorArrival.LOG, "lock_reading");
         if (approach.strongReadings() == 1 && prior.strongReadings() != 1) {
             android.util.Log.i(DoorArrival.LOG, "threshold_reached");
         }
-        if (approach.near() && !prior.near() && approach.lastNotice() == prior.lastNotice()) {
-            android.util.Log.i(DoorArrival.LOG, "notice_cooldown");
-        }
         settings.edit().putLong("reading", approach.lastReading()).putInt("strong", approach.strongReadings())
                 .putInt("weak", approach.weakReadings()).putLong("last_strong", approach.lastStrong())
                 .putBoolean("near", approach.near()).putLong("notice", approach.lastNotice()).apply();
         if (!approach.near() && prior.near()) cancelNotice(context);
-        if (approach.near() && approach.lastNotice() != prior.lastNotice()) notifyNear(context, binding);
+        if (approach.fresh(now) && approach.lastNotice() != prior.lastNotice()
+                && DoorArrival.walked(context, now)) notifyNear(context, binding);
     }
 
     @SuppressWarnings("deprecation")
@@ -337,6 +344,7 @@ public final class DoorProximity extends BroadcastReceiver {
                 .setTimeoutAfter(NOTICE_TIMEOUT_MS)
                 .setAutoCancel(true)
                 .build());
+        DoorTiming.posted(SystemClock.elapsedRealtime());
         android.util.Log.i(DoorArrival.LOG, "notice_posted");
         var app = context.getApplicationContext();
         NOTICE_HANDLER.postDelayed(() -> expireNotice(app, nonce), DoorApproach.FRESH_MS);
@@ -384,7 +392,8 @@ public final class DoorProximity extends BroadcastReceiver {
 
     record Presence(Binding binding, long reading) {
         boolean valid(Context context) {
-            return eligible(context, binding) && recent(reading, SystemClock.elapsedRealtime());
+            long now = SystemClock.elapsedRealtime();
+            return eligible(context, binding) && DoorArrival.walked(context, now) && recent(reading, now);
         }
 
         static boolean recent(long reading, long now) {

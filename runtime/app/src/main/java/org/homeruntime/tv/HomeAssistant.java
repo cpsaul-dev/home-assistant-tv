@@ -1087,8 +1087,20 @@ final class HomeAssistant {
                 .put("walking_detected", true).put("ble_nearby", true).put("biometric_confirmed", true);
     }
 
-    void confirmAutomationProximity(String id) throws IOException, org.json.JSONException {
-        request("/api/events/" + DoorProximity.AUTOMATION_EVENT, confirmedProximityData(id).toString(), 16384);
+    void confirmAutomationProximity(android.content.Context context, DoorProximity.Presence presence,
+                                    java.util.function.BooleanSupplier foreground) throws IOException, org.json.JSONException {
+        if (!"https".equalsIgnoreCase(server.getScheme())) throw new IOException("HTTPS required");
+        var lock = presence.binding();
+        long now = android.os.SystemClock.elapsedRealtime();
+        boolean walked = DoorArrival.walked(context, now);
+        boolean inside = DoorArrival.inside(context);
+        boolean near = DoorProximity.Presence.recent(presence.reading(), now);
+        if (!walked || !inside || !near || !presence.valid(context)) throw new IOException("Expired presence");
+        var data = new JSONObject().put("entity_id", lock.id()).put("arrival_zone", "zone.home")
+                .put("walking_detected", walked).put("ble_nearby", near).put("biometric_confirmed", true);
+        requestBytes("/api/events/" + DoorProximity.AUTOMATION_EVENT, data.toString(), 16384, "POST",
+                () -> foreground.getAsBoolean() && presence.valid(context)
+                        && DoorProximity.usesAutomation(context, lock));
     }
 
     int leaveHomeZone(String requestId) throws IOException, org.json.JSONException {
@@ -1220,6 +1232,11 @@ final class HomeAssistant {
     }
 
     private byte[] requestBytes(String path, String body, int maxBytes, String method) throws IOException {
+        return requestBytes(path, body, maxBytes, method, null);
+    }
+
+    private byte[] requestBytes(String path, String body, int maxBytes, String method,
+                                java.util.function.BooleanSupplier valid) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -1236,7 +1253,12 @@ final class HomeAssistant {
             if (body != null) {
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/json");
+                if (valid != null) {
+                    if (!valid.getAsBoolean()) throw new IOException("Expired confirmation");
+                    connection.setFixedLengthStreamingMode(body.getBytes(StandardCharsets.UTF_8).length);
+                }
                 try (var stream = connection.getOutputStream()) {
+                    if (valid != null && !valid.getAsBoolean()) throw new IOException("Expired confirmation");
                     stream.write(body.getBytes(StandardCharsets.UTF_8));
                 }
             }

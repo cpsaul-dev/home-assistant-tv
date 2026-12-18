@@ -54,7 +54,8 @@ final class DoorProximitySetup {
         panel.status().setText(R.string.door_proximity_setup);
         var binding = DoorProximity.binding(activity);
         if (binding != null && binding.scope().equals(scope) && binding.id().equals(device.id())) {
-            int state = !DoorProximity.backgroundPermission(activity) ? R.string.door_proximity_permissions
+            int state = DoorRules.paused(activity) ? R.string.door_rule_paused
+                    : !DoorProximity.backgroundPermission(activity) ? R.string.door_proximity_permissions
                     : !DoorMotion.allowed(activity) ? R.string.door_motion_permission
                     : DoorProximity.scanner(activity) == null ? R.string.door_proximity_bluetooth_needed
                     : !notificationsAllowed() ? R.string.door_proximity_notifications_off
@@ -67,6 +68,8 @@ final class DoorProximitySetup {
                     : DoorProximity.hasRecentReading(activity) ? R.string.door_proximity_not_near
                     : R.string.door_proximity_waiting;
             panel.status().setText(state);
+            String timing = DoorTiming.summary(activity);
+            if (!timing.isEmpty()) panel.status().setText(timing);
             if (state == R.string.door_motion_permission) {
                 panel.action(R.string.door_motion_allow, view -> requestMotion(() -> show(device, scope, back)));
             }

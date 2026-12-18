@@ -156,8 +156,12 @@ public final class HomeZoneAlerts extends JobService {
         if (scheduler == null) return;
         var extras = new PersistableBundle();
         extras.putString("request", id);
-        scheduler.schedule(new JobInfo.Builder(job, new ComponentName(context, HomeZoneAlerts.class))
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExtras(extras).build());
+        var request = new JobInfo.Builder(job, new ComponentName(context, HomeZoneAlerts.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExtras(extras);
+        if (android.os.Build.VERSION.SDK_INT >= 31 && (job == ARRIVAL || job == DEPARTURE)) {
+            request.setExpedited(true);
+        }
+        scheduler.schedule(request.build());
     }
 
     public static final class Signals extends BroadcastReceiver {

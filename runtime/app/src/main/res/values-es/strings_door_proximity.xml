@@ -62,4 +62,6 @@
     <string name="door_motion_allow">Permitir actividad física</string>
     <string name="door_motion_unavailable">Android no pudo activar la detección de pasos. Comprueba los servicios de Google Play y vuelve a intentarlo.</string>
     <string name="automation_proximity_details">Hogar envía el evento tras detectar que estás cerca de la cerradura y confirmar la huella. Home Assistant evalúa las condiciones antes de ejecutar la acción.</string>
+    <string name="door_rule_paused">Aviso en pausa. No hay una automatización de proximidad activa para esta cerradura.</string>
+    <string name="door_timing">Última búsqueda (ms) · Paso a búsqueda %1$d · Primera señal %2$s · Señal a aviso %3$s</string>
 </resources>

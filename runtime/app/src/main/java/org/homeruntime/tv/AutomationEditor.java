@@ -304,7 +304,10 @@ final class AutomationEditor {
                 view.setEnabled(false);
                 task(status, () -> {
                     assistant.setAutomationEnabled(entry.id(), enable);
-                    return this::show;
+                    return () -> {
+                        DoorRules.refresh(activity, assistant, activity.dashboardScope(), true);
+                        show();
+                    };
                 }, R.string.automation_write_error, (Button) view);
             });
         }
@@ -675,6 +678,7 @@ final class AutomationEditor {
             return () -> {
                 lastSavedId = id;
                 after.run();
+                DoorRules.refresh(activity, assistant, activity.dashboardScope(), true);
             };
         }, R.string.automation_write_error, button);
     }

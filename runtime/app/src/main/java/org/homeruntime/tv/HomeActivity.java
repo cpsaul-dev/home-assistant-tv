@@ -281,6 +281,7 @@ public class HomeActivity extends ComponentActivity {
         if (binding != null && !binding.scope().equals(dashboardScope())) {
             DoorProximity.disable(this);
         } else if (binding != null) {
+            DoorRules.refresh(this, assistant, dashboardScope(), false);
             refreshDoorArrival();
             DoorProximity.resumeScan(this);
             DoorArrival.resolveUnknownZone(this);
@@ -323,7 +324,8 @@ public class HomeActivity extends ComponentActivity {
                             return;
                         }
                         try {
-                            connection.confirmAutomationProximity(selected.id());
+                            connection.confirmAutomationProximity(this, presence,
+                                    () -> homeResumed && assistant == connection && selected.scope().equals(dashboardScope()));
                         } catch (java.io.IOException | org.json.JSONException failure) {
                             runOnUiThread(() -> {
                                 if (sameOpening(connection, selected.scope())) {

@@ -62,4 +62,6 @@
     <string name="door_motion_allow">Allow physical activity</string>
     <string name="door_motion_unavailable">Android could not start walking detection. Check Google Play services and try again.</string>
     <string name="automation_proximity_details">Hogar sends the event after detecting proximity to the lock and confirming biometrics. Home Assistant checks the conditions before running the action.</string>
+    <string name="door_rule_paused">Alert paused. No active proximity automation for this lock.</string>
+    <string name="door_timing">Last scan (ms) · Step to scan %1$d · First signal %2$s · Signal to alert %3$s</string>
 </resources>

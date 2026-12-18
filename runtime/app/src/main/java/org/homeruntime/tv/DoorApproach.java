@@ -6,7 +6,7 @@ record DoorApproach(long lastReading, int strongReadings, int weakReadings,
     static final DoorApproach EMPTY = new DoorApproach(0, 0, 0, 0, false, 0);
     static final long FRESH_MS = 15_000;
     private static final long SAMPLE_GAP_MS = 8_000;
-    private static final long NOTICE_INTERVAL_MS = 60_000;
+
 
     boolean fresh(long now) {
         return near && lastStrong > 0 && now >= lastStrong && now - lastStrong <= FRESH_MS;
@@ -26,7 +26,7 @@ record DoorApproach(long lastReading, int strongReadings, int weakReadings,
         if (rssi >= threshold) {
             strong = continuous ? Math.min(strongReadings + 1, 2) : 1;
             if (strong == 2) {
-                if (!stillNear && (notice == 0 || now - notice >= NOTICE_INTERVAL_MS)) notice = now;
+                if (!stillNear) notice = now;
                 stillNear = true;
                 confirmed = now;
             } else if (fresh(now)) confirmed = now;

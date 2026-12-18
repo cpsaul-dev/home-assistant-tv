@@ -119,6 +119,7 @@ final class DoorArrival {
     }
 
     static boolean inside(Context context) {
+        if (DoorRules.paused(context)) return false;
         var manager = context.getSystemService(LocationManager.class);
         return preferences(context).getBoolean("inside", false) && DoorProximity.backgroundPermission(context)
                 && manager != null && manager.isLocationEnabled();
@@ -131,7 +132,8 @@ final class DoorArrival {
     static boolean active(Context context) {
         long started = pulseStarted(context);
         long now = SystemClock.elapsedRealtime();
-        return inside(context) && DoorMotion.allowed(context) && DoorWalkWindow.scanning(started, now);
+        return inside(context) && DoorMotion.allowed(context) && (DoorWalkWindow.scanning(started, now)
+                || (started > 0 && started <= now && now < preferences(context).getLong("extended_until", 0)));
     }
 
     static void transition(Context context, boolean entering) {
@@ -157,6 +159,7 @@ final class DoorArrival {
         long now = SystemClock.elapsedRealtime();
         if (!DoorWalkWindow.accepts(sample, settings.getLong("last_motion", 0), now)) return;
         settings.edit().putLong("last_motion", sample).apply();
+        if (walking) settings.edit().putLong("step", sample).apply();
         if (!walking) {
             long delay = DoorWalkWindow.stopDelay(pulseStarted(context), now);
             if (delay == 0) stopPulse(context);
@@ -172,24 +175,48 @@ final class DoorArrival {
         if (!DoorWalkWindow.canStart(pulseStarted(context), settings.getLong("stopped", 0), now)) return;
         if (DoorProximity.scanner(context) == null) return;
 
-        settings.edit().putLong("started", now).apply();
+        settings.edit().putLong("started", now).remove("extended_until").remove("approaching").apply();
+        DoorTiming.start(sample, now);
         if (!DoorProximity.ensureScan(context)) {
             settings.edit().remove("started").apply();
             android.util.Log.i(LOG, "scan_unavailable");
             return;
         }
         android.util.Log.i(LOG, "scan_started");
+        scheduleExpiry(context, now + DoorWalkWindow.SCAN_MS);
+    }
+
+    private static void scheduleExpiry(Context context, long until) {
         Context app = context.getApplicationContext();
-        MAIN.postDelayed(() -> expire(app), DoorWalkWindow.SCAN_MS);
+        MAIN.postDelayed(() -> expire(app), Math.max(0, until - SystemClock.elapsedRealtime()));
         var alarm = app.getSystemService(AlarmManager.class);
         if (alarm != null) {
-            alarm.set(AlarmManager.ELAPSED_REALTIME, now + DoorWalkWindow.SCAN_MS,
+            alarm.set(AlarmManager.ELAPSED_REALTIME, until,
                     signal(context, EXPIRE, PendingIntent.FLAG_UPDATE_CURRENT));
         }
     }
 
     static void expire(Context context) {
-        if (!active(context)) stopPulse(context);
+        if (active(context)) return;
+        var settings = preferences(context);
+        long now = SystemClock.elapsedRealtime();
+        long started = pulseStarted(context);
+        long step = settings.getLong("step", 0);
+        if (inside(context) && DoorMotion.allowed(context) && step == settings.getLong("last_motion", 0)
+                && DoorWalkWindow.extend(started, now, step, settings.getLong("approaching", 0))) {
+            // Keep the existing registration and the original start time. Never chain extensions.
+            long until = started + DoorWalkWindow.SCAN_MS + DoorWalkWindow.EXTENSION_MS;
+            settings.edit().putLong("extended_until", until).apply();
+            scheduleExpiry(context, until);
+        } else stopPulse(context);
+    }
+
+    static void approaching(Context context, long sample) {
+        preferences(context).edit().putLong("approaching", sample).apply();
+    }
+
+    static boolean walked(Context context, long now) {
+        return DoorWalkWindow.recent(preferences(context).getLong("step", 0), now, DoorApproach.FRESH_MS);
     }
 
     static void stopPulse(Context context) {
@@ -231,7 +258,7 @@ final class DoorArrival {
             initialFix = null;
         }
         preferences(context).edit().remove("deadline").remove("next").remove("started")
-                .remove("last_motion").remove("stopped").apply();
+                .remove("last_motion").remove("stopped").remove("step").remove("extended_until").remove("approaching").apply();
         MAIN.removeCallbacksAndMessages(null);
         cancel(context, EXPIRE);
         cancel(context, OLD_PULSE);
