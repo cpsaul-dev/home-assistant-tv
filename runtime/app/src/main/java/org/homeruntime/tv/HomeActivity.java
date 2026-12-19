@@ -788,6 +788,7 @@ public class HomeActivity extends ComponentActivity {
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 finish();
             }).requestFocus();
+            panel.compactAction(panel.content, R.string.quick_sensors, view -> chooseQuickSensors());
             configure = null;
             panel.showQuickHome();
         } else {
@@ -1130,6 +1131,7 @@ public class HomeActivity extends ComponentActivity {
             if (group == SettingsGroup.DEVICES && isPhoneClient())
                 panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         }
+        if (isTvClient()) panel.action(R.string.quick_sensors, v -> chooseQuickSensors());
         panel.action(R.string.sentry_privacy, view -> showReportPrivacy(false));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -2996,7 +2998,9 @@ public class HomeActivity extends ComponentActivity {
                 refresh.setEnabled(true);
                 refresh.setVisibility(updated == null ? View.VISIBLE : View.GONE);
                 if (findServer != null) findServer.setVisibility(reachable ? View.GONE : View.VISIBLE);
-                long delay = updated == null ? connectionRetryMs : 20_000;
+                // Only retry rapidly while the TV panel is visible and disconnected.
+                long delay = updated == null && isTvClient() ? Math.min(5_000, connectionRetryMs)
+                        : updated == null ? connectionRetryMs : 20_000;
                 connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
                 if (homeResumed) {
                     if (updated != null && !isQuickHome() && !guideShowing
@@ -3010,6 +3014,49 @@ public class HomeActivity extends ComponentActivity {
                 }
             });
         });
+    }
+
+    private String quickSensorsKey() {
+        return "quick_sensors_" + dashboardScope();
+    }
+
+    private void chooseQuickSensors() {
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.quick_sensors, true, isQuickHome());
+        var sensors = displayedSnapshot == null ? java.util.List.<HomeAssistant.Sensor>of()
+                : visibleSensors(displayedSnapshot.sensors());
+        String key = quickSensorsKey();
+        var selected = new java.util.HashSet<>(settings.getStringSet(key, java.util.Set.of()));
+        panel.status().setText(sensors.isEmpty() ? R.string.quick_sensors_empty : R.string.quick_sensors_hint);
+        for (var sensor : sensors) {
+            var button = panel.compactAction(panel.content, 0, v -> {
+                if (!selected.add(sensor.id())) selected.remove(sensor.id());
+                updateSensorChoice((Button) v, sensor.label(), selected.contains(sensor.id()));
+            });
+            button.setTag(sensor.id());
+            updateSensorChoice(button, sensor.label(), selected.contains(sensor.id()));
+        }
+        if (!sensors.isEmpty() || !selected.isEmpty()) {
+            panel.action(R.string.quick_sensors_clear, v -> {
+                selected.clear();
+                for (int i = 0; i < sensors.size(); i++) {
+                    var item = panel.content.findViewWithTag(sensors.get(i).id());
+                    if (item instanceof Button b) updateSensorChoice(b, sensors.get(i).label(), false);
+                }
+            });
+            panel.primaryAction(R.string.save, v -> {
+                dialog.dismiss();
+                if (!key.equals(quickSensorsKey())) return;
+                settings.edit().putStringSet(key, selected).apply();
+                if (isQuickHome() && displayedSnapshot != null) renderHome(displayedSnapshot);
+            });
+        }
+        panel.action(R.string.close, v -> dialog.dismiss());
+        panel.showCompactDialog(dialog);
+    }
+
+    private void updateSensorChoice(Button button, String label, boolean chosen) {
+        button.setText(getString(chosen ? R.string.quick_sensor_yes : R.string.quick_sensor_no, label));
     }
 
     private void renderSensors(java.util.List<HomeAssistant.Sensor> sensors) {
@@ -3038,8 +3085,9 @@ public class HomeActivity extends ComponentActivity {
         Object focusedEntity = focus == null ? null : focus.getTag();
         var visibleDevices = visibleDashboardDevices(home.devices());
         if (isQuickHome()) {
+            var selected = settings.getStringSet(quickSensorsKey(), java.util.Set.of());
             renderSensors(visibleSensors(home.sensors()).stream()
-                    .filter(HomeAssistant.Sensor::environmental).collect(java.util.stream.Collectors.toList()));
+                    .filter(sensor -> selected.contains(sensor.id())).collect(java.util.stream.Collectors.toList()));
             var favorites = favoriteDevices(visibleDevices);
             var active = favorites.stream().filter(device -> !device.unavailable())
                     .collect(java.util.stream.Collectors.toList());

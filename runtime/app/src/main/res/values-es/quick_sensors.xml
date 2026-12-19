@@ -1,0 +1,8 @@
+<resources>
+    <string name="quick_sensors">Sensores de Inicio</string>
+    <string name="quick_sensors_hint">Elige qué sensores mostrar en el acceso rápido de la TV.</string>
+    <string name="quick_sensors_empty">No hay sensores disponibles ahora.</string>
+    <string name="quick_sensors_clear">Quitar selección</string>
+    <string name="quick_sensor_yes">%1$s · Visible</string>
+    <string name="quick_sensor_no">%1$s · Oculto</string>
+</resources>

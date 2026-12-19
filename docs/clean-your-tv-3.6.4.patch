@@ -1,0 +1,70 @@
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -13,8 +13,8 @@
+         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
+         minSdk 26
+         targetSdk 34
+-        versionCode 18
+-        versionName '3.6.3'
++        versionCode 19
++        versionName '3.6.4'
+     }
+ 
+     buildTypes {
+--- a/app/src/main/AndroidManifest.xml
++++ b/app/src/main/AndroidManifest.xml
+@@ -26,6 +26,7 @@
+          apps that declare a module card (docs/specs/card.md). -->
+     <queries>
+         <package android:name="org.homeruntime.tv" />
++        <package android:name="org.casa.runtimecore" />
+         <package android:name="org.homeruntime.tv.server" />
+         <!-- The standard settings handlers, so package visibility doesn't hide them and send the pills to a vendor fallback by mistake. -->
+         <intent>
+--- a/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
+@@ -172,8 +172,10 @@
+                 open(new Intent(this, HomeSettingsActivity.class)));
+         bindCasaEntry(R.id.casaChoice, "org.homeruntime.tv", "org.homeruntime.tv.OPEN_QUICK_HOME",
+                 "org.homeruntime.tv.OPEN_HOME");
+-        bindCasaEntry(R.id.casaServerChoice, "org.homeruntime.tv.server",
+-                "org.homeruntime.tv.OPEN_SERVER_SETTINGS");
++        String serverAction = "org.homeruntime.tv.OPEN_SERVER_SETTINGS";
++        if (!bindCasaEntry(R.id.casaServerChoice, "org.casa.runtimecore", serverAction)) {
++            bindCasaEntry(R.id.casaServerChoice, "org.homeruntime.tv.server", serverAction);
++        }
+         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
+                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
+         refresh();
+@@ -331,16 +333,17 @@
+                 || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY);
+     }
+ 
+-    private void bindCasaEntry(int viewId, String packageName, String... actions) {
++    private boolean bindCasaEntry(int viewId, String packageName, String... actions) {
+         for (String action : actions) {
+             Intent entry = new Intent(action).setPackage(packageName);
+             if (entry.resolveActivity(getPackageManager()) != null) {
+                 View row = findViewById(viewId);
+                 row.setVisibility(View.VISIBLE);
+                 row.setOnClickListener(view -> open(entry));
+-                return;
++                return true;
+             }
+         }
++        return false;
+     }
+ 
+     private void open(Intent intent) {
+--- a/app/src/main/java/com/gathin/tvhome/MainActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/MainActivity.java
+@@ -840,6 +840,9 @@
+         View btnSettings = findViewById(R.id.btnSettings);
+         View btnCasa = findViewById(R.id.btnCasa);
+         Intent casa = new Intent("org.homeruntime.tv.OPEN_QUICK_HOME").setPackage("org.homeruntime.tv");
++        if (casa.resolveActivity(getPackageManager()) == null) {
++            casa.setAction("org.homeruntime.tv.OPEN_HOME");
++        }
+         if (casa.resolveActivity(getPackageManager()) != null) {
+             btnCasa.setVisibility(View.VISIBLE);
+             btnCasa.setOnClickListener(v -> open(casa));

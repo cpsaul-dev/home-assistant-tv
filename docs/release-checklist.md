@@ -858,3 +858,13 @@ Referencia de diseño en las fichas de Hogar. La decisión opcional aparece al a
 - [x] Rechazar en Hogar, aceptar en Casa Server y comprobar la persistencia tras reiniciar. En español, salir con Atrás en Casa Server y aceptar en Hogar. Verificar que cambiar la decisión en Privacidad se conserva en ambos paquetes.
 - [x] Hogar sin destino, verificar ausencia del archivo de configuración en la APK, pruebas unitarias y Lint.
 - [ ] Antes de distribuir con Sentry, verificar proyecto real, región UE, 30 días de retención, descarte de IP, acuerdo de tratamiento, acceso a las políticas publicadas y recepción de un error de prueba solo tras aceptar. Probar también en TV con mando y el servidor completo.
+
+## TV · Clean Your TV 3.6.4 y Hogar 0.3.103
+
+Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel completo. Usar las acciones compactas del panel y el botón principal Guardar. Cerrar descarta cambios. Si faltan lecturas se informa en el selector. El acceso del servidor prueba primero el paquete actual y conserva la alternativa antigua.
+
+- [x] Google TV Streamer con Casa Server 0.2.22, en español. Instalación sobre Clean Your TV 3.6 y Hogar 0.3.49 sin desinstalar. Abrir Inicio desde el botón, seleccionar un sensor de siete, guardar con mando virtual, volver y abrir otra vez. Verificar el foco al regresar y quitar la selección temporal.
+- [x] Reiniciar el servicio con Inicio visible y sin pulsar Reintentar. Observar fallo de conexión, recuperación del mismo proceso de Hogar, retorno de las siete lecturas tras completar Core y respuesta HTTP 200 y WebSocket 101 de Matter en reposo.
+- [x] Abrir Casa Server desde Ajustes del lanzador con OK. Verificar que abre LabActivity. Mantener el launcher predeterminado del sistema.
+- [x] Pruebas JVM del launcher (338) y del cliente (72), Lint del cliente sin incidencias.
+- [ ] Distinguir la inicialización de integraciones del caso sin sensores. Durante el arranque el selector abierto antes de completar la carga puede aparecer vacío.
