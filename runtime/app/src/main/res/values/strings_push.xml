@@ -24,4 +24,5 @@
         <item>Alerts · High</item>
         <item>Alerts · Urgent</item>
     </string-array>
+    <string name="push_ring_unverified">Ring delivery via Firebase is unverified. Calls may be missed. Check Casa Server and test the intercom.</string>
 </resources>

@@ -8,7 +8,7 @@ import java.util.UUID;
 import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
-/** Retire the separate bell socket only after an end-to-end probe through this phone's provider. */
+/** Verify bell delivery. Only ntfy uses a direct listener until verified. */
 final class RingDelivery {
     private static final java.util.concurrent.ExecutorService worker=Executors.newSingleThreadExecutor();
     private static volatile String probe="", pendingRoute="", verified="";
@@ -55,7 +55,7 @@ final class RingDelivery {
             try {
                 if (!scope.equals(HomeConnection.scope(p)) || !challenge.equals(probe)) return;
                 HomeConnection.open(p).bindBell(FirebaseAlerts.device(p),bell,mode,challenge);
-            } catch (Exception offline) { Diagnostics.record(app,"ring_delivery_fallback"); }
+            } catch (Exception offline) { Diagnostics.record(app,"fcm".equals(mode) ? "ring_fcm_unverified" : "ring_delivery_fallback"); }
         });
     }
 

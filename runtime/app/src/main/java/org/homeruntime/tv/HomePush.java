@@ -28,13 +28,9 @@ public final class HomePush extends Service {
         return HomeConnection.scope(p).equals(p.getString(SCOPE,"")) ? p.getString(MODE,"off") : "off";
     }
 
-    static boolean socketMode(String mode) {
-        return "ntfy".equals(mode) || MobileChannel.MODE.equals(mode);
-    }
-
     static void recover(Context c) {
         var p=RingWatch.settings(c);
-        if (!socketMode(mode(p))) return;
+        if (!DeliveryPolicy.socketMode(mode(p))) return;
         try {
             if (!running) c.startForegroundService(new Intent(c,HomePush.class));
         } catch (IllegalStateException | SecurityException denied) { Diagnostics.record(c,"push_background_restricted"); }
@@ -131,7 +127,7 @@ public final class HomePush extends Service {
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener observer=(p,key)->{
-        if (!socketMode(mode(p))) stopSelf();
+        if (!DeliveryPolicy.socketMode(mode(p))) stopSelf();
         else if (!provider.equals(mode(p)) || (MobileChannel.MODE.equals(provider)
                 && (MobileChannel.key(HomeConnection.scope(p))+"ciphertext").equals(key))) {
             generation++;
@@ -162,7 +158,7 @@ public final class HomePush extends Service {
     }
 
     private void connect() {
-        if (!socketMode(mode(prefs)) || !getSystemService(NotificationManager.class).areNotificationsEnabled()) {
+        if (!DeliveryPolicy.socketMode(mode(prefs)) || !getSystemService(NotificationManager.class).areNotificationsEnabled()) {
             stopSelf(); return;
         }
         provider=mode(prefs);

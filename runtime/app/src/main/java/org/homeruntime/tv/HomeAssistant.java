@@ -1114,10 +1114,11 @@ final class HomeAssistant {
         return 0;
     }
 
-    okhttp3.WebSocket watchLights(Runnable changed, Runnable disconnected) throws IOException, org.json.JSONException {
+    okhttp3.WebSocket watchLights(java.util.function.BooleanSupplier visible, Runnable ready, Runnable changed, Runnable disconnected) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.watchLights(server.resolve("/api/websocket").toString(), token, changed, disconnected);
+        if (!visible.getAsBoolean()) return null;
+        return HomeSocket.watchLights(server.resolve("/api/websocket").toString(), token, ready, changed, disconnected);
     }
 
     JSONObject appliance(String id, Appliance.Action action) throws IOException, org.json.JSONException {

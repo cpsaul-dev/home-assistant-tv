@@ -16,8 +16,16 @@ public final class RingWatch extends Service {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final java.util.concurrent.ExecutorService worker = Executors.newSingleThreadExecutor();
     private static volatile boolean running;
+    private static boolean needsWatcher(SharedPreferences p) {
+        return DeliveryPolicy.needsWatcher(HomePush.mode(p), !selected(p).isEmpty(), RingDelivery.active(p));
+    }
+
     static void recover(Context c) {
-        if (!running && !selected(settings(c)).isEmpty() && !RingDelivery.active(settings(c))) {
+        if (!needsWatcher(settings(c))) {
+            if (running) c.stopService(new Intent(c, RingWatch.class));
+            return;
+        }
+        if (!running) {
             try { c.startForegroundService(new Intent(c, RingWatch.class)); }
             catch (IllegalStateException | SecurityException denied) { /* Android may restrict background use. */ }
         }
@@ -38,14 +46,14 @@ public final class RingWatch extends Service {
         p.edit().putString(EVENT, event).putString(SCOPE, HomeConnection.scope(p)).apply();
         RingDelivery.changed(c);
         dismiss(c);
-        if (event.isEmpty()) c.stopService(new Intent(c, RingWatch.class));
+        if (!needsWatcher(p)) c.stopService(new Intent(c, RingWatch.class));
         else c.startForegroundService(new Intent(c, RingWatch.class));
     }
 
     public static final class Boot extends BroadcastReceiver {
         @Override public void onReceive(Context c, Intent i) {
             if (!Intent.ACTION_BOOT_COMPLETED.equals(i.getAction()) && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) return;
-            if (!selected(settings(c)).isEmpty() && !RingDelivery.active(settings(c))) {
+            if (needsWatcher(settings(c))) {
                 try { c.startForegroundService(new Intent(c, RingWatch.class)); }
                 catch (IllegalStateException | SecurityException denied) { /* Restart when Hogar is foregrounded. */ }
             }
@@ -53,7 +61,7 @@ public final class RingWatch extends Service {
     }
 
     private final SharedPreferences.OnSharedPreferenceChangeListener observer = (p, key) -> {
-        if (selected(p).isEmpty()) stopSelf();
+        if (!needsWatcher(p)) stopSelf();
     };
 
     @Override public void onCreate() {
@@ -100,7 +108,7 @@ public final class RingWatch extends Service {
 
     private void connect() {
         var event = selected(prefs);
-        if (RingDelivery.active(prefs) || event.isEmpty() || !manager.areNotificationsEnabled()) { stopSelf(); return; }
+        if (!needsWatcher(prefs) || event.isEmpty() || !manager.areNotificationsEnabled()) { stopSelf(); return; }
         int attempt = ++generation;
         worker.execute(() -> {
             try {

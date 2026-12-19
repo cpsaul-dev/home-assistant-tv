@@ -94,7 +94,9 @@ public class HomeActivity extends ComponentActivity {
     private boolean pullRefreshCaptured;
     private okhttp3.WebSocket lightUpdates;
     private boolean connectingLights;
-    private int lightUpdatesGeneration;
+    private volatile int lightUpdatesGeneration;
+    private final ExecutorService subscriptionWorker = Executors.newSingleThreadExecutor();
+    private boolean subscriptionReady;
     private final Runnable reconnectLights = this::watchDashboardLights;
     private final java.util.Set<String> powerCommands = new java.util.HashSet<>();
     private volatile boolean homeResumed;
@@ -274,8 +276,7 @@ public class HomeActivity extends ComponentActivity {
         if (nfcActions != null) nfcActions.resume();
         homeResumed = true;
         if (isPhoneClient() && !isQuickHome()) BatteryAlerts.foreground(this);
-        scheduleVisibleRefresh();
-        watchDashboardLights();
+        resumeDashboard();
     }
 
     @Override protected void onPostResume() {
@@ -394,10 +395,15 @@ public class HomeActivity extends ComponentActivity {
         dashboardNetworkGeneration++;
         if (homeResumed) Diagnostics.record(this, network == null ? "network_lost" : "network_changed");
         if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
-        connectionRetryMs = 2_000;
         stopDashboardLights();
+        resumeDashboard();
+    }
+
+    private void resumeDashboard() {
+        connectionRetryMs = 2_000;
         watchDashboardLights();
-        scheduleVisibleRefresh();
+        refreshHandler.removeCallbacks(refreshVisibleHome);
+        refreshHandler.post(refreshVisibleHome);
     }
 
     private void watchDashboardLights() {
@@ -407,7 +413,8 @@ public class HomeActivity extends ComponentActivity {
                 || grid == null || !grid.isAttachedToWindow()) return;
         int generation = ++lightUpdatesGeneration;
         connectingLights = true;
-        worker.execute(() -> {
+        subscriptionWorker.execute(() -> {
+            if (!homeResumed || generation != lightUpdatesGeneration) return;
             Runnable disconnected = () -> runOnUiThread(() -> {
                 if (lightUpdatesGeneration != generation) return;
                 if (!lightsInterrupted) Diagnostics.record(this, "state_subscription_interrupted");
@@ -418,14 +425,22 @@ public class HomeActivity extends ComponentActivity {
                 }
             });
             try {
-                var socket = connection.watchLights(() -> runOnUiThread(() -> {
+                var socket = connection.watchLights(
+                        () -> homeResumed && generation == lightUpdatesGeneration,
+                        () -> runOnUiThread(() -> {
                     if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
                             && grid.isAttachedToWindow()) {
                         if (lightsInterrupted) Diagnostics.record(this, "state_subscription_restored");
                         lightsInterrupted = false;
+                        subscriptionReady = true;
+                        if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.VISIBLE);
+                        // Cover changes between the initial read and subscription acknowledgement.
                         scheduleVisibleRefresh();
                     }
+                }), () -> runOnUiThread(() -> {
+                    if (generation == lightUpdatesGeneration && assistant == connection) scheduleVisibleRefresh();
                 }), disconnected);
+                if (socket == null) return;
                 runOnUiThread(() -> {
                     if (lightUpdatesGeneration == generation && homeResumed && grid.isAttachedToWindow()
                             && assistant == connection) {
@@ -442,6 +457,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void stopDashboardLights() {
         lightUpdatesGeneration++;
+        subscriptionReady = false;
         connectingLights = false;
         refreshHandler.removeCallbacks(reconnectLights);
         if (lightUpdates != null) {
@@ -827,7 +843,9 @@ public class HomeActivity extends ComponentActivity {
                 watchDashboardLights();
                 assistant.seedRoomRegistry(syncedRooms);
                 if (configure != null) configure.setVisibility(View.GONE);
-                entityGrid.post(refreshVisibleHome);
+                dashboard.post(() -> {
+                    if (dashboard == entityGrid && homeResumed && !loadingDevices) resumeDashboard();
+                });
                 return;
             }
         } catch (Exception exception) {
@@ -2912,7 +2930,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void refreshDevices() {
         HomeAssistant connection = assistant;
-        if (connection == null || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
+        if (!homeResumed || connection == null || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
         if (loadingDevices) {
             refreshPending = true;
             return;
@@ -3009,7 +3027,7 @@ public class HomeActivity extends ComponentActivity {
                     lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
-                    homeConnectionLabel.setVisibility(reachable ? View.VISIBLE : View.INVISIBLE);
+                    homeConnectionLabel.setVisibility(subscriptionReady || reachable ? View.VISIBLE : View.INVISIBLE);
                 }
                 if (updated != null && isTvClient()) {
                     TvExtras.weather(this,updated.weather());
@@ -4092,9 +4110,12 @@ public class HomeActivity extends ComponentActivity {
                 var dialog=new android.app.Dialog(this);
                 var panel=new NordicPanel(this,R.string.push_title,true);
                 String mode=HomePush.mode(settings);
-                int active=HomePush.socketMode(mode) ? (HomePush.connected() ? R.string.push_live : R.string.push_connecting)
+                int active=DeliveryPolicy.socketMode(mode) ? (HomePush.connected() ? R.string.push_live : R.string.push_connecting)
                         : "fcm".equals(mode) ? R.string.push_fcm_enabled : R.string.push_inactive;
                 panel.status().setText(active);
+                if ("fcm".equals(mode) && !RingWatch.selected(settings).isEmpty() && !RingDelivery.active(settings)) {
+                    panel.status().setText(R.string.push_ring_unverified);
+                }
                 panel.status().setText(secure ? R.string.push_help : R.string.push_offline);
                 panel.primaryAction(R.string.push_native,v -> {
                     dialog.dismiss();
@@ -4112,7 +4133,7 @@ public class HomeActivity extends ComponentActivity {
                 }).setEnabled(configured);
                 if (!configured) panel.status().setText(R.string.push_fcm_help);
                 if (!automatic && info!=null && !MobileChannel.MODE.equals(mode)) panel.status().setText(getString(R.string.push_user,info.optString("user_id")));
-                if (HomePush.socketMode(mode)) panel.action(R.string.push_channel,v -> {
+                if (DeliveryPolicy.socketMode(mode)) panel.action(R.string.push_channel,v -> {
                     try {
                         startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
@@ -4139,7 +4160,7 @@ public class HomeActivity extends ComponentActivity {
                     runOnUiThread(() -> {
                         RingDelivery.changed(this);
                         RingWatch.recover(this);
-                        if (HomePush.socketMode(mode)) HomePush.recover(this);
+                        if (DeliveryPolicy.socketMode(mode)) HomePush.recover(this);
                         else stopService(new Intent(this,HomePush.class));
                         android.widget.Toast.makeText(this,R.string.push_saved,android.widget.Toast.LENGTH_SHORT).show();
                     });
@@ -4574,6 +4595,7 @@ public class HomeActivity extends ComponentActivity {
         if (nfcActions != null) nfcActions.close();
         closePairing();
         if (stopDiscovery != null) stopDiscovery.run();
+        subscriptionWorker.shutdownNow();
         pairingWorker.shutdownNow();
         worker.shutdownNow();
         deviceControls.shutdownNow();

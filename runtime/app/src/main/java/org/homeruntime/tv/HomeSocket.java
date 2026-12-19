@@ -46,9 +46,9 @@ final class HomeSocket {
         return exchange(address, token, command, 8, null, event -> event);
     }
 
-    static WebSocket watchLights(String address, String token, Runnable changed, Runnable disconnected)
+    static WebSocket watchLights(String address, String token, Runnable ready, Runnable changed, Runnable disconnected)
             throws JSONException {
-        return watchEvents(address,token,changed,disconnected,event->{ if(lightChanged(event))changed.run(); });
+        return watchEvents(address,token,ready,disconnected,event->{ if(lightChanged(event))changed.run(); });
     }
 
     static WebSocket watchEvents(String address,String token,Runnable changed,Runnable disconnected,

@@ -24,4 +24,5 @@
         <item>Avisos · Alta</item>
         <item>Avisos · Urgente</item>
     </string-array>
+    <string name="push_ring_unverified">Llamadas de Ring por Firebase sin verificar. Podrías perder llamadas. Comprueba Casa Server y prueba el interfono.</string>
 </resources>
