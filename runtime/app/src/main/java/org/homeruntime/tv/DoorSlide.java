@@ -17,10 +17,10 @@ final class DoorSlide extends View {
     private boolean dragging;
     private static final float END = .85f;
     private static final float RELEASE = .8f;
-    private boolean snapped;
+    private boolean armed;
     private ValueAnimator reset;
     private void resetThumb() {
-        dragging = snapped = false;
+        dragging = armed = false;
         if (!ValueAnimator.areAnimatorsEnabled() || progress == 0) { progress=0; return; }
         reset=ValueAnimator.ofFloat(progress,0);
         reset.setDuration(150);
@@ -88,7 +88,7 @@ final class DoorSlide extends View {
                 if (x>getHeight()) return false;
                 if (reset != null) reset.cancel();
                 progress=0;
-                snapped=false;
+                armed=false;
                 offset=x;
                 dragging=true;
                 performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
@@ -96,19 +96,16 @@ final class DoorSlide extends View {
             }
             case MotionEvent.ACTION_MOVE -> {
                 if (!dragging) return false;
-                float fraction=Math.max(0,Math.min(1,(x-offset)/travel));
-                if (!snapped && fraction>=END) {
-                    snapped=true;
-                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
-                } else if (fraction<RELEASE) snapped=false;
-                progress=snapped ? 1 : fraction;
+                progress=position(x-offset,travel);
+                armed=ready(armed,progress);
             }
             case MotionEvent.ACTION_UP -> {
-                boolean complete=completed(dragging,progress,x-offset,travel,e.getY(),getHeight());
+                boolean complete=completed(dragging,progress,armed,x-offset,travel,e.getY(),getHeight());
                 getParent().requestDisallowInterceptTouchEvent(false);
                 if (complete && done != null) {
                     dragging=false;
-                    progress=1;
+                    progress=position(x-offset,travel);
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
                     setEnabled(false);
                     done.run();
                 } else resetThumb();
@@ -119,8 +116,17 @@ final class DoorSlide extends View {
         return true;
     }
 
-    static boolean completed(boolean dragging,float progress,float moved,float travel,float y,float height) {
-        return dragging && travel>0 && progress>=.7f && moved>=(progress==1 ? RELEASE : END)*travel
+    static float position(float moved,float travel) {
+        return travel>0 ? Math.max(0,Math.min(1,moved/travel)) : 0;
+    }
+
+    // Only the release decision has hysteresis. The thumb always follows the finger.
+    static boolean ready(boolean wasArmed,float fraction) {
+        return fraction >= (wasArmed ? RELEASE : END);
+    }
+
+    static boolean completed(boolean dragging,float progress,boolean armed,float moved,float travel,float y,float height) {
+        return dragging && travel>0 && progress>=.7f && ready(armed,position(moved,travel))
                 && y>=-height*.25f && y<=height*1.25f;
     }
 }

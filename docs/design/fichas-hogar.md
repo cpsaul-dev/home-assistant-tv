@@ -23,7 +23,7 @@ En las llamadas de interfono, Hablar o Silenciar, Altavoz y Colgar comparten fil
 
 En móvil con Android 11 o posterior, la cerradura y el interfono de audio comparten gestos. Mantener pulsado abre la ficha. Un toque muestra inmediatamente el deslizador de la acción rápida. Tanto en Casa como fuera, se debe completar el gesto y pasar la biometría. Tocar otra vez no confirma. Si se elige Detalles se abre la ficha. Contestar nunca autoriza la puerta.
 
-El deslizador se ajusta al final al llegar al 85 % del recorrido. Tras ese ajuste acepta un retroceso hasta el 80 % al soltar. Un toque aislado, una cancelación o un gesto corto no piden biometría. La acción se identifica antes de confirmar. Si el dispositivo no admite liberar el pestillo, las acciones de apertura rápida se presentan como Desbloquear. Si pierde esa capacidad tras la confirmación, no se sustituye la orden ni se reintenta.
+El deslizador sigue al dedo sin saltos. Al alcanzar el 85 % del recorrido se admite un pequeño retroceso hasta el 80 % al soltar. Si se retrocede más, hay que volver a alcanzar el 85 %. Un toque aislado, una cancelación o un gesto corto no piden biometría. La acción se identifica antes de confirmar. Si el dispositivo no admite liberar el pestillo, las acciones de apertura rápida se presentan como Desbloquear. Si pierde esa capacidad tras la confirmación, no se sustituye la orden ni se reintenta.
 
 ## Regreso a la tarjeta de Inicio
 

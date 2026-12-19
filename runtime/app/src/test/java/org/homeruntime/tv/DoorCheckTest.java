@@ -27,14 +27,30 @@ public final class DoorCheckTest {
     }
 
     @Test public void tapsAndIncompleteDragsCannotRequestBiometrics() {
-        for(int tap=0;tap<2;tap++) assertFalse(DoorSlide.completed(true,0,0,100,20,64));
-        assertFalse(DoorSlide.completed(true,0,100,100,20,64));
-        assertTrue(DoorSlide.completed(true,.9f,94,100,20,64));
-        assertTrue(DoorSlide.completed(true,1,82,100,70,64));
-        assertFalse(DoorSlide.completed(true,.75f,77,100,20,64));
-        assertFalse(DoorSlide.completed(true,1,75,100,20,64));
-        assertFalse(DoorSlide.completed(false,1,100,100,20,64));
-        assertFalse(DoorSlide.completed(true,1,100,100,95,64));
-        assertTrue(DoorSlide.completed(true,1,100,100,20,64));
+        for(int tap=0;tap<2;tap++) assertFalse(DoorSlide.completed(true,0,false,0,100,20,64));
+        assertFalse(DoorSlide.completed(true,0,false,100,100,20,64));
+        assertTrue(DoorSlide.completed(true,.9f,true,94,100,20,64));
+        assertTrue(DoorSlide.completed(true,1,true,82,100,70,64));
+        assertFalse(DoorSlide.completed(true,.75f,false,77,100,20,64));
+        assertFalse(DoorSlide.completed(true,1,true,75,100,20,64));
+        assertFalse(DoorSlide.completed(false,1,true,100,100,20,64));
+        assertFalse(DoorSlide.completed(true,1,true,100,100,95,64));
+        assertTrue(DoorSlide.completed(true,1,true,100,100,20,64));
+    }
+
+    @Test public void thumbTracksFingerAcrossReleaseThreshold() {
+        for (int x : new int[]{0,70,84,85,86,94,99,100,91,82,79}) {
+            org.junit.Assert.assertEquals(x/100f,DoorSlide.position(x,100),.00001f);
+        }
+    }
+
+    @Test public void tinyRetreatOnLiftIsAllowedButDeliberateReversalDisarms() {
+        boolean armed=DoorSlide.ready(false,.85f);
+        assertTrue(armed);
+        armed=DoorSlide.ready(armed,.82f);
+        assertTrue(DoorSlide.completed(true,.82f,armed,80,100,20,64));
+        armed=DoorSlide.ready(armed,.79f);
+        assertFalse(DoorSlide.completed(true,.82f,armed,82,100,20,64));
+        assertTrue(DoorSlide.completed(true,.82f,armed,85,100,20,64));
     }
 }
