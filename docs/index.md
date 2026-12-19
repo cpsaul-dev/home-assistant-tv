@@ -22,7 +22,7 @@ Make the Android device you already own the center of your smart home. **Casa Se
 
 The tested host is the Google TV Streamer with 4 GB of RAM. Casa Server requires Android 14 or later, an ARM64 kernel, free storage for setup, and a connection to your home network. The signed offline server APK is about 880 MiB and includes the runtime images. Initial setup performs a local import that can take considerably longer than later launches.
 
-1. On the Streamer, open Home and choose **No, I need to install one**. Read the [setup guide](instalar-casa-server.md) and [privacy policy](privacidad.md). Confirm the download of Casa Server 0.2.19 and approve installation in Android.
+1. On the Streamer, open Home and choose **No, I need to install one**. Read the [setup guide](instalar-casa-server.md) and [privacy policy](privacy.md). Confirm the download of Casa Server 0.2.19 and approve installation in Android.
 2. Open **Casa Server**. Select **Server** and choose **Start server**.
 3. Wait for Home Assistant to become available. From **Server**, choose **Open Home Assistant**. Create your owner account and complete Home Assistant’s first-run setup.
 4. Return to Casa Server and link Home. Sign in to Home. For another device, configure HTTPS.

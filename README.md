@@ -83,7 +83,7 @@ A skippable interface guide opens after the first connection. Find it again unde
 
 ## Current downloads
 
-[Install Casa Server from Home](docs/instalar-casa-server.md) · [Privacy policy](docs/privacidad.md) · [Notifications](docs/avisos-hogar.md) · [Home Assistant Demo lab](docs/pruebas/hogar-demo/README.md)
+[Install Casa Server from Home](docs/instalar-casa-server.md) · [Privacy policy](docs/privacy.md) · [Política de privacidad](docs/privacidad.md) · [Notifications](docs/avisos-hogar.md) · [Home Assistant Demo lab](docs/pruebas/hogar-demo/README.md)
 
 | App | Android devices | GitHub | Obtainium |
 | --- | --- | --- | --- |

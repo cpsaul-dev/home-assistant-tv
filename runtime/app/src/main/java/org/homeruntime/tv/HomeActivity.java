@@ -1254,7 +1254,7 @@ public class HomeActivity extends ComponentActivity {
         }
         panel.status().setText(R.string.casa_credits);
         panel.action(R.string.home_privacy, view -> ServerSetupActivity.document(this,
-                "https://github.com/cpsaul-dev/home-assistant-tv/blob/main/docs/privacidad.md", R.string.home_privacy));
+                getString(R.string.home_privacy_url), R.string.home_privacy));
         panel.action(R.string.third_party_notices, view -> showInformation(
                 getText(R.string.third_party_notices), getText(R.string.third_party_summary)));
         var close = panel.action(R.string.setup_guide_back, view -> back.run());

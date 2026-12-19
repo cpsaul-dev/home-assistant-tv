@@ -29,4 +29,5 @@
     <string name="server_project">View project and guide on GitHub</string>
     <string name="server_project_qr">Scan to read the document on your phone.</string>
     <string name="home_privacy">Privacy policy</string>
+    <string name="home_privacy_url">https://github.com/cpsaul-dev/home-assistant-tv/blob/main/docs/privacy.md</string>
 </resources>
