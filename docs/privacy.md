@@ -14,9 +14,13 @@ I use **Sentry** to detect faults, identify affected versions, prioritise fixes 
 
 **What is excluded.** Automatic reports do not attach the local log or include credentials, server addresses, device names or states, automations, location, biometric data, images or audio. I do not use these reports for advertising, tracking habits or profiling.
 
-**Your choice.** The legal basis is your consent (GDPR Art. 6(1)(a)). In builds configured with Sentry, reporting starts only when you enable it separately in each app. In Home, open **Settings → Help and diagnostics → Diagnostics**. In Casa Server, open **Diagnostics**. You can select **Stop sharing errors** at any time and continue using the app. Withdrawal stops future reports and does not affect the lawfulness of earlier processing. Local logging is controlled separately.
+**Your choice.** The legal basis is your consent (GDPR Art. 6(1)(a)). If a build includes a Sentry destination, each app asks on its first normal launch. Only **Share** turns reporting on. **Not now** or dismissing the prompt leaves it off. You can continue without sharing and will not be asked at every launch. Builds without a configured destination do not send reports.
 
-**Recipients and retention.** Functional Software, Inc. (Sentry) processes events on my behalf with the help of its [subprocessors](https://sentry.io/legal/subprocessors/). Reports expire after the retention period configured for the Sentry project. If you need information about an earlier report, please provide the app, version and approximate time of the error. These details may not be enough to distinguish your event.
+In Home, open **Settings → Privacy** or, before connecting your home, **About → Privacy**. In Casa Server, choose **Privacy** on the main control panel. You can select **Share** or **Stop sharing errors**. Withdrawal stops new reports without affecting earlier processing. Local logging and manual exports are controlled separately.
+
+Each app remembers the choice, date and notice version for that destination on the device. Reports do not include this preference. Your choice persists across updates and is replaced when you change it. Clearing app data or uninstalling removes the preference. A new destination or a new version of the consent request requires a new decision.
+
+**Recipients and retention.** Functional Software, Inc. (Sentry) processes events on my behalf with the help of its [subprocessors](https://sentry.io/legal/subprocessors/). The intended retention period is 30 days. Project retention, EU hosting and exclusion of IP addresses from stored events must be verified before enabling the service. If you need information about an earlier report, please provide the app, version and approximate time of the error. These details may not be enough to distinguish your event.
 
 ## 2. Enquiries and reports you send me
 

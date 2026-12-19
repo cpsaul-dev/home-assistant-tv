@@ -196,6 +196,8 @@ public class HomeActivity extends ComponentActivity {
                 automationEditor.restore(list);
             }
         }
+        if (!isQuickHome() && Intent.ACTION_MAIN.equals(getIntent().getAction())
+                && TechnicalReports.needsConsent()) showReportPrivacy(true);
     }
 
     @Override protected void onNewIntent(Intent intent) {
@@ -1128,6 +1130,7 @@ public class HomeActivity extends ComponentActivity {
             if (group == SettingsGroup.DEVICES && isPhoneClient())
                 panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         }
+        panel.action(R.string.sentry_privacy, view -> showReportPrivacy(false));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         if (focus != null) focus.requestFocus();
@@ -1209,6 +1212,36 @@ public class HomeActivity extends ComponentActivity {
         if (focus != null) focus.requestFocus();
     }
 
+    private android.app.Dialog reportDialog;
+
+    private void showReportPrivacy(boolean onboarding) {
+        var dialog = new android.app.Dialog(this);
+        reportDialog = dialog;
+        boolean enabled = TechnicalReports.enabled();
+        var panel = new NordicPanel(this, onboarding ? R.string.sentry_title : R.string.sentry_privacy, true);
+        if (TechnicalReports.available()) {
+            if (!onboarding) panel.status().setText(enabled ? R.string.sentry_enabled : R.string.sentry_disabled);
+            panel.status().setText(R.string.sentry_help);
+            panel.primaryAction(enabled ? R.string.sentry_off : R.string.sentry_share, v -> {
+                TechnicalReports.setEnabled(!enabled);
+                dialog.dismiss();
+            });
+            panel.action(enabled ? R.string.sentry_keep : R.string.sentry_later, v -> {
+                if (!enabled) TechnicalReports.setEnabled(false);
+                dialog.dismiss();
+            });
+            if (onboarding) dialog.setOnCancelListener(d -> {
+                if (TechnicalReports.needsConsent()) TechnicalReports.setEnabled(false);
+            });
+        } else {
+            panel.status().setText(R.string.sentry_unavailable);
+            panel.action(R.string.close, v -> dialog.dismiss());
+        }
+        panel.action(R.string.home_privacy, v -> ServerSetupActivity.document(this,
+                getString(R.string.home_privacy_url), R.string.home_privacy));
+        panel.showCompactDialog(dialog);
+    }
+
     private void showClientDiagnostics() {
         var dialog = new android.app.Dialog(this);
         var options = new NordicPanel(this, R.string.diagnostic, true);
@@ -1219,13 +1252,6 @@ public class HomeActivity extends ComponentActivity {
                     Diagnostics.setEnabled(this, enabled);
                     ((Button) button).setText(enabled ? R.string.diagnostics_disable : R.string.diagnostics_enable);
                 });
-        if (TechnicalReports.available()) {
-            options.status().setText(R.string.sentry_help);
-            options.action(TechnicalReports.enabled() ? R.string.sentry_off : R.string.sentry_on, button -> {
-                TechnicalReports.setEnabled(!TechnicalReports.enabled());
-                ((Button) button).setText(TechnicalReports.enabled() ? R.string.sentry_off : R.string.sentry_on);
-            });
-        }
         options.action(R.string.diagnostics_export, button -> {
             dialog.dismiss();
             try {
@@ -1253,8 +1279,11 @@ public class HomeActivity extends ComponentActivity {
             // The installed package normally provides its version through PackageManager.
         }
         panel.status().setText(R.string.casa_credits);
-        panel.action(R.string.home_privacy, view -> ServerSetupActivity.document(this,
-                getString(R.string.home_privacy_url), R.string.home_privacy));
+        if (TechnicalReports.available())
+            panel.action(R.string.sentry_privacy, v -> showReportPrivacy(false));
+        else
+            panel.action(R.string.home_privacy, view -> ServerSetupActivity.document(this,
+                    getString(R.string.home_privacy_url), R.string.home_privacy));
         panel.action(R.string.third_party_notices, view -> showInformation(
                 getText(R.string.third_party_notices), getText(R.string.third_party_summary)));
         var close = panel.action(R.string.setup_guide_back, view -> back.run());
@@ -4418,6 +4447,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     @Override protected void onDestroy() {
+        if (reportDialog != null) reportDialog.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         proximitySetup.stop();
         if (nfcActions != null) nfcActions.close();

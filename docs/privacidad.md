@@ -14,9 +14,13 @@ Utilizo **Sentry** para detectar fallos, identificar las versiones afectadas, pr
 
 **Qué queda fuera.** El informe automático no adjunta el registro local ni incluye credenciales, direcciones del servidor, nombres o estados de dispositivos, automatizaciones, ubicación, datos biométricos, imágenes ni audio. No utilizo estos informes para publicidad, seguimiento de hábitos o elaboración de perfiles.
 
-**Tu elección.** La base jurídica es tu consentimiento (art. 6.1.a del RGPD). En las versiones con Sentry configurado, el envío solo comienza cuando lo activas en cada aplicación. En Hogar abre **Ajustes → Ayuda y diagnóstico → Diagnóstico**. En Casa Server abre **Diagnóstico**. Puedes elegir **Dejar de enviar errores** en cualquier momento. Seguirás pudiendo usar la aplicación. Retirar el consentimiento detiene los envíos futuros y no afecta a la licitud de los anteriores. El registro local se controla por separado.
+**Tu elección.** La base jurídica es tu consentimiento (art. 6.1.a del RGPD). Si la versión incluye un destino Sentry, cada aplicación te pregunta en su primer inicio normal. Solo **Compartir** activa el envío. **Ahora no** o cerrar la pregunta deja el envío desactivado. Puedes continuar sin compartir y no te lo volveré a preguntar en cada inicio. Una versión sin destino configurado no envía informes.
 
-**Destinatarios y conservación.** Functional Software, Inc. (Sentry) procesa los eventos por mi cuenta con ayuda de sus [subencargados](https://sentry.io/legal/subprocessors/). Los informes se conservan durante el periodo de retención configurado para el proyecto en Sentry, tras el cual caducan. Si necesitas información sobre un informe anterior, indica la aplicación, la versión y la hora aproximada del fallo. Estos datos pueden no bastar para distinguir tu evento.
+En Hogar abre **Ajustes → Privacidad** o, antes de conectar tu vivienda, **Acerca de → Privacidad**. En Casa Server selecciona **Privacidad** en el panel principal. Puedes elegir **Compartir** o **Dejar de enviar errores**. Retirar el consentimiento detiene los nuevos envíos sin afectar a los anteriores. El registro local y las exportaciones manuales se controlan por separado.
+
+Cada aplicación recuerda en el dispositivo la decisión, su fecha y la versión del aviso asociada al destino. No se incluye esta preferencia en los informes. La elección se conserva al actualizar la aplicación y se sustituye si la cambias. Borrar los datos de la app o desinstalarla elimina la preferencia. Un nuevo destino o una nueva versión de la solicitud requiere otra decisión.
+
+**Destinatarios y conservación.** Functional Software, Inc. (Sentry) procesa los eventos por mi cuenta con ayuda de sus [subencargados](https://sentry.io/legal/subprocessors/). El periodo previsto para estos informes es de 30 días. Antes de habilitar el servicio se debe verificar la retención del proyecto, el alojamiento en la UE y la exclusión de la IP de los eventos almacenados. Si necesitas información sobre un informe anterior, indica la aplicación, la versión y la hora aproximada del fallo. Estos datos pueden no bastar para distinguir tu evento.
 
 ## 2. Consultas e informes que me envías
 

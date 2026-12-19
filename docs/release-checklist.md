@@ -849,3 +849,12 @@ Referencia en avisos-hogar. Selección dentro de Avisos y permisos. Se conservan
 | Respuestas | Se reprodujo una pérdida de respuesta al terminar de desbloquear. Tras corregirla, un botón por canal activó la automatización de respuesta en Core 2026.12.2 una vez desbloqueado. El receptor de prueba creó una notificación persistente para evitar depender del proveedor elegido | Pasa |
 | Transporte | Core en laboratorio, WebSocket de mobile_app y ntfy 2.38.4 ARM64 real con puente de pruebas. Para Firebase se simuló la entrega de la referencia hasta el receptor, con consulta HTTPS al componente y comprobación de la prioridad enviada al puente | Parcial |
 | Distribución | 72 pruebas unitarias, Android Lint y firmas anteriores verificadas. Sin despliegue en el Streamer o el Honor, ni credenciales de Firebase de producción | Parcial |
+
+## Consentimiento · Hogar 0.3.103 y Casa Server 0.2.23
+
+Referencia de diseño en las fichas de Hogar. La decisión opcional aparece al abrir normalmente una compilación configurada. Compartir usa el color principal y Ahora no mantiene el mismo tamaño. La política se puede consultar sin aceptar. El registro local y la exportación son independientes. En Privacidad se cambia la elección sin conectar una vivienda.
+
+- [x] Emulador Android API 37 en español e inglés, APK debug del cliente y APK de interfaz del servidor sin motor nativo. Verificar los dos botones, la política y ausencia de consentimiento inicial con un destino local ficticio.
+- [x] Rechazar en Hogar, aceptar en Casa Server y comprobar la persistencia tras reiniciar. En español, salir con Atrás en Casa Server y aceptar en Hogar. Verificar que cambiar la decisión en Privacidad se conserva en ambos paquetes.
+- [x] Hogar sin destino, verificar ausencia del archivo de configuración en la APK, pruebas unitarias y Lint.
+- [ ] Antes de distribuir con Sentry, verificar proyecto real, región UE, 30 días de retención, descarte de IP, acuerdo de tratamiento, acceso a las políticas publicadas y recepción de un error de prueba solo tras aceptar. Probar también en TV con mando y el servidor completo.

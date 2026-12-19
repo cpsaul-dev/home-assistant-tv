@@ -1,5 +1,14 @@
 <resources>
-    <string name="sentry_on">Enviar errores técnicos a Sentry</string>
+    <string name="sentry_privacy">Privacidad</string>
+    <string name="sentry_title">¿Compartir errores técnicos?</string>
+    <string name="sentry_help">Con tu permiso, Sentry recibe el tipo de error, un identificador aleatorio por informe, la gravedad, la versión y la plataforma de la app y el nivel de Android para ayudarnos a corregir fallos. La conexión revela tu IP. No enviamos registros ni datos de tu vivienda. Puedes cambiarlo en Privacidad.</string>
+    <string name="sentry_share">Compartir</string>
+    <string name="sentry_later">Ahora no</string>
     <string name="sentry_off">Dejar de enviar errores</string>
-    <string name="sentry_help">Opcional. Sentry recibirá el código del fallo, la versión y el nivel de Android. La conexión revela tu IP. No se envían registros ni datos del hogar.</string>
+    <string name="sentry_keep">Mantener activado</string>
+    <string name="sentry_enabled">Envío de errores activado</string>
+    <string name="sentry_disabled">Envío de errores desactivado</string>
+    <string name="sentry_unavailable">Esta versión no tiene Sentry configurado. No se envían errores.</string>
+    <string name="sentry_policy">Política de privacidad</string>
+    <string name="sentry_url">https://github.com/cpsaul-dev/home-assistant-tv/blob/main/docs/privacidad.md</string>
 </resources>

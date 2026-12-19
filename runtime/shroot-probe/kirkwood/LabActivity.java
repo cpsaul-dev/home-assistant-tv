@@ -88,6 +88,9 @@ public final class LabActivity extends Activity {
             openHome("/?more-info-entity-id=" + camera);
         } else if (getIntent().getBooleanExtra("open_configured", false)) {
             openHome("/");
+        } else if (TechnicalReports.needsConsent()
+                && (Intent.ACTION_MAIN.equals(getIntent().getAction()) || getIntent().getBooleanExtra("pair_home", false))) {
+            reportPrivacy(true);
         }
     }
 
@@ -135,9 +138,10 @@ public final class LabActivity extends Activity {
                 getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE).getBoolean(BleAdvertisements.ENABLED, false)
                         ? R.string.ble_active : R.string.ble_inactive,
                 this::configureBluetooth);
-        tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::diagnosticOptions);
+        tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::saveDiagnostics);
         var alerts = horizontal ? tileRow(panel, true, 12) : primary;
         tile(alerts,horizontal,R.string.ntfy,NtfyRuntime.enabled(this) ? R.string.configured : R.string.not_configured,this::notifications);
+        privacyTile = tile(alerts, horizontal, R.string.sentry_privacy, reportStatus(), () -> reportPrivacy(false));
         String caller = getCallingPackage();
         if ("org.homeruntime.tv".equals(caller) && getIntent().getBooleanExtra("pair_home", false)
                 && getPackageManager().checkSignatures(getPackageName(), caller)
@@ -264,7 +268,7 @@ public final class LabActivity extends Activity {
         }
     }
 
-    private void showMenu(int title, CharSequence message, android.view.View field, MenuAction... actions) {
+    private AlertDialog showMenu(int title, CharSequence message, android.view.View field, MenuAction... actions) {
         var content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(16), dp(20), dp(16));
@@ -281,7 +285,8 @@ public final class LabActivity extends Activity {
             detail.setTextSize(16);
             addMenuRow(content, detail);
         }
-        if (field != null) addMenuRow(content, field);
+        boolean privacy = title == R.string.sentry_title || title == R.string.sentry_privacy;
+        if (field != null && !privacy) addMenuRow(content, field);
         var scroll = new ScrollView(this);
         scroll.addView(content);
         var dialog = new AlertDialog.Builder(this, R.style.CasaDialog).setView(scroll).create();
@@ -290,6 +295,16 @@ public final class LabActivity extends Activity {
             var button = new Button(this);
             button.setText(action.label);
             styleMenuButton(button);
+            if (action.label == R.string.sentry_share || action.label == R.string.sentry_off) {
+                var fill = new StateListDrawable();
+                var focused = rounded(ACCENT);
+                focused.setStroke(dp(3), Color.WHITE);
+                fill.addState(new int[]{android.R.attr.state_focused}, focused);
+                fill.addState(new int[0], rounded(ACCENT));
+                button.setBackground(fill);
+                button.setTextColor(Color.WHITE);
+                button.setTypeface(Typeface.DEFAULT_BOLD);
+            }
             button.setOnClickListener(view -> {
                 dialog.dismiss();
                 if (action.run != null) action.run.run();
@@ -297,8 +312,10 @@ public final class LabActivity extends Activity {
             addMenuRow(content, button);
             if (first == null) first = button;
         }
+        if (field != null && privacy) addMenuRow(content, field);
         dialog.show();
         if (first != null) first.requestFocus();
+        return dialog;
     }
 
     private void addMenuRow(LinearLayout content, android.view.View view) {
@@ -396,13 +413,48 @@ public final class LabActivity extends Activity {
         });
     }
 
-    private void diagnosticOptions() {
-        if (!TechnicalReports.available()) { saveDiagnostics(); return; }
-        showMenu(R.string.diagnostics,getString(R.string.sentry_help),null,
-                new MenuAction(TechnicalReports.enabled() ? R.string.sentry_off : R.string.sentry_on,
-                    () -> TechnicalReports.setEnabled(!TechnicalReports.enabled())),
-                new MenuAction(R.string.diagnostics_save_hint,this::saveDiagnostics),
-                new MenuAction(android.R.string.cancel,null));
+    private AlertDialog reportDialog;
+    private Button privacyTile;
+
+    private int reportStatus() {
+        if (!TechnicalReports.available()) return R.string.sentry_unavailable;
+        return TechnicalReports.enabled() ? R.string.sentry_enabled : R.string.sentry_disabled;
+    }
+
+    private void reportPrivacy(boolean onboarding) {
+        boolean enabled = TechnicalReports.enabled();
+        var actions = new java.util.ArrayList<MenuAction>();
+        if (TechnicalReports.available()) {
+            actions.add(new MenuAction(enabled ? R.string.sentry_off : R.string.sentry_share,
+                    () -> saveConsent(!enabled)));
+            actions.add(new MenuAction(enabled ? R.string.sentry_keep : R.string.sentry_later,
+                    enabled ? null : () -> saveConsent(false)));
+        } else {
+            actions.add(new MenuAction(android.R.string.ok, null));
+        }
+        var policy = new Button(this);
+        styleMenuButton(policy);
+        policy.setText(R.string.sentry_policy);
+        policy.setOnClickListener(v -> {
+            String url = getString(R.string.sentry_url);
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
+                showMenu(R.string.sentry_policy, url, null, new MenuAction(android.R.string.ok, null));
+            }
+        });
+        String message = onboarding ? getString(R.string.sentry_help) : getString(reportStatus())
+                + (TechnicalReports.available() ? "\n\n" + getString(R.string.sentry_help) : "");
+        reportDialog = showMenu(onboarding ? R.string.sentry_title : R.string.sentry_privacy,
+                message, policy, actions.toArray(new MenuAction[0]));
+        if (onboarding) reportDialog.setOnCancelListener(d -> {
+            if (TechnicalReports.needsConsent()) saveConsent(false);
+        });
+    }
+
+    private void saveConsent(boolean enabled) {
+        TechnicalReports.setEnabled(enabled);
+        setTileLabel(privacyTile, R.string.sentry_privacy, reportStatus());
     }
 
     private void saveDiagnostics() {
@@ -735,6 +787,7 @@ public final class LabActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (reportDialog != null) reportDialog.dismiss();
         ui.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         if (browser != null) browser.destroy();

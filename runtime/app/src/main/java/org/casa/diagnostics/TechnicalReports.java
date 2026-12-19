@@ -18,7 +18,9 @@ public final class TechnicalReports {
             new ArrayBlockingQueue<>(4),new ThreadPoolExecutor.DiscardPolicy());
     private final android.content.SharedPreferences preferences;
     private final URI endpoint;
-    private final String key, release;
+    private final String key, release, choice;
+    // A changed project or disclosure requires a fresh decision, independent of app updates.
+    private static final String NOTICE = "consent_v1_";
     private long next;
 
     public static synchronized void init(Context c) {
@@ -36,18 +38,24 @@ public final class TechnicalReports {
                 || !key.matches("[a-zA-Z0-9]{16,80}") || !uri.getPath().matches("/[0-9]+")
                 || uri.getQuery()!=null || uri.getFragment()!=null) throw new IllegalArgumentException();
         endpoint=new URI("https",null,uri.getHost(),uri.getPort(),"/api"+uri.getPath()+"/envelope/",null,null);
+        choice=NOTICE+endpoint.toString()+"_"+key;
         release=context.getPackageName()+"@"+context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
     }
 
     public static boolean available() { return current!=null; }
+    public static boolean needsConsent() {
+        var t=current;
+        return t!=null && !t.preferences.contains(t.choice);
+    }
+
     public static boolean enabled() {
         var t=current;
-        return t!=null && t.preferences.getBoolean(t.key,false);
+        return t!=null && t.preferences.getBoolean(t.choice,false);
     }
 
     public static void setEnabled(boolean enabled) {
         var t=current;
-        if (t!=null) t.preferences.edit().putBoolean(t.key,enabled).apply();
+        if (t!=null) t.preferences.edit().remove(t.key).putBoolean(t.choice,enabled).putLong(t.choice+"_at",System.currentTimeMillis()).apply();
     }
 
     public static synchronized void report(Failure code) {
