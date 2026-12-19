@@ -36,7 +36,8 @@ class Push:
             del self.pending[next(iter(self.pending))]
         notice=secrets.token_hex(24)
         self.pending[notice]=(time.monotonic()+90,user,text)
-        result=await self.request("send",user,notice=notice)
+        urgent = isinstance(text,dict) and ("bell" in text or text.get("data",{}).get("priority",3)>=4)
+        result=await self.request("send",user,notice=notice,urgent=urgent)
         if not result.get("sent"):
             self.pending.pop(notice,None)
         return result

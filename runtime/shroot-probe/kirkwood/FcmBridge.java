@@ -109,7 +109,7 @@ final class FcmBridge {
                 if (bearer==null) bearer=authorize(data.getJSONObject("account"));
                 var msg=new JSONObject().put("token",phones.getString(phone))
                         .put("data",new JSONObject().put("notice",req.getString("notice")))
-                        .put("android",new JSONObject().put("priority","HIGH").put("ttl","90s"));
+                        .put("android",new JSONObject().put("priority",req.optBoolean("urgent") ? "HIGH" : "NORMAL").put("ttl","90s"));
                 post("https://fcm.googleapis.com/v1/projects/"+data.getJSONObject("options").getString("project")+
                         "/messages:send",new JSONObject().put("message",msg).toString(),bearer);
                 sent++;

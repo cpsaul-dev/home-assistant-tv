@@ -840,3 +840,12 @@ Referencia en avisos-hogar. Selección dentro de Avisos y permisos. Se conservan
 | Condición y respuesta | Dos reglas de laboratorio. Con condición falsa no hubo ejecución, con verdadera llegó al segundo plano. Pulsación en Android, evento HTTP 200 y segunda regla ejecutada. También se confirmó otro aviso con pantalla apagada | Pasa |
 | Desactivar | Indicador de avisos desactivados y servicio HomePush detenido | Pasa |
 | Retirar ntfy | Faltan teléfono físico, Firebase real, llamadas de Ring y revisión individual de reglas de la instalación. El componente sigue dando servicio a Firebase | Pendiente |
+
+### Hogar 0.3.102 y Casa Server 0.2.22 · Prioridad y respuestas
+
+| Caso | Entorno y evidencia | Resultado |
+| --- | --- | --- |
+| Avisos con bloqueo seguro | Android emulado API 37 con PIN. Cinco niveles por canal, 15 combinaciones comprobadas en NotificationManager. Android asigna importancia alta a 4 y 5 | Pasa |
+| Respuestas | Se reprodujo una pérdida de respuesta al terminar de desbloquear. Tras corregirla, un botón por canal activó la automatización de respuesta en Core 2026.12.2 una vez desbloqueado. El receptor de prueba creó una notificación persistente para evitar depender del proveedor elegido | Pasa |
+| Transporte | Core en laboratorio, WebSocket de mobile_app y ntfy 2.38.4 ARM64 real con puente de pruebas. Para Firebase se simuló la entrega de la referencia hasta el receptor, con consulta HTTPS al componente y comprobación de la prioridad enviada al puente | Parcial |
+| Distribución | 72 pruebas unitarias, Android Lint y firmas anteriores verificadas. Sin despliegue en el Streamer o el Honor, ni credenciales de Firebase de producción | Parcial |

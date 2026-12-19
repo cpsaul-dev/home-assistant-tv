@@ -19,6 +19,21 @@ final class MobileChannel {
                 .put("app_data",new JSONObject().put("push_websocket_channel",true));
     }
 
+    static int priority(JSONObject data) {
+        String value=data==null ? "" : data.optString("priority","").strip().toLowerCase(java.util.Locale.ROOT);
+        return switch (value) {
+            case "1","min" -> 1;
+            case "2","low" -> 2;
+            case "4","high" -> 4;
+            case "5","max","urgent" -> 5;
+            default -> 3;
+        };
+    }
+
+    static boolean accepts(String provider,String active) {
+        return active.equals(provider) && (MODE.equals(active) || "ntfy".equals(active) || "fcm".equals(active));
+    }
+
     record Choice(String action,String title) {}
 
     static java.util.List<Choice> choices(JSONObject data) {

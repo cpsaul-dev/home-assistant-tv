@@ -1,5 +1,34 @@
 # Avisos de Hogar
 
+## Prioridades y respuestas en Hogar 0.3.102
+
+Cada móvil elige un proveedor. La vía directa funciona con Home Assistant y la integración Aplicación móvil. Para ntfy o Firebase, actualiza Casa Server a 0.2.22. Casa Server incluye el componente y el servidor ntfy. No instales una segunda copia. FCM puede entregar aunque ntfy esté desconectado. Ambos usan el mismo componente de Casa Server.
+
+| Nivel | Canal Android | Entrega por FCM |
+| --- | --- | --- |
+| 1 | Mínima | Normal |
+| 2 | Baja | Normal |
+| 3 | Normal, valor por defecto | Normal |
+| 4 | Alta | Alta |
+| 5 | Urgente, vibración habilitada inicialmente | Alta |
+
+Android permite ajustar los canales por separado. El nivel 5 no garantiza entrega inmediata ni anula el silencio o No molestar. El sistema decide cuánto contenido muestra bloqueado. Para responder desde la pantalla bloqueada, Android 12 o superior pide desbloquear antes de enviar el evento. En versiones anteriores, desbloquea antes de pulsar. La respuesta se invalida si cambias de proveedor o vivienda.
+
+Con ntfy o Firebase usa la acción siguiente. En `channel` puedes poner `ntfy`, `fcm` o `auto` para enviar por ambas vías a las instalaciones del usuario. La acción `casa_ntfy.send` requiere permisos de administración. Para evitar duplicados, elige una vía cuando estés cambiando de proveedor.
+
+```yaml
+action: casa_ntfy.send
+data:
+  user_id: "SUSTITUIR_POR_EL_ID_DEL_USUARIO_DE_HOME_ASSISTANT"
+  channel: auto
+  priority: 4
+  title: Hogar
+  message: Prueba de entrega
+  actions:
+    - action: HOGAR_RECIBIDO
+      title: Recibido
+```
+
 ## Canal directo desde Hogar 0.3.101
 
 1. Activa la integración Aplicación móvil (`mobile_app`) en Home Assistant y conecta Hogar mediante HTTPS. No hace falta instalar Companion.
@@ -12,6 +41,7 @@ data:
   title: Hogar
   message: Prueba de entrega
   data:
+    priority: 4
     actions:
       - action: HOGAR_RECIBIDO
         title: Recibido
@@ -19,7 +49,7 @@ data:
 
 Hogar confirma la publicación en Android, lo cual no acredita lectura. El canal requiere conexión, mantiene un indicador silencioso y reintenta conectarse tras una interrupción. Los avisos que se envían durante un corte pueden perderse. No hay reenvío automático por Firebase.
 
-Los botones admiten hasta tres respuestas simples con identificadores de letras ASCII, números, guiones y guiones bajos. Durante cinco minutos, con el móvil desbloqueado, cada botón puede enviar un evento `mobile_app_notification_action` con el campo `action`. Usa un identificador distinto por solicitud y comprueba el usuario y el contexto en el servidor. No utilices estas respuestas como autorización de apertura. No se admiten enlaces, respuestas de texto ni comandos remotos. Las acciones protegidas de Hogar mantienen su propio flujo.
+En los tres canales los botones admiten hasta tres respuestas simples con identificadores de letras ASCII, números, guiones y guiones bajos. Durante cinco minutos, con el móvil desbloqueado, cada botón puede enviar un evento `mobile_app_notification_action` con el campo `action`. Usa un identificador distinto por solicitud y comprueba el usuario y el contexto en el servidor. No utilices estas respuestas como autorización de apertura. No se admiten enlaces, respuestas de texto ni comandos remotos. Las acciones protegidas de Hogar mantienen su propio flujo.
 
 ### Migración gradual
 
@@ -42,7 +72,7 @@ data:
   message: "Has salido de casa y quedan luces encendidas."
 ```
 
-El disparador y las condiciones pertenecen a la automatización. La acción envía un aviso informativo a los móviles de esa cuenta. Las automatizaciones actuales y la actualización de tarjetas siguen su propio flujo. Los avisos ntfy son en directo y no tienen cola de reenvío. Si el móvil está desconectado podría perderlos. No utilices estos avisos como único sistema de seguridad.
+El disparador y las condiciones pertenecen a la automatización. Este ejemplo sin botones envía un aviso informativo a los móviles de esa cuenta. Las automatizaciones actuales y la actualización de tarjetas siguen su propio flujo. Los avisos ntfy son en directo y no tienen cola de reenvío. Si el móvil está desconectado podría perderlos. No utilices estos avisos como único sistema de seguridad.
 
 ## Firebase Cloud Messaging · Para expertos
 

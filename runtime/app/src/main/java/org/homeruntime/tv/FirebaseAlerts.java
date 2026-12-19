@@ -71,7 +71,11 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
     }
 
     @Override public void onMessageReceived(RemoteMessage event) {
-        var p=RingWatch.settings(this);
+        receive(this,event);
+    }
+
+    static void receive(Context context,RemoteMessage event) {
+        var p=RingWatch.settings(context);
         String scope=HomeConnection.scope(p);
         String ref=event.getData().get("notice");
         if (!"fcm".equals(HomePush.mode(p)) || ref==null || !ref.matches("[a-f0-9]{48}")) return;
@@ -80,9 +84,9 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
             if (!options.getString("sender").equals(event.getFrom())) return;
             JSONObject message=HomeConnection.open(p).pushMessage(ref);
             if (scope.equals(HomeConnection.scope(p)) && "fcm".equals(HomePush.mode(p))) {
-                if (message.has("bell")) RingDelivery.receive(this,message,"fcm");
-                else HomePush.show(this,message.getString("message"));
+                if (message.has("bell")) RingDelivery.receive(context,message,"fcm");
+                else HomePush.show(context,message,"fcm");
             }
-        } catch (Exception error) { Diagnostics.record(this,"fcm_notice_unavailable"); }
+        } catch (Exception error) { Diagnostics.record(context,"fcm_notice_unavailable"); }
     }
 }

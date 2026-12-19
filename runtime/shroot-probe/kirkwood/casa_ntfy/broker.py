@@ -28,10 +28,11 @@ class Broker:
     async def publish(self, user, text):
         if not self.online or not 1 <= len(text) <= 500:
             raise ConnectionError("ntfy unavailable or invalid message")
+        priority = text.get("data",{}).get("priority",3) if isinstance(text,dict) else 3
         async with asyncio.timeout(5), self.session() as http:
             async with http.post(TOPIC, data=json.dumps(
                 {"user": user, "text": text}, ensure_ascii=False).encode(),
-                headers={"Cache": "no", "Firebase": "no"}, allow_redirects=False) as response:
+                headers={"Priority":str(priority), "Cache": "no", "Firebase": "no"}, allow_redirects=False) as response:
                 if response.status != 200:
                     raise ConnectionError("ntfy rejected message")
 

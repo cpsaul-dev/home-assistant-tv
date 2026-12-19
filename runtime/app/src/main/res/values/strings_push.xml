@@ -17,4 +17,11 @@
     <string name="push_failed">Could not link. Check HTTPS, the mobile_app integration and the selected provider.</string>
     <string name="push_native">Home Assistant · Recommended</string>
     <string name="push_registered">Registered device: %1$s</string>
+    <string-array name="push_levels">
+        <item>Alerts · Minimum</item>
+        <item>Alerts · Low</item>
+        <item>Alerts · Normal</item>
+        <item>Alerts · High</item>
+        <item>Alerts · Urgent</item>
+    </string-array>
 </resources>

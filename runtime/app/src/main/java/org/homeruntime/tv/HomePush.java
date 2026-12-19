@@ -47,26 +47,38 @@ public final class HomePush extends Service {
         }
     }
 
-    static void show(Context c,String message) {
-        show(c,c.getString(R.string.app_name),message,null);
-    }
-
-    private static boolean show(Context c,String title,String message,JSONObject data) {
+    static boolean show(Context c,JSONObject event,String provider) {
+        var prefs=RingWatch.settings(c);
+        if (!MobileChannel.accepts(provider,mode(prefs))) return false;
+        String title=event.optString("title","");
+        String message=event.optBoolean("test") ? c.getString(R.string.push_sample) : event.optString("message","");
+        JSONObject data=event.optJSONObject("data");
         var manager=c.getSystemService(NotificationManager.class);
         if (!manager.areNotificationsEnabled() || message.isBlank()) return false;
-        manager.createNotificationChannel(new NotificationChannel(ALERT,c.getString(R.string.push_title),
-                NotificationManager.IMPORTANCE_DEFAULT));
-        if (manager.getNotificationChannel(ALERT).getImportance()==NotificationManager.IMPORTANCE_NONE) return false;
+        int level=MobileChannel.priority(data);
+        String channel=level==3 ? ALERT : ALERT+"_"+level;
+        int importance=switch (level) {
+            case 1 -> NotificationManager.IMPORTANCE_MIN;
+            case 2 -> NotificationManager.IMPORTANCE_LOW;
+            case 4,5 -> NotificationManager.IMPORTANCE_HIGH;
+            default -> NotificationManager.IMPORTANCE_DEFAULT;
+        };
+        String name=c.getResources().getStringArray(R.array.push_levels)[level-1];
+        var settings=new NotificationChannel(channel,name,importance);
+        settings.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
+        if (level==5) settings.enableVibration(true);
+        manager.createNotificationChannel(settings);
+        if (manager.getNotificationChannel(channel).getImportance()==NotificationManager.IMPORTANCE_NONE) return false;
         var open=PendingIntent.getActivity(c,940,new Intent(c,HomeActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP),PendingIntent.FLAG_IMMUTABLE);
-        var notice=new NotificationCompat.Builder(c,ALERT).setSmallIcon(R.drawable.ic_home_ring)
+        var notice=new NotificationCompat.Builder(c,channel).setSmallIcon(R.drawable.ic_home_ring)
                 .setContentTitle(title.isBlank() ? c.getText(R.string.app_name) : title).setContentText(message)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setContentIntent(open).setAutoCancel(true);
         int id=nextId.incrementAndGet();
         for (var choice:MobileChannel.choices(data)) {
             var intent=new Intent(c,Response.class).setAction(java.util.UUID.randomUUID().toString())
-                    .putExtra("value",choice.action()).putExtra("id",id)
+                    .putExtra("provider",provider).putExtra("value",choice.action()).putExtra("id",id)
                     .putExtra("scope",HomeConnection.scope(RingWatch.settings(c)))
                     .putExtra("time",SystemClock.elapsedRealtime());
             var reply=PendingIntent.getBroadcast(c,id,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_ONE_SHOT);
@@ -87,15 +99,22 @@ public final class HomePush extends Service {
             long age=SystemClock.elapsedRealtime()-intent.getLongExtra("time",-1);
             String scope=intent.getStringExtra("scope");
             String action=intent.getStringExtra("value");
+            String provider=intent.getStringExtra("provider");
             if (scope==null || action==null || age<0 || age>300_000
-                    || !MobileChannel.MODE.equals(mode(p)) || !scope.equals(HomeConnection.scope(p))
-                    || c.getSystemService(KeyguardManager.class).isDeviceLocked()) return;
+                    || !MobileChannel.accepts(provider,mode(p)) || !scope.equals(HomeConnection.scope(p))) return;
             var result=goAsync();
             var app=c.getApplicationContext();
             new Thread(() -> {
                 try {
+                    // SystemUI can deliver a secured action before Keyguard finishes dismissing.
+                    var guard=app.getSystemService(KeyguardManager.class);
+                    if (Build.VERSION.SDK_INT>=31) {
+                        for (int i=0;i<20 && guard.isDeviceLocked();i++) Thread.sleep(100);
+                    }
+                    if (guard.isDeviceLocked()) return;
                     var ha=HomeConnection.open(p);
-                    if (!scope.equals(HomeConnection.scope(p)) || !MobileChannel.MODE.equals(mode(p))) return;
+                    if (!scope.equals(HomeConnection.scope(p)) || !MobileChannel.accepts(provider,mode(p))) return;
+                    if (guard.isDeviceLocked() || SystemClock.elapsedRealtime()-intent.getLongExtra("time",-1)>300_000) return;
                     ha.mobileResponse(action);
                     app.getSystemService(NotificationManager.class).cancel("home",intent.getIntExtra("id",0));
                 } catch (Exception offline) { Diagnostics.record(app,"push_response_failed"); }
@@ -175,8 +194,7 @@ public final class HomePush extends Service {
                                     main.post(() -> {
                                         if (generation!=attempt || !scope.equals(HomeConnection.scope(prefs))
                                                 || !MobileChannel.MODE.equals(mode(prefs))) return;
-                                        if (!show(HomePush.this,event.optString("title"),
-                                                event.optString("message"),event.optJSONObject("data"))) {
+                                        if (!show(HomePush.this,event,MobileChannel.MODE)) {
                                             ws.cancel();
                                             return;
                                         }
@@ -189,12 +207,11 @@ public final class HomePush extends Service {
                                     });
                                     return;
                                 }
-                                String text=event.optBoolean("test") ? getString(R.string.push_sample) : event.optString("message");
                                 main.post(() -> {
                                     if (generation==attempt && "ntfy".equals(mode(prefs))
                                             && scope.equals(HomeConnection.scope(prefs))) {
                                         if (event.has("bell")) RingDelivery.receive(HomePush.this,event,"ntfy");
-                                        else show(HomePush.this,text);
+                                        else show(HomePush.this,event,"ntfy");
                                     }
                                 });
                             }

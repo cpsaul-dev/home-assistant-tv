@@ -64,7 +64,25 @@ async def async_setup(hass, config):
 
     async def send(call):
         user, text = call.data["user_id"], call.data["message"]
-        results = await asyncio.gather(broker.publish(user,text), broker.push.notify(user,text),
+        level = call.data["priority"]
+        channel = call.data["channel"]
+        alert = {"message": text, "title": call.data.get("title",""),
+                 "data": {"priority": level, "actions": call.data.get("actions",[])}}
+        if channel == "ntfy":
+            try:
+                await broker.publish(user, alert)
+            except (OSError, aiohttp.ClientError, TimeoutError) as error:
+                raise HomeAssistantError("ntfy unavailable") from error
+            return
+        if channel == "fcm":
+            try:
+                result = await broker.push.notify(user, alert)
+            except (OSError, ValueError, TimeoutError) as error:
+                raise HomeAssistantError("FCM unavailable") from error
+            if not result.get("sent") or result.get("failed"):
+                raise HomeAssistantError("FCM delivery incomplete")
+            return
+        results = await asyncio.gather(broker.publish(user,alert), broker.push.notify(user,alert),
                                        return_exceptions=True)
         sent = results[1]
         if isinstance(sent, Exception) or sent.get("failed"):
@@ -74,6 +92,13 @@ async def async_setup(hass, config):
 
     async_register_admin_service(hass, DOMAIN, "send", send, schema=vol.Schema({
         vol.Required("user_id"): vol.All(str, vol.Match(r"^[a-f0-9]{32}$")),
+        vol.Optional("channel", default="auto"): vol.In(("auto","ntfy","fcm")),
+        vol.Optional("title"): vol.All(str, vol.Length(min=1, max=100)),
+        vol.Optional("priority", default=3): vol.All(vol.Coerce(int), vol.Range(min=1,max=5)),
+        vol.Optional("actions"): vol.All([{
+            vol.Required("action"): vol.All(str, vol.Match(r"^(?!URI$|REPLY$)[A-Za-z0-9_-]{1,128}\Z")),
+            vol.Required("title"): vol.All(str, vol.Length(min=1,max=100)),
+        }],vol.Length(max=3)),
         vol.Required("message"): vol.All(str, vol.Length(min=1, max=500)),
     }))
     task = hass.async_create_background_task(broker.run(), "Hogar ntfy")

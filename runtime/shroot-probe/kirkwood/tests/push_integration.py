@@ -28,7 +28,7 @@ async def test():
   for c in (a,b):subscribe(hass,c,{"id":1,"type":"casa_ntfy/subscribe"})
   await hass.services.async_call("casa_ntfy","send",{"user_id":a.user.id,"message":"Prueba"},blocking=True)
   await asyncio.sleep(.3)
-  assert a.events==[{"message":"Prueba"}] and b.events==[]
+  assert a.events==[{"message":"Prueba","title":"","data":{"priority":3,"actions":[]}}] and b.events==[]
   a.subscriptions[1]()
   await broker.publish(a.user.id,"Prueba")
   await asyncio.sleep(.2)
@@ -57,8 +57,10 @@ async def test():
   assert len(c.events)==2
   print("BELL PASS")
   async def fake(op,user,**args):
-   assert set(args)=={"notice"}
+   assert set(args)=={"notice","urgent"}
+   assert args["urgent"] == expected_urgent
    return {"sent":1}
+  expected_urgent=False
   broker.push.request=fake
   await broker.push.notify(a.user.id,"solo A")
   notice=next(iter(broker.push.pending))
@@ -66,6 +68,15 @@ async def test():
   assert broker.push.lookup(a.user.id,notice)=="solo A"
   broker.push.pending[notice]=(0,a.user.id,"expired")
   assert broker.push.lookup(a.user.id,notice) is None
+  expected_urgent=True
+  actions=[{"action":"LAB_OK","title":"OK"}]
+  for channel in ("ntfy","fcm"):
+   await hass.services.async_call("casa_ntfy","send",{"user_id":user.id,"message":"Test","title":"QA",
+      "channel":channel,"priority":5,"actions":actions},blocking=True)
+  await asyncio.sleep(.3)
+  expected={"message":"Test","title":"QA","data":{"priority":5,"actions":actions}}
+  assert c.events[-1]==expected and not b.events
+  assert broker.push.lookup(user.id,next(iter(broker.push.pending)))==expected
   print("ISOLATION AND DELIVERY PASS")
  finally:
   await hass.async_stop(force=True)

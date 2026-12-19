@@ -17,4 +17,11 @@
     <string name="push_failed">No se pudo vincular. Comprueba HTTPS, la integración mobile_app y el proveedor seleccionado.</string>
     <string name="push_native">Home Assistant · Recomendado</string>
     <string name="push_registered">Dispositivo registrado: %1$s</string>
+    <string-array name="push_levels">
+        <item>Avisos · Mínima</item>
+        <item>Avisos · Baja</item>
+        <item>Avisos · Normal</item>
+        <item>Avisos · Alta</item>
+        <item>Avisos · Urgente</item>
+    </string-array>
 </resources>

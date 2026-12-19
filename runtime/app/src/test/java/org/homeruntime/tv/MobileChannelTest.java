@@ -40,4 +40,25 @@ public class MobileChannelTest {
         assertEquals("OK",choices.get(0).action());
         assertEquals("CANCEL",choices.get(2).action());
     }
+
+    @Test public void prioritiesMatchBothFormats() throws Exception {
+        String[] names={"min","low","normal","high","urgent"};
+        for (int i=1;i<=5;i++) {
+            assertEquals(i,MobileChannel.priority(new JSONObject().put("priority",names[i-1])));
+            assertEquals(i,MobileChannel.priority(new JSONObject().put("priority",i)));
+        }
+        assertEquals(3,MobileChannel.priority(null));
+        assertEquals(3,MobileChannel.priority(new JSONObject().put("priority",99)));
+        assertEquals(5,MobileChannel.priority(new JSONObject().put("priority","MAX")));
+    }
+
+    @Test public void staleProviderCannotRespond() {
+        for (String provider:new String[]{"ntfy","mobile_app","fcm"}) {
+            assertTrue(MobileChannel.accepts(provider,provider));
+            assertFalse(MobileChannel.accepts(provider,"off"));
+            assertFalse(MobileChannel.accepts(null,provider));
+        }
+        assertFalse(MobileChannel.accepts("ntfy","fcm"));
+        assertFalse(MobileChannel.accepts("off","off"));
+    }
 }

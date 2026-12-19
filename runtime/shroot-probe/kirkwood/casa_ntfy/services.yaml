@@ -12,3 +12,29 @@ send:
       required: true
       selector:
         text:
+    channel:
+      name: Entrega
+      description: Automática para todos los móviles del usuario o solo por el proveedor elegido.
+      default: auto
+      selector:
+        select:
+          options: ["auto", "ntfy", "fcm"]
+    title:
+      name: Título
+      selector:
+        text:
+    priority:
+      name: Prioridad
+      description: 1 mínima, 2 baja, 3 normal, 4 alta y 5 urgente.
+      default: 3
+      selector:
+        number:
+          min: 1
+          max: 5
+          step: 1
+          mode: slider
+    actions:
+      name: Botones de respuesta
+      description: Lista de hasta tres objetos con action y title. Requiere desbloqueo.
+      selector:
+        object:
