@@ -117,6 +117,12 @@
     <string name="home_unlock_action">Desbloquear</string>
     <string name="home_lock_latch_unconfirmed">Home Assistant no confirmó que se soltara el pestillo.</string>
     <string name="home_lock_unconfirmed">Home Assistant aún no ha confirmado el cambio de la cerradura.</string>
+    <string name="lock_unsupported_latch">Esta cerradura no permite retraer el pestillo. Usa Desbloquear desde la ficha.</string>
+    <string name="lock_offline">La cerradura no está disponible.</string>
+    <string name="lock_permission">Revisa la sesión y los permisos de la cerradura en Home Assistant.</string>
+    <string name="lock_missing">Home Assistant no encuentra la cerradura o el servicio solicitado.</string>
+    <string name="lock_rejected">Home Assistant rechazó la orden. Revisa la acción y si la cerradura requiere un código.</string>
+    <string name="lock_verify">No se pudo confirmar la orden. Comprueba el estado de la cerradura antes de repetirla.</string>
     <string name="home_lock_command_failed">Home Assistant no pudo aceptar la orden.</string>
     <string name="home_cameras">Cámaras</string>
     <string name="home_camera_browser_missing">Abre Home Assistant Companion en tu móvil para ver la cámara.</string>

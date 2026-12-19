@@ -3331,8 +3331,15 @@ public class HomeActivity extends ComponentActivity {
         var grid = entityGrid;
         if (connection == null || !sameOpening(connection,scope) || grid == null || !grid.isAttachedToWindow()
                 || lockCommandRunning || doorAuthentication != null) return;
-        var action = CardQuickAction.read(settings,scope,device);
-        if (action == CardQuickAction.MENU || !CardQuickAction.choices(device,true).contains(action)) {
+        var savedAction = CardQuickAction.read(settings,scope,device);
+        boolean lock = HomeAssistant.isLock(device.id());
+        var cached = connection.cachedDevice(device.id());
+        if (lock && cached == null) { selectDevice(device); return; }
+        if (lock && device.unavailable()) { quickFeedback(R.string.lock_offline); return; }
+        boolean canOpen = lock && HomeAssistant.hasOpenFeature(cached.optJSONObject("attributes"));
+        // Resolve the command before showing its label. Never change or retry it after authentication.
+        var action = savedAction.supported(canOpen);
+        if (action == CardQuickAction.MENU || !CardQuickAction.choices(device,canOpen).contains(action)) {
             selectDevice(device);
             return;
         }
@@ -3865,7 +3872,7 @@ public class HomeActivity extends ComponentActivity {
                     settings.edit().putString(key, option.name()).apply();
                     back.run();
                 });
-                button.setSelected(option == selected);
+                button.setSelected(option == selected.supported(canOpen));
             }
             if (canOpen && DoorProximity.supported(this)) {
                 panel.compactAction(choices, R.string.door_proximity_title, view ->
@@ -4463,7 +4470,7 @@ public class HomeActivity extends ComponentActivity {
                 || (pendingLock != null && pendingLock.connection() == connection)) return;
         lockCommandRunning = true;
         deviceControls.execute(() -> {
-            boolean sent = false;
+            int error = R.string.home_lock_command_failed;
             try {
                 if (assistant == connection) {
                     switch (action) {
@@ -4471,21 +4478,23 @@ public class HomeActivity extends ComponentActivity {
                         case UNLOCK -> connection.unlock(device.id());
                         case OPEN, UNLOCK_AND_OPEN -> connection.openLock(device.id());
                     }
-                    sent = true;
+                    error = 0;
                 }
-            } catch (java.io.IOException | org.json.JSONException ignored) {
-                // Report the failure without displaying connection details.
+            } catch (java.io.IOException | org.json.JSONException failure) {
+                error = HomeAssistant.lockFailure(failure);
+                Diagnostics.record(this, "lock_" + action.name().toLowerCase(java.util.Locale.ROOT)
+                        + "_" + getResources().getResourceEntryName(error));
             }
-            boolean accepted = sent;
+            int failureMessage = error;
             runOnUiThread(() -> {
                 lockCommandRunning = false;
                 if (isDestroyed() || assistant != connection) return;
-                if (accepted) {
+                if (failureMessage == 0) {
                     pendingLock = new PendingLock(connection, device.id(), action.state,
                             android.os.SystemClock.elapsedRealtime() + 12_000);
                     pollLockResult(pendingLock);
                 } else {
-                    android.widget.Toast.makeText(this, R.string.home_lock_command_failed,
+                    android.widget.Toast.makeText(this, failureMessage,
                             android.widget.Toast.LENGTH_LONG).show();
                 }
             });

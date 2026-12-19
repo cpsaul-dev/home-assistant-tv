@@ -15,6 +15,18 @@ final class DoorSlide extends View {
     private final float inset;
     private float progress, offset, phase;
     private boolean dragging;
+    private static final float END = .85f;
+    private static final float RELEASE = .8f;
+    private boolean snapped;
+    private ValueAnimator reset;
+    private void resetThumb() {
+        dragging = snapped = false;
+        if (!ValueAnimator.areAnimatorsEnabled() || progress == 0) { progress=0; return; }
+        reset=ValueAnimator.ofFloat(progress,0);
+        reset.setDuration(150);
+        reset.addUpdateListener(a -> {progress=(float)a.getAnimatedValue();invalidate();});
+        reset.start();
+    }
 
     DoorSlide(Context context) {
         super(context);
@@ -37,6 +49,7 @@ final class DoorSlide extends View {
 
     @Override protected void onDetachedFromWindow() {
         pulse.cancel();
+        if (reset != null) reset.cancel();
         super.onDetachedFromWindow();
     }
 
@@ -73,6 +86,9 @@ final class DoorSlide extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 if (x>getHeight()) return false;
+                if (reset != null) reset.cancel();
+                progress=0;
+                snapped=false;
                 offset=x;
                 dragging=true;
                 performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
@@ -80,21 +96,31 @@ final class DoorSlide extends View {
             }
             case MotionEvent.ACTION_MOVE -> {
                 if (!dragging) return false;
-                progress=Math.max(0,Math.min(1,(x-offset)/travel));
+                float fraction=Math.max(0,Math.min(1,(x-offset)/travel));
+                if (!snapped && fraction>=END) {
+                    snapped=true;
+                    performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                } else if (fraction<RELEASE) snapped=false;
+                progress=snapped ? 1 : fraction;
             }
             case MotionEvent.ACTION_UP -> {
                 boolean complete=completed(dragging,progress,x-offset,travel,e.getY(),getHeight());
-                dragging=false;
-                progress=0;
-                if (complete && done != null) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); setEnabled(false); done.run(); }
+                getParent().requestDisallowInterceptTouchEvent(false);
+                if (complete && done != null) {
+                    dragging=false;
+                    progress=1;
+                    setEnabled(false);
+                    done.run();
+                } else resetThumb();
             }
-            default -> { dragging=false; progress=0; }
+            default -> resetThumb();
         }
         invalidate();
         return true;
     }
 
     static boolean completed(boolean dragging,float progress,float moved,float travel,float y,float height) {
-        return dragging && travel>0 && progress>=.7f && moved>=.95f*travel && y>=0 && y<=height;
+        return dragging && travel>0 && progress>=.7f && moved>=(progress==1 ? RELEASE : END)*travel
+                && y>=-height*.25f && y<=height*1.25f;
     }
 }

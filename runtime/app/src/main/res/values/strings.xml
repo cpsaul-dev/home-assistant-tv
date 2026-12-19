@@ -120,6 +120,12 @@
     <string name="home_unlock_action">Unlock</string>
     <string name="home_lock_latch_unconfirmed">Home Assistant did not confirm that the latch opened.</string>
     <string name="home_lock_unconfirmed">Home Assistant has not confirmed the lock state change yet.</string>
+    <string name="lock_unsupported_latch">This lock cannot unlatch. Use Unlock in the details panel.</string>
+    <string name="lock_offline">The lock is unavailable.</string>
+    <string name="lock_permission">Check your Home Assistant session and lock permissions.</string>
+    <string name="lock_missing">Home Assistant could not find the lock or requested service.</string>
+    <string name="lock_rejected">Home Assistant rejected the command. Check the action and whether the lock requires a code.</string>
+    <string name="lock_verify">The command could not be confirmed. Check the lock before trying again.</string>
     <string name="home_lock_command_failed">Home Assistant could not accept this command.</string>
     <string name="home_sensor_tile" translatable="false">%1$s\n%2$s</string>
     <string name="home_sensor_reading" translatable="false">%1$s · %2$s</string>

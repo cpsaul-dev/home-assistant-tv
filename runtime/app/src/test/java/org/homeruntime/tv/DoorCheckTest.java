@@ -29,9 +29,12 @@ public final class DoorCheckTest {
     @Test public void tapsAndIncompleteDragsCannotRequestBiometrics() {
         for(int tap=0;tap<2;tap++) assertFalse(DoorSlide.completed(true,0,0,100,20,64));
         assertFalse(DoorSlide.completed(true,0,100,100,20,64));
-        assertFalse(DoorSlide.completed(true,.9f,94,100,20,64));
+        assertTrue(DoorSlide.completed(true,.9f,94,100,20,64));
+        assertTrue(DoorSlide.completed(true,1,82,100,70,64));
+        assertFalse(DoorSlide.completed(true,.75f,77,100,20,64));
+        assertFalse(DoorSlide.completed(true,1,75,100,20,64));
         assertFalse(DoorSlide.completed(false,1,100,100,20,64));
-        assertFalse(DoorSlide.completed(true,1,100,100,70,64));
+        assertFalse(DoorSlide.completed(true,1,100,100,95,64));
         assertTrue(DoorSlide.completed(true,1,100,100,20,64));
     }
 }

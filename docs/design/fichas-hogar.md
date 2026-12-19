@@ -23,6 +23,8 @@ En las llamadas de interfono, Hablar o Silenciar, Altavoz y Colgar comparten fil
 
 En móvil con Android 11 o posterior, la cerradura y el interfono de audio comparten gestos. Mantener pulsado abre la ficha. Un toque muestra inmediatamente el deslizador de la acción rápida. Tanto en Casa como fuera, se debe completar el gesto y pasar la biometría. Tocar otra vez no confirma. Si se elige Detalles se abre la ficha. Contestar nunca autoriza la puerta.
 
+El deslizador se ajusta al final al llegar al 85 % del recorrido. Tras ese ajuste acepta un retroceso hasta el 80 % al soltar. Un toque aislado, una cancelación o un gesto corto no piden biometría. La acción se identifica antes de confirmar. Si el dispositivo no admite liberar el pestillo, las acciones de apertura rápida se presentan como Desbloquear. Si pierde esa capacidad tras la confirmación, no se sustituye la orden ni se reintenta.
+
 ## Regreso a la tarjeta de Inicio
 
 CardReturn y la ficha del interfono utilizan CardMotion. Un único animador mueve la superficie redondeada y coordina la aparición de los controles al abrir (320 ms) y cerrar (260 ms). El fondo de Inicio conserva su luminosidad. El radio de las páginas completas llega a cero al alcanzar los bordes de la pantalla. Los controles conservan su tamaño. Se retiran antes de contraer la superficie. La tarjeta de origen se vuelve a localizar por entidad al cerrar. Sin origen visible completo o con las animaciones desactivadas, el cambio es inmediato. Las llamadas entrantes conservan su propio flujo.

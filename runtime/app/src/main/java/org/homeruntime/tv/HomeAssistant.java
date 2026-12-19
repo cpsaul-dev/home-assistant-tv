@@ -587,7 +587,7 @@ final class HomeAssistant {
         return Double.isFinite(reading) && reading >= 0 && reading <= 100 ? (int) Math.round(reading) : -1;
     }
 
-    private static boolean hasOpenFeature(JSONObject attributes) {
+    static boolean hasOpenFeature(JSONObject attributes) {
         return attributes != null && (attributes.optInt("supported_features") & 1) != 0;
     }
 
@@ -1038,9 +1038,26 @@ final class HomeAssistant {
         request("/api/services/button/press", new JSONObject().put("entity_id", target).toString());
     }
 
+    static final class UnsupportedLatch extends IOException {}
+    static final class LockOffline extends IOException {}
+
+    static int lockFailure(Exception failure) {
+        if (failure instanceof UnsupportedLatch) return R.string.lock_unsupported_latch;
+        if (failure instanceof LockOffline) return R.string.lock_offline;
+        if (failure instanceof HttpStatus http) return switch(http.code) {
+            case 401,403 -> R.string.lock_permission;
+            case 404 -> R.string.lock_missing;
+            case 400,422 -> R.string.lock_rejected;
+            default -> R.string.lock_verify;
+        };
+        return R.string.lock_verify;
+    }
+
     void openLock(String entityId) throws IOException, org.json.JSONException {
         if (!isLock(entityId)) throw new IllegalArgumentException("Invalid lock entity");
-        if (!lockDetails(entityId).canOpen()) throw new IOException("Lock does not support unlatching");
+        var details = lockDetails(entityId);
+        if ("unavailable".equals(details.state()) || "unknown".equals(details.state())) throw new LockOffline();
+        if (!details.canOpen()) throw new UnsupportedLatch();
         request("/api/services/lock/open", new JSONObject().put("entity_id", entityId).toString());
     }
 
@@ -1330,8 +1347,9 @@ final class HomeAssistant {
         try {
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(5000);
+            boolean lockService = body != null && path.startsWith("/api/services/lock/");
             connection.setReadTimeout(path.endsWith("/reload") || (body != null && path.startsWith("/api/config/automation/"))
-                    ? 30000 : 5000);
+                    ? 30000 : lockService ? 15000 : 5000);
             connection.setRequestMethod(method);
             if (path.startsWith("/api/config/config_entries/flow")) {
                 connection.setRequestProperty("HA-Frontend-Base", server.resolve("/").toString().replaceFirst("/$", ""));
@@ -1342,8 +1360,8 @@ final class HomeAssistant {
             if (body != null) {
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/json");
-                if (valid != null) {
-                    if (!valid.getAsBoolean()) throw new IOException("Expired confirmation");
+                if (valid != null || lockService) {
+                    if (valid != null && !valid.getAsBoolean()) throw new IOException("Expired confirmation");
                     connection.setFixedLengthStreamingMode(body.getBytes(StandardCharsets.UTF_8).length);
                 }
                 try (var stream = connection.getOutputStream()) {
@@ -1355,6 +1373,8 @@ final class HomeAssistant {
             if (status < 200 || status >= 300) {
                 throw new HttpStatus(status);
             }
+            // The state is checked separately. A large service response must not turn a 2xx into a failure.
+            if (lockService) return new byte[0];
             try (var stream = connection.getInputStream()) {
                 ByteArrayOutputStream output = new ByteArrayOutputStream();
                 byte[] buffer = new byte[4096];

@@ -46,6 +46,11 @@ enum CardQuickAction {
         return saved(prefs.getString(key(scope,device.id()), fallback.name()));
     }
 
+    CardQuickAction supported(boolean canOpen) {
+        if (!canOpen && (this == OPEN || this == UNLOCK_AND_OPEN)) return UNLOCK;
+        return this;
+    }
+
     static CardQuickAction saved(String name) {
         try {
             return valueOf(name);
