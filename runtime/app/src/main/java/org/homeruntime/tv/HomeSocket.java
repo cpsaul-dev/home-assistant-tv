@@ -48,6 +48,11 @@ final class HomeSocket {
 
     static WebSocket watchLights(String address, String token, Runnable changed, Runnable disconnected)
             throws JSONException {
+        return watchEvents(address,token,changed,disconnected,event->{ if(lightChanged(event))changed.run(); });
+    }
+
+    static WebSocket watchEvents(String address,String token,Runnable changed,Runnable disconnected,
+            java.util.function.Consumer<JSONObject> listener) throws JSONException {
         String auth = new JSONObject().put("type", "auth").put("access_token", token).toString();
         String subscribe = new JSONObject().put("id", 1).put("type", "subscribe_events")
                 .put("event_type", "state_changed").toString();
@@ -71,7 +76,7 @@ final class HomeSocket {
                             }
                         }
                         case "event" -> {
-                            if (lightChanged(message.optJSONObject("event"))) changed.run();
+                            listener.accept(message.optJSONObject("event"));
                         }
                         default -> { }
                     }

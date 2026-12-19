@@ -10,7 +10,8 @@ final class HomeConnection {
     private HomeConnection() {}
 
     static String scope(SharedPreferences settings) {
-        String identity = settings.getString("url", "") + "\n" + settings.getString("ciphertext", "");
+        String address = settings.getString("url", "");
+        String identity = (TvRuntime.local(address) ? settings.getString("scope_local_url", address) : address) + "\n" + settings.getString("ciphertext", "");
         return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
     }
 

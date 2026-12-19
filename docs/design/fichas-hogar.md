@@ -21,7 +21,7 @@ En Ajustar audio, «Grabar muestra (5 s)» es una acción secundaria independien
 
 En las llamadas de interfono, Hablar o Silenciar, Altavoz y Colgar comparten fila. Abrir puerta queda separado. Mejorar voz se configura en Ajustes. La ayuda permanece fuera de la llamada activa. Ajustar audio prioriza la calibración y agrupa la grabación bajo Diagnóstico de audio.
 
-En móvil con Android 11 o posterior, la cerradura y el interfono de audio comparten gestos. Mantener pulsado abre la ficha. Con una acción rápida de apertura configurada, un toque pide confirmarla y dos toques pasan directamente a la biometría en Casa. Fuera o si la ubicación es incierta, ambos gestos exigen deslizar antes de la biometría. Si se elige Detalles se abre la ficha. Contestar nunca autoriza la puerta.
+En móvil con Android 11 o posterior, la cerradura y el interfono de audio comparten gestos. Mantener pulsado abre la ficha. Un toque muestra inmediatamente el deslizador de la acción rápida. Tanto en Casa como fuera, se debe completar el gesto y pasar la biometría. Tocar otra vez no confirma. Si se elige Detalles se abre la ficha. Contestar nunca autoriza la puerta.
 
 ## Regreso a la tarjeta de Inicio
 

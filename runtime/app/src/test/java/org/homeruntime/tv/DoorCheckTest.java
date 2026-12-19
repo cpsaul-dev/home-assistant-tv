@@ -4,7 +4,7 @@ import static org.junit.Assert.*;
 import org.junit.Test;
 
 public final class DoorCheckTest {
-    @Test public void onlyClearlyInsideSkipsSlide() {
+    @Test public void onlyClearlyInsideSkipsSlideForDetailActions() {
         assertTrue(DoorCheck.insideZone(45,10,100,79,10));
         assertFalse(DoorCheck.insideZone(45,10,100,80,10));
         assertFalse(DoorCheck.insideZone(45,10,100,81,10));
@@ -24,5 +24,14 @@ public final class DoorCheckTest {
         assertFalse(DoorCheck.recent(-1));
         assertTrue(DoorCheck.recent(15_000_000_000L));
         assertFalse(DoorCheck.recent(15_000_000_001L));
+    }
+
+    @Test public void tapsAndIncompleteDragsCannotRequestBiometrics() {
+        for(int tap=0;tap<2;tap++) assertFalse(DoorSlide.completed(true,0,0,100,20,64));
+        assertFalse(DoorSlide.completed(true,0,100,100,20,64));
+        assertFalse(DoorSlide.completed(true,.9f,94,100,20,64));
+        assertFalse(DoorSlide.completed(false,1,100,100,20,64));
+        assertFalse(DoorSlide.completed(true,1,100,100,70,64));
+        assertTrue(DoorSlide.completed(true,1,100,100,20,64));
     }
 }

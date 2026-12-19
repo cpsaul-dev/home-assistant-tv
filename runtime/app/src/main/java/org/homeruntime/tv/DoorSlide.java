@@ -83,8 +83,7 @@ final class DoorSlide extends View {
                 progress=Math.max(0,Math.min(1,(x-offset)/travel));
             }
             case MotionEvent.ACTION_UP -> {
-                boolean complete=dragging && progress>=.7f && x-offset>=.95f*travel &&
-                        e.getY()>=0 && e.getY()<=getHeight();
+                boolean complete=completed(dragging,progress,x-offset,travel,e.getY(),getHeight());
                 dragging=false;
                 progress=0;
                 if (complete && done != null) { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS); setEnabled(false); done.run(); }
@@ -93,5 +92,9 @@ final class DoorSlide extends View {
         }
         invalidate();
         return true;
+    }
+
+    static boolean completed(boolean dragging,float progress,float moved,float travel,float y,float height) {
+        return dragging && travel>0 && progress>=.7f && moved>=.95f*travel && y>=0 && y<=height;
     }
 }

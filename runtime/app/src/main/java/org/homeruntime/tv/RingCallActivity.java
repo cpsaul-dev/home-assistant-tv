@@ -257,7 +257,7 @@ public final class RingCallActivity extends Activity {
             });
             return;
         }
-        doorCheck.begin(this,server,worker,R.string.ring_door,getString(R.string.ring_label),false,() -> {
+        doorCheck.begin(this,server,worker,R.string.ring_door,getString(R.string.ring_label),() -> {
             if (valid() && resumed && !opening && !lock.isDeviceLocked()) verify(lock);
         });
     }

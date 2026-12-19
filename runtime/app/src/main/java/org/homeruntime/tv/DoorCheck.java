@@ -7,7 +7,7 @@ import android.location.LocationManager;
 import android.os.*;
 import java.util.concurrent.Executor;
 
-/** One foreground request. A zone check can only skip the gesture, never the biometric. */
+/** One foreground request. Card shortcuts always require a slide. Only explicit detail actions check the zone. */
 final class DoorCheck {
     private final Handler main = new Handler(Looper.getMainLooper());
     private CancellationSignal pending;
@@ -21,11 +21,28 @@ final class DoorCheck {
         dialog = null;
     }
 
-    void begin(Activity host, HomeAssistant server, Executor worker, int title, String label, boolean preview, Runnable verify) {
-        begin(host,server,worker,null,title,label,preview,verify);
+    void slide(Activity host, String source, int title, String label, Runnable verify) {
+        if (pending != null || dialog != null || host.isFinishing() || host.isDestroyed()) return;
+        var sheet = source != null && host instanceof HomeActivity home ? new CardReturn(home,source) : new Dialog(host);
+        dialog = sheet;
+        var panel = new NordicPanel(host,title,true);
+        panel.heading.setText(label);
+        long deadline = SystemClock.elapsedRealtime() + 30000;
+        panel.status().setText(host.getString(R.string.door_slide_verify,host.getText(title)));
+        var slider = new DoorSlide(host);
+        slider.onComplete(() -> {
+            if (sheet != dialog || !sheet.isShowing() || SystemClock.elapsedRealtime() >= deadline) return;
+            cancel();
+            verify.run();
+        });
+        panel.content.addView(slider,new android.widget.LinearLayout.LayoutParams(-1,HomeVisual.dp(host,64)));
+        panel.navigationAction(android.R.string.cancel,v -> sheet.dismiss());
+        sheet.setOnDismissListener(d -> { if (dialog == sheet) cancel(); });
+        panel.showCompactDialog(sheet);
+        main.postDelayed(sheet::dismiss,30000);
     }
 
-    void begin(Activity host, HomeAssistant server, Executor worker, String source, int title, String label, boolean preview, Runnable verify) {
+    void begin(Activity host, HomeAssistant server, Executor worker, int title, String label, Runnable verify) {
         if (pending != null || dialog != null || host.isFinishing() || host.isDestroyed()) return;
         var request = new CancellationSignal();
         pending = request;
@@ -33,29 +50,8 @@ final class DoorCheck {
             if (request != pending) return;
             cancel();
             if (host.isFinishing() || host.isDestroyed()) return;
-            if (inside && !preview) { verify.run(); return; }
-            var sheet = source != null && host instanceof HomeActivity home ? new CardReturn(home,source) : new Dialog(host);
-            dialog = sheet;
-            var panel = new NordicPanel(host,title,true);
-            panel.heading.setText(label);
-            long deadline = SystemClock.elapsedRealtime() + (inside ? 10000 : 30000);
-            Runnable next = () -> {
-                if (sheet != dialog || !sheet.isShowing() || SystemClock.elapsedRealtime() >= deadline) return;
-                cancel();
-                verify.run();
-            };
-            if (inside) {
-                panel.primaryAction(title,v -> next.run()).setFilterTouchesWhenObscured(true);
-            } else {
-                panel.status().setText(host.getString(R.string.door_slide_verify,host.getText(title)));
-                var slider = new DoorSlide(host);
-                slider.onComplete(next);
-                panel.content.addView(slider,new android.widget.LinearLayout.LayoutParams(-1,HomeVisual.dp(host,64)));
-            }
-            panel.navigationAction(android.R.string.cancel,v -> sheet.dismiss());
-            sheet.setOnDismissListener(d -> { if (dialog == sheet) cancel(); });
-            panel.showCompactDialog(sheet);
-            main.postDelayed(sheet::dismiss,inside ? 10000 : 30000);
+            if (inside) verify.run();
+            else slide(host,null,title,label,verify);
         };
         Runnable reinforce = () -> resolved.accept(false);
         var manager = host.getSystemService(LocationManager.class);

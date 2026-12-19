@@ -43,6 +43,9 @@ final class HomeAssistant {
             "lock", "light", "switch", "fan", "climate", "cover", "media_player", "vacuum",
             "binary_sensor", "valve", "humidifier", "water_heater", "lawn_mower", "person", "alarm_control_panel");
     private final URI server;
+    boolean matchesAddress(String address) {
+        return !TvRuntime.local(address) || server.getPort()==android.net.Uri.parse(address).getPort();
+    }
     interface Credential { String access() throws IOException; }
     private final Credential credential;
 
@@ -826,6 +829,17 @@ final class HomeAssistant {
         return dashboardStates.get(id);
     }
 
+    volatile java.util.List<TvQuick.Entry> quick = java.util.List.of();
+    void executeQuick(TvQuick.Entry item) throws Exception {
+        if (!quick.contains(item)) throw new IOException();
+        String id = item.id();
+        var attr = new JSONObject(request("/api/states/"+id,null)).getJSONObject("attributes");
+        if (isAutomation(id) && TvQuick.safeAutomation(automationConfig(attr.getString("id")))) triggerAutomation(id);
+        else if (id.startsWith("scene.") && TvQuick.safeScene(attr))
+            request("/api/services/scene/turn_on",new JSONObject().put("entity_id",id).toString());
+        else throw new IOException();
+    }
+
     HomeSnapshot snapshot() throws Exception {
         JSONArray values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
         var result = new java.util.ArrayList<Device>();
@@ -833,6 +847,7 @@ final class HomeAssistant {
         var sensors = new java.util.ArrayList<Sensor>();
         var cameras = new java.util.ArrayList<Camera>();
         var kettleDevices = kettles(values);
+        quick = TvQuick.list(values,roomRegistry.hidden());
         var robotOwners = RobotVacuum.owners(registryEntities, values, roomRegistry.hidden());
         var robots = new java.util.HashMap<String, RobotVacuum.Details>();
         var kettleEntities = new java.util.HashSet<String>();
@@ -1043,6 +1058,43 @@ final class HomeAssistant {
         if (!"on".equals(state.optString("state"))) throw new IOException("Automation disabled");
         request("/api/services/automation/trigger",
                 new JSONObject().put("entity_id", entityId).put("skip_condition", false).toString());
+    }
+
+    okhttp3.WebSocket watchTv(java.util.function.Consumer<JSONObject> listener,Runnable ready,Runnable lost) throws Exception {
+        if (!"https".equals(server.getScheme()) && !TvRuntime.local(server.toString())) throw new IOException();
+        String token=credential.access();
+        if (!validToken(token)) throw new IOException();
+        return HomeSocket.watchEvents(server.resolve("/api/websocket").toString(),token,ready,lost,listener);
+    }
+    static boolean isTvRingEvent(String id,String type,JSONObject row) {
+        return row!=null && id.startsWith("event.") && id.equals(row.optString("entity_id"))
+                && "ring".equals(row.optString("platform"))
+                && ("doorbell".equals(type)||"ding".equals(row.optString("translation_key")));
+    }
+    int tvAlert(JSONObject event,java.util.Set<String> hidden) {
+        var data=event==null?null:event.optJSONObject("data");
+        if(data==null)return 0;
+        String id=data.optString("entity_id");
+        if(hidden.contains(id)||roomRegistry.hidden().contains(id))return 0;
+        var old=data.optJSONObject("old_state");
+        var next=data.optJSONObject("new_state");
+        if(old==null||next==null||old.optString("state").equals(next.optString("state")))return 0;
+        var attr=next.optJSONObject("attributes");
+        if(attr==null)return 0;
+        String type=attr.optString("device_class");
+        if(id.startsWith("binary_sensor.") && "on".equals(next.optString("state"))) {
+            if("smoke".equals(type))return R.string.tv_smoke;
+            if("battery".equals(type))return R.string.tv_battery;
+        }
+        if("battery".equals(type)&&"%".equals(attr.optString("unit_of_measurement"))
+                && old.optDouble("state")>20 && next.optDouble("state")>=0 && next.optDouble("state")<=20)return R.string.tv_battery;
+        if(id.startsWith("event.") && !"unavailable".equals(next.optString("state")) && !"unknown".equals(next.optString("state"))){
+            for(int i=0;i<registryEntities.length();i++){
+                var row=registryEntities.optJSONObject(i);
+                if(isTvRingEvent(id,type,row))return R.string.tv_ring;
+            }
+        }
+        return 0;
     }
 
     okhttp3.WebSocket watchLights(Runnable changed, Runnable disconnected) throws IOException, org.json.JSONException {

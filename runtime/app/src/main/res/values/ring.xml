@@ -68,7 +68,7 @@
     <string name="ring_muted">Microphone muted</string>
     <string name="door_slide_verify">%1$s · Slide to confirm</string>
     <string name="door_slide_description">Slide to the end to request biometrics</string>
-    <string name="door_gestures">Tap for the shortcut, double tap to use it, or hold for details.</string>
+    <string name="door_gestures">Tap and slide to confirm the shortcut, then authenticate. Hold for details.</string>
     <string name="ring_screen">Full-screen calls</string>
     <string name="ring_screen_grant">Allow full-screen calls</string>
     <string name="ring_ignore">Decline</string>

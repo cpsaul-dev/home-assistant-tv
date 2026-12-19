@@ -68,7 +68,7 @@
     <string name="ring_muted">Micrófono silenciado</string>
     <string name="door_slide_verify">%1$s · Desliza para confirmar</string>
     <string name="door_slide_description">Desliza hasta el final para pedir la huella</string>
-    <string name="door_gestures">Toca para ver la acción rápida, toca dos veces para usarla o mantén pulsado para ver los detalles.</string>
+    <string name="door_gestures">Toca y desliza para confirmar la acción rápida. Después se pedirá la huella. Mantén pulsado para ver los detalles.</string>
     <string name="ring_screen">Llamadas a pantalla completa</string>
     <string name="ring_screen_grant">Permitir llamadas a pantalla completa</string>
     <string name="ring_ignore">Rechazar</string>

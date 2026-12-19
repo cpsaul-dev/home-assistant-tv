@@ -1,0 +1,15 @@
+<resources>
+    <string name="tv_starting">Iniciando servidor…</string>
+    <string name="tv_actions">Escenas y automatizaciones favoritas</string>
+    <string name="tv_execute">Ejecutar</string>
+    <string name="tv_unsupported">No se pudo ejecutar esta acción de forma segura</string>
+    <string name="tv_safe">Solo acciones directas de iluminación, ventilación, climatización y multimedia.</string>
+    <string name="tv_extras">Panel y avisos de TV</string>
+    <string name="tv_explain">Muestra favoritos y sensores sobre otras apps. Recibe avisos de Ring, humo y batería baja. Requiere permiso de superposición y conexión en segundo plano.</string>
+    <string name="tv_enable">Activar panel y avisos</string>
+    <string name="tv_disable">Desactivar panel y avisos</string>
+    <string name="tv_permission">Permitir mostrar sobre otras apps</string>
+    <string name="tv_smoke">Humo detectado</string>
+    <string name="tv_battery">Batería baja</string>
+    <string name="tv_ring">Están llamando al portal</string>
+</resources>

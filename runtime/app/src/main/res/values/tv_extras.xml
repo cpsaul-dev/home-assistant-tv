@@ -1,0 +1,15 @@
+<resources>
+    <string name="tv_starting">Starting server…</string>
+    <string name="tv_actions">Favourite scenes and automations</string>
+    <string name="tv_execute">Run</string>
+    <string name="tv_unsupported">Could not run this action safely</string>
+    <string name="tv_safe">Only direct lighting, fan, climate and media actions are allowed.</string>
+    <string name="tv_extras">TV panel and alerts</string>
+    <string name="tv_explain">Show favourite devices and selected sensors over other apps. Receive Ring, smoke and low battery alerts. Requires overlay access and a background connection.</string>
+    <string name="tv_enable">Enable panel and alerts</string>
+    <string name="tv_disable">Disable panel and alerts</string>
+    <string name="tv_permission">Overlay permission</string>
+    <string name="tv_smoke">Smoke detected</string>
+    <string name="tv_battery">Low battery</string>
+    <string name="tv_ring">Someone is at the door</string>
+</resources>

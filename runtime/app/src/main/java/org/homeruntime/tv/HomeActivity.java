@@ -265,6 +265,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (isTvClient()) TvExtras.resume(this);
         if (isPhoneClient()) {
             RingWatch.recover(this);
             HomePush.recover(this);
@@ -473,7 +474,6 @@ public class HomeActivity extends ComponentActivity {
         homeResumed = false;
         if (devicePanel != null) devicePanel.showDashboardRefresh(false);
         stopDashboardLights();
-        clearDoorTap();
         doorCheck.cancel();
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
@@ -530,6 +530,7 @@ public class HomeActivity extends ComponentActivity {
         int previousPort = settings.getInt("local_port", 18127);
         var edit = settings.edit().putBoolean("local_ready", true).putInt("local_port", port);
         if (("http://127.0.0.1:" + previousPort).equals(settings.getString("url", ""))) {
+            edit.putString("scope_local_url", settings.getString("scope_local_url", "http://127.0.0.1:" + previousPort));
             edit.putString("url", "http://127.0.0.1:" + port);
         }
         edit.apply();
@@ -783,12 +784,17 @@ public class HomeActivity extends ComponentActivity {
         if (findServer != null) findServer.setVisibility(View.GONE);
         Button configure;
         if (isQuickHome()) {
+            quickActions = new LinearLayout(this);
+            quickActions.setOrientation(LinearLayout.VERTICAL);
+            panel.content.addView(quickActions);
             panel.action(R.string.setup_open_home, view -> {
                 startActivity(new Intent(this, HomeActivity.class).setAction("org.homeruntime.tv.OPEN_HOME")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 finish();
             }).requestFocus();
             panel.compactAction(panel.content, R.string.quick_sensors, view -> chooseQuickSensors());
+            panel.compactAction(panel.content,R.string.tv_actions,v -> chooseQuickActions());
+            panel.compactAction(panel.content,R.string.tv_extras,v -> TvExtras.options(this));
             configure = null;
             panel.showQuickHome();
         } else {
@@ -1131,7 +1137,11 @@ public class HomeActivity extends ComponentActivity {
             if (group == SettingsGroup.DEVICES && isPhoneClient())
                 panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         }
-        if (isTvClient()) panel.action(R.string.quick_sensors, v -> chooseQuickSensors());
+        if (isTvClient()) {
+            panel.action(R.string.quick_sensors, v -> chooseQuickSensors());
+            panel.action(R.string.tv_actions, v -> chooseQuickActions());
+            panel.action(R.string.tv_extras, v -> TvExtras.options(this));
+        }
         panel.action(R.string.sentry_privacy, view -> showReportPrivacy(false));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -2917,13 +2927,26 @@ public class HomeActivity extends ComponentActivity {
         boolean needsName = lastHomeNameReadMs == 0 || now - lastHomeNameReadMs >= 20_000;
         if (firstSnapshot) status.setText(R.string.checking);
         worker.execute(() -> {
+            String url = settings.getString("url", "");
+            var runtime = isTvClient() ? TvRuntime.read(this,url) : TvRuntime.NONE;
+            if (runtime.port() != 0 || !connection.matchesAddress(url)) {
+                runOnUiThread(() -> {
+                    loadingDevices = false;
+                    if (!isDestroyed() && assistant == connection && grid.isAttachedToWindow()
+                            && url.equals(settings.getString("url", ""))) {
+                        if(runtime.port()!=0) rememberLocalServer(runtime.port());
+                        showHome();
+                    }
+                });
+                return;
+            }
             HomeAssistant.HomeSnapshot discovered;
             try {
-                discovered = connection.snapshot();
+                discovered = runtime.starting() ? null : connection.snapshot();
             } catch (Exception exception) {
                 discovered = null;
             }
-            boolean reachable = discovered != null || connected(connection);
+            boolean reachable = discovered != null || (!runtime.starting() && connected(connection));
             HomeAssistant.HomeSnapshot updated = discovered;
             String name = needsName && updated != null ? readHomeName(connection) : "";
             runOnUiThread(() -> {
@@ -2988,7 +3011,11 @@ public class HomeActivity extends ComponentActivity {
                 if (homeConnectionLabel != null) {
                     homeConnectionLabel.setVisibility(reachable ? View.VISIBLE : View.INVISIBLE);
                 }
-                int statusText = updated == null ? (reachable ? R.string.home_snapshot_failed : R.string.home_connection_failed)
+                if (updated != null && isTvClient()) {
+                    TvExtras.weather(this,updated.weather());
+                    if (isQuickHome()) refreshQuickActions();
+                }
+                int statusText = runtime.starting() ? R.string.tv_starting : updated == null ? (reachable ? R.string.home_snapshot_failed : R.string.home_connection_failed)
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
                                 ? R.string.home_favorites_empty : R.string.home_favorites
                         : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
@@ -2996,7 +3023,7 @@ public class HomeActivity extends ComponentActivity {
                 NordicPanel.updateText(status, statusText == 0 ? "" : getText(statusText));
                 if (!followUp) devicePanel.showDashboardRefresh(false);
                 refresh.setEnabled(true);
-                refresh.setVisibility(updated == null ? View.VISIBLE : View.GONE);
+                refresh.setVisibility(updated == null && !runtime.starting() ? View.VISIBLE : View.GONE);
                 if (findServer != null) findServer.setVisibility(reachable ? View.GONE : View.VISIBLE);
                 // Only retry rapidly while the TV panel is visible and disconnected.
                 long delay = updated == null && isTvClient() ? Math.min(5_000, connectionRetryMs)
@@ -3014,6 +3041,64 @@ public class HomeActivity extends ComponentActivity {
                 }
             });
         });
+    }
+
+    private LinearLayout quickActions;
+    private String actionKey() { return "tv_actions_" + dashboardScope(); }
+
+    private void refreshQuickActions() {
+        if (quickActions == null || assistant == null) return;
+        var chosen = settings.getStringSet(actionKey(), java.util.Set.of());
+        var items = assistant.quick.stream().filter(e -> chosen.contains(e.id()))
+                .collect(java.util.stream.Collectors.toList());
+        if (items.equals(quickActions.getTag())) return;
+        quickActions.setTag(items);
+        quickActions.removeAllViews();
+        for (var entry : items) {
+            var button = devicePanel.compactAction(quickActions, 0, v -> {
+                var confirm = new android.app.Dialog(this);
+                var panel = new NordicPanel(this,R.string.tv_execute,true,true);
+                panel.status().setText(entry.label());
+                panel.action(R.string.close, c -> confirm.dismiss()).requestFocus();
+                var connection = assistant;
+                panel.primaryAction(R.string.tv_execute, c -> {
+                    confirm.dismiss();
+                    if (assistant != connection || !settings.getStringSet(actionKey(),java.util.Set.of()).contains(entry.id())) return;
+                    worker.execute(() -> {
+                        try { connection.executeQuick(entry); }
+                        catch (Exception ex) {
+                            runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.tv_unsupported,android.widget.Toast.LENGTH_LONG).show());
+                        }
+                    });
+                });
+                panel.showCompactDialog(confirm);
+            });
+            button.setText(entry.label());
+        }
+    }
+
+    private void chooseQuickActions() {
+        if (assistant == null) return;
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this,R.string.tv_actions,true,isQuickHome());
+        String key = actionKey();
+        var selected = new java.util.HashSet<>(settings.getStringSet(key,java.util.Set.of()));
+        panel.status().setText(R.string.tv_safe);
+        for (var entry : assistant.quick) {
+            var b=panel.compactAction(panel.content,0,v -> {
+                if (!selected.add(entry.id())) selected.remove(entry.id());
+                updateSensorChoice((Button)v,entry.label(),selected.contains(entry.id()));
+            });
+            updateSensorChoice(b,entry.label(),selected.contains(entry.id()));
+        }
+        panel.primaryAction(R.string.save,v -> {
+            dialog.dismiss();
+            if (!key.equals(actionKey())) return;
+            settings.edit().putStringSet(key,selected).apply();
+            if (isQuickHome()) refreshQuickActions();
+        });
+        panel.action(R.string.close,v -> dialog.dismiss());
+        panel.showCompactDialog(dialog);
     }
 
     private String quickSensorsKey() {
@@ -3234,62 +3319,41 @@ public class HomeActivity extends ComponentActivity {
         return sorted;
     }
 
-    private Runnable pendingDoorTap;
-    private String tappedId;
-
-    private void clearDoorTap() {
-        if (pendingDoorTap != null) refreshHandler.removeCallbacks(pendingDoorTap);
-        pendingDoorTap = null;
-        tappedId = null;
-    }
-
     private boolean doorTile(HomeAssistant.Device device) {
         return isPhoneClient() && !isQuickHome() && (HomeAssistant.isLock(device.id()) ||
                 device.ring()!=null && device.ring().camera().isEmpty());
     }
 
     private void tapDevice(HomeAssistant.Device device) {
-        boolean twice = device.id().equals(tappedId);
-        clearDoorTap();
         if (!doorTile(device) || dashboardDragMode || Build.VERSION.SDK_INT < 30) { selectDevice(device); return; }
         var connection = assistant;
         String scope = dashboardScope();
         var grid = entityGrid;
-        Runnable activate = () -> {
-            clearDoorTap();
-            if (connection == null || !sameOpening(connection,scope) || grid != entityGrid
-                    || !grid.isAttachedToWindow() || lockCommandRunning || doorAuthentication != null) return;
-            var action = CardQuickAction.read(settings,scope,device);
-            if (action == CardQuickAction.MENU || !CardQuickAction.choices(device,true).contains(action)) {
-                selectDevice(device);
-                return;
-            }
-            doorCheck.begin(this,connection,worker,device.id(),action == CardQuickAction.RING_OPEN ?
-                    R.string.ring_door : action.label,device.label(),!twice,() -> {
-                if (!sameOpening(connection,scope) || lockCommandRunning) return;
-                verifyDoor(device,action == CardQuickAction.RING_OPEN ? R.string.ring_door : action.label,() -> {
-                    if (!sameOpening(connection,scope) || lockCommandRunning) return;
-                    switch (action) {
-                        case RING_OPEN -> quickRing(connection,device);
-                        case OPEN -> changeLock(device,LockAction.OPEN);
-                        case UNLOCK_AND_OPEN -> changeLock(device,LockAction.UNLOCK_AND_OPEN);
-                        case UNLOCK -> changeLock(device,LockAction.UNLOCK);
-                        case LOCK -> changeLock(device,LockAction.LOCK);
-                        default -> { }
-                    }
-                });
-            });
-        };
-        if (twice) activate.run();
-        else {
-            tappedId = device.id();
-            pendingDoorTap = activate;
-            refreshHandler.postDelayed(activate,android.view.ViewConfiguration.getDoubleTapTimeout());
+        if (connection == null || !sameOpening(connection,scope) || grid == null || !grid.isAttachedToWindow()
+                || lockCommandRunning || doorAuthentication != null) return;
+        var action = CardQuickAction.read(settings,scope,device);
+        if (action == CardQuickAction.MENU || !CardQuickAction.choices(device,true).contains(action)) {
+            selectDevice(device);
+            return;
         }
+        int title = action == CardQuickAction.RING_OPEN ? R.string.ring_door : action.label;
+        doorCheck.slide(this,device.id(),title,device.label(),() -> {
+            if (!sameOpening(connection,scope) || lockCommandRunning || grid != entityGrid || !grid.isAttachedToWindow()) return;
+            verifyDoor(device,title,() -> {
+                if (!sameOpening(connection,scope) || lockCommandRunning || grid != entityGrid || !grid.isAttachedToWindow()) return;
+                switch (action) {
+                    case RING_OPEN -> quickRing(connection,device);
+                    case OPEN -> changeLock(device,LockAction.OPEN);
+                    case UNLOCK_AND_OPEN -> changeLock(device,LockAction.UNLOCK_AND_OPEN);
+                    case UNLOCK -> changeLock(device,LockAction.UNLOCK);
+                    case LOCK -> changeLock(device,LockAction.LOCK);
+                    default -> { }
+                }
+            });
+        });
     }
 
     private void holdDashboardTile(View anchor, HomeAssistant.Device device, java.util.List<HomeAssistant.Device> group) {
-        clearDoorTap();
         if (doorTile(device)) { selectDevice(device); return; }
         if (supportsCardQuickActions(device)) {
             var action = CardQuickAction.read(settings,dashboardScope(),device);
@@ -4331,7 +4395,7 @@ public class HomeActivity extends ComponentActivity {
             return;
         }
         if (doorAuthentication != null) return;
-        doorCheck.begin(this,connection,worker,title,device.label(),false,() -> {
+        doorCheck.begin(this,connection,worker,title,device.label(),() -> {
             if (!sameOpening(connection,scope)) return;
             verifyDoor(device,title,() -> { if (sameOpening(connection,scope)) accepted.run(); });
         });
