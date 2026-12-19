@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 public final class HomeZoneAlerts extends JobService {
     private static final String ZONE = "org.homeruntime.tv.AUTOMATION_HOME_ZONE";
     private static final String APPROVE = "org.homeruntime.tv.APPROVE_LIGHTS_NOTICE";
+    private static final String DECLINE = "org.homeruntime.tv.DECLINE_LIGHTS_NOTICE";
     private static final String CHANNEL = "casa_zone_automation";
     private static final int DEPARTURE = 38104;
     private static final int APPROVAL = 38105;
@@ -137,7 +138,7 @@ public final class HomeZoneAlerts extends JobService {
         preferences.edit().putBoolean("inside", entering).apply();
         clearNotice(context);
         var id = UUID.randomUUID().toString().replace("-", "");
-        preferences.edit().putString("request", id)
+        preferences.edit().remove("question").putString("request", id)
                 .putLong("expires", SystemClock.elapsedRealtime() + REPORT_LIMIT).apply();
         schedule(context, entering ? ARRIVAL : DEPARTURE, id);
     }
@@ -158,8 +159,9 @@ public final class HomeZoneAlerts extends JobService {
         extras.putString("request", id);
         var request = new JobInfo.Builder(job, new ComponentName(context, HomeZoneAlerts.class))
                 .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setExtras(extras);
-        if (android.os.Build.VERSION.SDK_INT >= 31 && (job == ARRIVAL || job == DEPARTURE)) {
-            request.setExpedited(true);
+        if (Build.VERSION.SDK_INT >= 31) {
+            if (scheduler.schedule(request.setExpedited(true).build()) == JobScheduler.RESULT_SUCCESS) return;
+            request.setExpedited(false);
         }
         scheduler.schedule(request.build());
     }
@@ -172,12 +174,18 @@ public final class HomeZoneAlerts extends JobService {
                 if (intent.hasExtra(LocationManager.KEY_PROXIMITY_ENTERING)) {
                     transition(context, intent.getBooleanExtra(LocationManager.KEY_PROXIMITY_ENTERING, false));
                 }
-            } else if (APPROVE.equals(action)) {
+            } else if (APPROVE.equals(action) || DECLINE.equals(action)) {
                 var id = intent.getStringExtra("request");
-                if (id != null && current(context, id, false)) {
+                var prefs = settings(context);
+                if (id == null || !current(context, id, false)) return;
+                var reply = LightsReply.resolve(id, prefs.getString("question", ""), APPROVE.equals(action));
+                if (reply != LightsReply.STALE) {
+                    var answer = prefs.edit().remove("question");
+                    if (reply == LightsReply.KEEP) answer.remove("request").remove("expires");
+                    answer.apply();
                     var notifications = context.getSystemService(NotificationManager.class);
                     if (notifications != null) notifications.cancel(DEPARTURE);
-                    schedule(context, APPROVAL, id);
+                    if (reply == LightsReply.OFF) schedule(context, APPROVAL, id);
                 }
             } else {
                 registered = false;
@@ -230,17 +238,24 @@ public final class HomeZoneAlerts extends JobService {
         if (manager == null || !permitted(this)) return;
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                 getText(R.string.zone_alert_settings), NotificationManager.IMPORTANCE_DEFAULT));
-        settings(this).edit().putLong("expires", SystemClock.elapsedRealtime() + NOTICE_LIMIT).apply();
+        settings(this).edit().putString("question", id).putLong("expires", SystemClock.elapsedRealtime() + NOTICE_LIMIT).apply();
         var intent = new Intent(this, Signals.class).setAction(APPROVE).putExtra("request", id);
         var confirm = PendingIntent.getBroadcast(this, APPROVAL, intent,
                 PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
-        var action = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
-                getText(R.string.zone_alert_turn_off), confirm).build();
+        var decline = PendingIntent.getBroadcast(this, DEPARTURE,
+                new Intent(this, Signals.class).setAction(DECLINE).putExtra("request", id),
+                PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
+        var yes = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
+                getText(R.string.zone_alert_turn_off), confirm);
+        if (Build.VERSION.SDK_INT >= 31) yes.setAuthenticationRequired(true);
+        var no = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
+                getText(R.string.zone_alert_keep_on), decline).build();
         manager.notify(DEPARTURE, new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_home_bulb)
                 .setContentTitle(getText(R.string.zone_alert_question))
                 .setContentText(getResources().getQuantityString(R.plurals.zone_alert_lights_on, count, count))
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setTimeoutAfter(NOTICE_LIMIT).addAction(action).build());
+                .setDeleteIntent(decline).setTimeoutAfter(NOTICE_LIMIT)
+                .addAction(yes.build()).addAction(no).build());
     }
 }

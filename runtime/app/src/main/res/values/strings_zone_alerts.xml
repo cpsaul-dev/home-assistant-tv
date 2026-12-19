@@ -6,7 +6,8 @@
     <string name="zone_alert_permissions">Allow precise location all the time and notifications in Android settings.</string>
     <string name="zone_alert_unavailable">Could not activate notices. Check location and the connection with Home Assistant.</string>
     <string name="zone_alert_question">Turn off the lights?</string>
-    <string name="zone_alert_turn_off">Turn off lights</string>
+    <string name="zone_alert_turn_off">Yes, turn off</string>
+    <string name="zone_alert_keep_on">No, leave on</string>
     <plurals name="zone_alert_lights_on">
         <item quantity="one">One light is still on.</item>
         <item quantity="other">%d lights are still on.</item>
