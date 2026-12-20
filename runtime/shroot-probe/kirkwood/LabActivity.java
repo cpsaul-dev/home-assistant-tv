@@ -538,7 +538,7 @@ public final class LabActivity extends Activity {
         var settings = getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE);
         var options = new LinearLayout(this);
         options.setOrientation(LinearLayout.VERTICAL);
-        var boot = menuCheck(R.string.boot, settings.getBoolean(CoreLab.START_ON_BOOT, false));
+        var boot = menuCheck(R.string.boot, CoreLab.startOnBoot(settings));
         var lan = menuCheck(R.string.lan, settings.getBoolean(CoreLab.LAN_ENABLED, false));
         addMenuRow(options, boot);
         addMenuRow(options, lan);
