@@ -4,4 +4,13 @@
     <string name="robot_progress_minutes">%1$d min</string>
     <string name="robot_options_short">Options</string>
     <string name="robot_locate_short">Locate</string>
+    <string name="home_category_new">＋ New</string>
+    <string name="home_category_create">New category</string>
+    <string name="home_category_edit">Edit category</string>
+    <string name="home_category_name">Name</string>
+    <string name="home_category_name_required">Enter a name</string>
+    <string name="home_category_delete">Delete category</string>
+    <string name="home_category_delete_confirm">Tap again to delete</string>
+    <string name="home_edit_hint">Hold a card and drag it. Tap a category to edit it.</string>
+    <string name="home_edit_done">Done</string>
 </resources>

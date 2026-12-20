@@ -4,4 +4,13 @@
     <string name="robot_progress_minutes">%1$d min</string>
     <string name="robot_options_short">Opciones</string>
     <string name="robot_locate_short">Localizar</string>
+    <string name="home_category_new">＋ Nueva</string>
+    <string name="home_category_create">Nueva categoría</string>
+    <string name="home_category_edit">Editar categoría</string>
+    <string name="home_category_name">Nombre</string>
+    <string name="home_category_name_required">Escribe un nombre</string>
+    <string name="home_category_delete">Eliminar categoría</string>
+    <string name="home_category_delete_confirm">Toca otra vez para eliminar</string>
+    <string name="home_edit_hint">Mantén pulsada una tarjeta y arrástrala. Toca una categoría para editarla.</string>
+    <string name="home_edit_done">Listo</string>
 </resources>
