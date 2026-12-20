@@ -525,6 +525,11 @@ public class HomeActivity extends ComponentActivity {
     }
 
     @Override protected void onStop() {
+        if (isPhoneClient()) {
+            // Widgets, tiles and shortcuts show what changed while Hogar was open.
+            QuickTargets.refresh(this);
+            PhoneSensorsJob.now(this);
+        }
         if (dashboardNetworkManager != null) {
             dashboardNetworkManager.unregisterNetworkCallback(dashboardNetworkCallback);
             dashboardNetworkManager = null;
@@ -1325,6 +1330,7 @@ public class HomeActivity extends ComponentActivity {
                 items.put(R.string.home_rooms_edit, next -> showRoomList(next, null));
                 items.put(R.string.home_edit_categories, this::showCategorySettings);
                 items.put(R.string.home_hidden_tiles, this::showHiddenTiles);
+                if (isPhoneClient()) items.put(R.string.quick_access_title, this::showQuickAccess);
                 if (isTvClient()) {
                     items.put(R.string.quick_sensors, ignored -> chooseQuickSensors());
                     items.put(R.string.tv_actions, ignored -> chooseQuickActions());
@@ -4033,6 +4039,7 @@ public class HomeActivity extends ComponentActivity {
         if (destination < 0 || !order.remove(source.id())) return;
         order.add(destination, source.id());
         settings.edit().putString("dashboard_tile_order", String.join("\n", order)).apply();
+        QuickTargets.refresh(this);
         renderHome(displayedSnapshot);
     }
 
@@ -4058,6 +4065,7 @@ public class HomeActivity extends ComponentActivity {
             message = R.string.home_favorite_added;
         }
         settings.edit().putStringSet("favorite_devices", favorites).apply();
+        QuickTargets.refresh(this);
         if (displayedSnapshot != null && entityGrid.isAttachedToWindow()) renderHome(displayedSnapshot);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
@@ -4556,6 +4564,89 @@ public class HomeActivity extends ComponentActivity {
         }
         if (!isPhoneClient()) panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    /** Widgets, quick settings tiles, Android controls and icon shortcuts, all fed by the favourites. */
+    private void showQuickAccess(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showQuickAccess(back);
+        var panel = new NordicPanel(this, R.string.quick_access_title, true);
+        panel.status().setText(R.string.quick_access_intro);
+        var targets = QuickTargets.cached(this);
+        if (targets.isEmpty()) panel.status().setText(R.string.quick_access_empty);
+
+        var tiles = panel.settingsCard(0);
+        var tileTitle = new TextView(this);
+        tileTitle.setText(getString(R.string.quick_access_tiles_count, Math.min(4, targets.size())));
+        tileTitle.setTextSize(16);
+        tileTitle.setTextColor(HomeVisual.INK);
+        tiles.addView(tileTitle);
+        var tileHelp = new TextView(this);
+        tileHelp.setText(R.string.quick_access_tiles_help);
+        tileHelp.setTextSize(13);
+        tileHelp.setTextColor(HomeVisual.MUTED);
+        tiles.addView(tileHelp);
+        if (Build.VERSION.SDK_INT >= 33) {
+            var statusBar = getSystemService(android.app.StatusBarManager.class);
+            for (int i = 0; i < Math.min(4, targets.size()); i++) {
+                var target = targets.get(i);
+                var component = new android.content.ComponentName(this, QuickTile.TILES[i]);
+                var add = panel.action(R.string.quick_access_tiles, view -> statusBar.requestAddTileService(component,
+                        target.label(), android.graphics.drawable.Icon.createWithResource(this, target.icon()),
+                        getMainExecutor(), result -> { }));
+                add.setText(getString(R.string.quick_access_tile_add, target.label()));
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            var controls = panel.settingsCard(0);
+            var title = new TextView(this);
+            title.setText(R.string.quick_access_controls);
+            title.setTextSize(16);
+            title.setTextColor(HomeVisual.INK);
+            controls.addView(title);
+            var help = new TextView(this);
+            help.setText(R.string.quick_access_controls_help);
+            help.setTextSize(13);
+            help.setTextColor(HomeVisual.MUTED);
+            controls.addView(help);
+        }
+
+        long scenes = targets.stream().filter(target -> target.stateless() && target.actionable()).limit(4).count();
+        var shortcuts = panel.settingsCard(0);
+        var shortcutTitle = new TextView(this);
+        shortcutTitle.setText(getResources().getQuantityString(R.plurals.quick_access_shortcuts_count, (int) scenes, (int) scenes));
+        shortcutTitle.setTextSize(16);
+        shortcutTitle.setTextColor(HomeVisual.INK);
+        shortcuts.addView(shortcutTitle);
+        var shortcutHelp = new TextView(this);
+        shortcutHelp.setText(R.string.quick_access_shortcuts_help);
+        shortcutHelp.setTextSize(13);
+        shortcutHelp.setTextColor(HomeVisual.MUTED);
+        shortcuts.addView(shortcutHelp);
+
+        var widgets = android.appwidget.AppWidgetManager.getInstance(this);
+        panel.primaryAction(R.string.quick_access_widget, view -> {
+            if (widgets == null || !widgets.isRequestPinAppWidgetSupported() || !widgets.requestPinAppWidget(
+                    new android.content.ComponentName(this, QuickWidget.class), null, null)) {
+                android.widget.Toast.makeText(this, R.string.quick_access_widget_unsupported,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        var app = getApplicationContext();
+        worker.execute(() -> {
+            try {
+                var fresh = QuickTargets.load(app);
+                QuickTargets.redraw(app);
+                if (!fresh.equals(targets)) runOnUiThread(() -> {
+                    if (!isDestroyed() && backAction == back) self.run();
+                });
+            } catch (Exception offline) {
+                // The cached favourites stay on screen.
+            }
+        });
     }
 
     private Runnable activityPermissionResult;

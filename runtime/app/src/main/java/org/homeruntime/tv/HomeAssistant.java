@@ -1371,6 +1371,37 @@ final class HomeAssistant {
         return state(id);
     }
 
+    /**
+     * One tap from outside the app (widget, quick settings tile, Android controls, icon shortcut).
+     * Locks, alarms and anything not listed open Hogar instead: they need the in-app confirmation.
+     */
+    static String quickService(String entityId) {
+        if (entityId == null || !entityId.matches("[a-z0-9_]+\\.[a-z0-9_]+")) return "";
+        return switch (entityId.substring(0, entityId.indexOf('.'))) {
+            case "light", "switch", "fan", "input_boolean", "cover", "humidifier", "siren" -> "toggle";
+            case "scene", "script" -> "turn_on";
+            case "automation" -> "trigger";
+            case "button", "input_button" -> "press";
+            default -> "";
+        };
+    }
+
+    void quickAction(String entityId) throws IOException, org.json.JSONException {
+        String service = quickService(entityId);
+        if (service.isEmpty()) throw new IllegalArgumentException("Not a quick action");
+        String domain = entityId.substring(0, entityId.indexOf('.'));
+        request("/api/services/" + domain + "/" + service, new JSONObject().put("entity_id", entityId).toString());
+    }
+
+    /** Sets a light's brightness from 0 to 100; 0 turns it off. */
+    void lightBrightness(String entityId, int percent) throws IOException, org.json.JSONException {
+        if (!entityId.matches("light\\.[a-z0-9_]+")) throw new IllegalArgumentException("Not a light");
+        int value = Math.max(0, Math.min(100, percent));
+        if (value == 0) request("/api/services/light/turn_off", new JSONObject().put("entity_id", entityId).toString());
+        else request("/api/services/light/turn_on", new JSONObject().put("entity_id", entityId)
+                .put("brightness_pct", value).toString());
+    }
+
     record AutomationEntity(String id, String label, String state, String configId, boolean canOpen) {}
 
     java.util.List<AutomationEntity> automationCatalog() throws IOException, org.json.JSONException {
