@@ -952,3 +952,8 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Con una puerta o ventana abierta, «Activar» o el final del tiempo de salida muestran «No se pudo activar · Sin cerrar: …» con **Volver a probar** y **Activar igualmente** (fuerza Alarmo dejando fuera ese sensor).
 - Ajustes de la alarma (desde la ficha, no desde Ajustes de la app): modos con tiempo de salida, de entrada y de sonido; sensores con interruptor y modos en los que vigilan (los de humo y agua quedan siempre activos); personas con código y permisos; pedir código para activar/desactivar (solo si ya hay alguien con código); avisos push «Si se dispara» y «Si no se puede activar» por `casa_ntfy.send` al usuario de Hogar. Todo se ve igual en el panel web de Alarmo.
 - Probado en la nube (20-12-2026) contra Home Assistant 2026.2 con Alarmo 1.10.20: alta por config flow, activar con retardo, código bueno y malo, fallo por sensor abierto, forzar, disparo con aviso, guardar modo, sensor y aviso. Sin probar aún en un móvil ni en la TV reales.
+
+## Hogar (próxima versión) · Tarjetas sin parpadeo
+
+- Encender o apagar una luz o un enchufe (o activar la alarma) cambia el color de su tarjeta con una transición suave: la tarjeta no desaparece ni se ve transparente ni un instante, en móvil, tablet y TV.
+- Con la TV, el foco sobre una tarjeta encendida sigue viéndose con su color de foco.
