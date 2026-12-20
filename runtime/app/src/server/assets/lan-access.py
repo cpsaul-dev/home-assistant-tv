@@ -10,9 +10,6 @@ import sys
 import tempfile
 
 MANAGED_HTTP = ".home-runtime-http.yaml"
-# Same as homeassistant.components.onboarding.const.STEPS. Importing that module loads most of
-# Home Assistant and took about 18 s on the Streamer before every start.
-ONBOARDING_STEPS = ("user", "core_config", "analytics", "integration")
 
 
 def listener_path(config):
@@ -79,8 +76,9 @@ def change_listener(config, port, address):
                    for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")):
             return 13
         try:
+            from homeassistant.components.onboarding.const import STEPS
             onboarding = json.loads((config / ".storage" / "onboarding").read_text())
-            if not set(ONBOARDING_STEPS).issubset(onboarding["data"]["done"]):
+            if not set(STEPS).issubset(onboarding["data"]["done"]):
                 return 11
         except (FileNotFoundError, KeyError, TypeError, ValueError):
             return 11
