@@ -1,7 +1,7 @@
 <resources>
     <string name="sentry_privacy">Privacidad</string>
     <string name="sentry_title">¿Compartir errores técnicos?</string>
-    <string name="sentry_help">Con tu permiso, si Casa Server o Home Assistant fallan, Sentry recibe el tipo de error y en qué parte del código ocurrió, un identificador aleatorio por informe, la gravedad, la versión y la plataforma de la app y el nivel de Android para ayudarnos a corregir fallos. Con cada informe van también el modelo del dispositivo, la memoria y el espacio libres (redondeados), el tipo de red, los últimos pasos de la app en códigos fijos y los tiempos de arranque. La conexión revela tu IP. No enviamos el texto de los errores, registros ni datos de tu vivienda. Puedes cambiarlo en Privacidad.</string>
+    <string name="sentry_help">Con tu permiso, si Casa Server o Home Assistant fallan, Sentry recibe el tipo de error y en qué parte del código ocurrió, un identificador aleatorio por informe, la gravedad, la versión y la plataforma de la app y el nivel de Android para ayudarnos a corregir fallos. Con cada informe van también el modelo del dispositivo, la memoria y el espacio libres (redondeados), el tipo de red, los últimos pasos de la app en códigos fijos y los tiempos de arranque. La conexión revela tu IP. Si algo falla, también van las últimas líneas del registro de Casa Server y Home Assistant, sin IPs, direcciones, correos, claves ni entidades, aunque pueden quedar nombres de dispositivos. Puedes cambiarlo en Privacidad.</string>
     <string name="sentry_share">Compartir</string>
     <string name="sentry_later">Ahora no</string>
     <string name="sentry_off">Dejar de enviar errores</string>

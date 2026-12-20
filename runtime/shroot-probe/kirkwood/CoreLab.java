@@ -99,6 +99,7 @@ public final class CoreLab extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         TechnicalReports.init(this);
         TechnicalReports.setTags(this::reportTags);
+        TechnicalReports.setAttachments((failure, files) -> ServerDiagnostics.attach(this, failure, files));
         var manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Casa Core Lab",
                 NotificationManager.IMPORTANCE_LOW));
