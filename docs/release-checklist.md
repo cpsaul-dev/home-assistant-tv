@@ -943,3 +943,12 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Copia de seguridad: exportar y restaurar siguen funcionando (las cabeceras tar ya no usan `String.repeat`).
 - Firebase: elegir de nuevo el JSON de Firebase en Casa Server sigue funcionando.
 - `build-fixture.sh` falla (código 7) si el código vuelve a usar `Files.readString`, `writeString`, `readNBytes`, `transferTo` o `repeat`, que faltan en el Android del Streamer.
+
+## Casa Server 0.2.28 y Hogar 0.4.16 · Alarma con Alarmo
+
+- Casa Server lleva Alarmo 1.10.20 (`runtime/shroot-probe/kirkwood/alarmo`, Apache 2.0) y lo copia a `custom_components/alarmo` al arrancar, con la marca `.managed-by-casa`. Una copia instalada a mano (sin marca) no se toca. Probar: instalar la APK, comprobar que aparece la carpeta y que una segunda arrancada no la reescribe; con otra versión en `manifest.json`, se sustituye entera.
+- Hogar › Integraciones › **Alarma**: la primera vez añade Alarmo (sin YAML) y abre sus ajustes. Con un servidor sin Alarmo dice que hay que actualizar Casa Server.
+- Ficha de la alarma (móvil, tablet y TV): estado con el modo («Activada · Fuera»), modos que estén activados en Alarmo, teclado solo si hace falta código (también con los números del mando o teclado), cuenta atrás al salir y al entrar, botón rojo para desactivar cuando se dispara. Código incorrecto avisa «Código incorrecto» sin cambiar nada.
+- Con una puerta o ventana abierta, «Activar» o el final del tiempo de salida muestran «No se pudo activar · Sin cerrar: …» con **Volver a probar** y **Activar igualmente** (fuerza Alarmo dejando fuera ese sensor).
+- Ajustes de la alarma (desde la ficha, no desde Ajustes de la app): modos con tiempo de salida, de entrada y de sonido; sensores con interruptor y modos en los que vigilan (los de humo y agua quedan siempre activos); personas con código y permisos; pedir código para activar/desactivar (solo si ya hay alguien con código); avisos push «Si se dispara» y «Si no se puede activar» por `casa_ntfy.send` al usuario de Hogar. Todo se ve igual en el panel web de Alarmo.
+- Probado en la nube (20-12-2026) contra Home Assistant 2026.2 con Alarmo 1.10.20: alta por config flow, activar con retardo, código bueno y malo, fallo por sensor abierto, forzar, disparo con aviso, guardar modo, sensor y aviso. Sin probar aún en un móvil ni en la TV reales.

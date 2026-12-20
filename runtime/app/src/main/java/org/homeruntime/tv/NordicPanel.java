@@ -894,13 +894,16 @@ final class NordicPanel {
             tile.setBackground(deviceTileBackground(unavailable));
             tile.setTag(R.id.home_tile_unavailable_style, unavailable);
         }
-        tile.setActivated((light || device.outlet()) && "on".equals(device.state()));
+        boolean alarm = HomeAssistant.isAlarm(device.id());
+        tile.setActivated((light || device.outlet()) && "on".equals(device.state())
+                || alarm && AlarmPanel.active(device.state()));
         if (kettle) type = R.string.kettle_title;
         if (robot) type = R.string.robot_title;
         if (light) type = R.string.power_light;
         if (device.outlet()) type = R.string.power_outlet;
         if (device.smoke()) type = R.string.home_smoke;
         if (device.ring() != null) type = R.string.home_ring;
+        if (alarm) type = R.string.alarm_title;
         int stateLabel = robot ? RobotVacuum.stateLabel(device.state()) : lock ? HomeActivity.deviceState(device.state()) : Appliance.state(device);
         String detail;
         if (unavailable) {
@@ -911,6 +914,8 @@ final class NordicPanel {
             detail = activity.getString(R.string.home_device_available);
         } else if (kettle) {
             detail = KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE));
+        } else if (alarm) {
+            detail = AlarmPanel.stateText(activity, device.state(), "");
         } else {
             detail = activity.getString(stateLabel == R.string.home_status_unavailable
                     ? R.string.home_device_available : stateLabel);
@@ -925,6 +930,7 @@ final class NordicPanel {
                 : device.ring() != null ? R.drawable.ic_home_ring : lock ? lockIcon(device.state())
                 : mobile ? R.drawable.ic_home_phone : kettle ? R.drawable.ic_home_kettle
                 : robot ? R.drawable.ic_home_robot : light ? R.drawable.ic_home_bulb : device.outlet() ? R.drawable.ic_home_outlet
+                : alarm ? (AlarmPanel.active(device.state()) ? R.drawable.ic_alarm_armed : R.drawable.ic_shield)
                 : Appliance.icon(device);
         if (!Integer.valueOf(iconId).equals(icon.getTag())) {
             icon.setTag(iconId);
@@ -1890,6 +1896,12 @@ final class NordicPanel {
     /** One row with a title, a detail line and a switch. Returns the detail line to update later. */
     TextView switchRow(LinearLayout card, int label, boolean checked,
                        android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        return switchRow(card, activity.getText(label), checked, listener);
+    }
+
+    /** Same as {@link #switchRow(LinearLayout, int, boolean, android.widget.CompoundButton.OnCheckedChangeListener)} with a name from the server. */
+    TextView switchRow(LinearLayout card, CharSequence label, boolean checked,
+                       android.widget.CompoundButton.OnCheckedChangeListener listener) {
         var visual = HomeVisual.cream(activity);
         var row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1917,7 +1929,7 @@ final class NordicPanel {
         var theme = new ContextThemeWrapper(activity, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
         var toggle = new com.google.android.material.materialswitch.MaterialSwitch(theme);
         toggle.setChecked(checked);
-        toggle.setContentDescription(activity.getString(label));
+        toggle.setContentDescription(label);
         int[][] states = {{android.R.attr.state_checked}, {}};
         toggle.setThumbTintList(new ColorStateList(states, new int[]{visual.onPrimary, visual.muted}));
         toggle.setTrackTintList(new ColorStateList(states, new int[]{visual.primary, visual.tonal}));

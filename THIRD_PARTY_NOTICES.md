@@ -12,6 +12,7 @@ components retain their own licenses and copyright notices.
 | Shroot 1.2.0 | GNU GPL v3. [Upstream source and license](https://github.com/mekhontsev/shroot/tree/v1.2.0). See the [Casa Server build notes](runtime/shroot-probe/kirkwood/README.md) and adjacent patches for the runtime adaptations. |
 | Matter Server | Apache-2.0. [Server source](https://github.com/matter-js/matterjs-server) and [Matter.js SDK](https://github.com/matter-js/matter.js). |
 | Cloudflare Tunnel connector | Apache-2.0. [cloudflared source and license](https://github.com/cloudflare/cloudflared). |
+| Alarmo 1.10.20 | Apache-2.0. [Upstream source](https://github.com/nielsfaber/alarmo), bundled unchanged with its LICENSE in `runtime/shroot-probe/kirkwood/alarmo`. |
 | Node.js | [Project license and bundled dependency notices](https://github.com/nodejs/node/blob/main/LICENSE). |
 | Debian glibc compatibility libraries | [Debian source and package copyright notices](https://packages.debian.org/bullseye/libc6). |
 

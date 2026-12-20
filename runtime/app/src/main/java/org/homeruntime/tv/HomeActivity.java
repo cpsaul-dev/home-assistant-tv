@@ -2540,6 +2540,10 @@ public class HomeActivity extends ComponentActivity {
                 startActivity(new Intent(this,RingSettingsActivity.class))) : null;
         if (ring != null && (displayedSnapshot == null || displayedSnapshot.devices().stream()
                 .noneMatch(d -> d.ring() != null && d.ring().camera().isEmpty()))) ring.setVisibility(View.GONE);
+        if (connection != null) {
+            panel.action(R.string.alarm_add, v -> new AlarmSettings(this, connection, worker,
+                    () -> showIntegrations(back)).openOrAdd());
+        }
         var reload = panel.action(R.string.reload_matter, null);
         reload.setVisibility(View.GONE);
         var matterLog = panel.action(R.string.matter_log, view -> worker.execute(() -> {
@@ -4278,6 +4282,17 @@ public class HomeActivity extends ComponentActivity {
         if (PowerCard.supports(device.id())) {
             if (quickPower(device)) toggleDashboardPower(device);
             else showPowerDetails(device, null);
+            return;
+        }
+        if (HomeAssistant.isAlarm(device.id())) {
+            var connection = assistant;
+            if (connection != null) {
+                new AlarmPanel(this, connection, device, deviceControls, () -> assistant == connection, isQuickHome(),
+                        () -> {
+                            if (assistant == connection && entityGrid != null && entityGrid.isAttachedToWindow()) refreshDevices();
+                        },
+                        isQuickHome() ? null : () -> new AlarmSettings(this, connection, worker, this::showHome).show()).show();
+            }
             return;
         }
         if (!HomeAssistant.isLock(device.id())) {
