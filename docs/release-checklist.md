@@ -957,3 +957,4 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 
 - Encender o apagar una luz o un enchufe (o activar la alarma) cambia el color de su tarjeta con una transición suave: la tarjeta no desaparece ni se ve transparente ni un instante, en móvil, tablet y TV.
 - Con la TV, el foco sobre una tarjeta encendida sigue viéndose con su color de foco.
+- Reiniciar Casa Server (o Home Assistant) con Hogar abierto: las tarjetas no desaparecen; pasan a «No disponible» mientras el servidor no responde o arranca, y cada una vuelve a su estado en cuanto su integración carga. Lo mismo con las cámaras.

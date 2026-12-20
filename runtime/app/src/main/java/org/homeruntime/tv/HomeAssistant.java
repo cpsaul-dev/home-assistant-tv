@@ -1891,6 +1891,60 @@ final class HomeAssistant {
         return user != null && user.optBoolean("is_admin", false);
     }
 
+    /** False while Home Assistant is still starting (or stopping) and integrations are loading. */
+    boolean coreRunning() {
+        try {
+            return "RUNNING".equals(new JSONObject(request("/api/config", null)).optString("state", "RUNNING"));
+        } catch (IOException | org.json.JSONException failed) {
+            return false;
+        }
+    }
+
+    /**
+     * While Home Assistant starts, its integrations add their entities one by one. Keeps the cards
+     * of the previous snapshot that are not back yet, shown as unavailable, instead of dropping them.
+     */
+    static HomeSnapshot keepMissing(HomeSnapshot fresh, HomeSnapshot previous) {
+        if (previous == null) return fresh;
+        var ids = new java.util.HashSet<String>();
+        fresh.devices().forEach(device -> ids.add(device.id()));
+        var devices = new java.util.ArrayList<>(fresh.devices());
+        for (var device : previous.devices()) {
+            if (ids.add(device.id())) devices.add(unavailable(device));
+        }
+        var cameraIds = new java.util.HashSet<String>();
+        fresh.cameras().forEach(camera -> cameraIds.add(camera.id()));
+        var cameras = new java.util.ArrayList<>(fresh.cameras());
+        for (var camera : previous.cameras()) {
+            if (cameraIds.add(camera.id())) cameras.add(new Camera(camera.id(), camera.label(), false));
+        }
+        return new HomeSnapshot(java.util.List.copyOf(devices), fresh.sensors(), java.util.List.copyOf(cameras),
+                fresh.weather());
+    }
+
+    /** True when a fresh snapshot lacks a device or camera that the previous one had. */
+    static boolean missesCards(HomeSnapshot fresh, HomeSnapshot previous) {
+        if (previous == null) return false;
+        var ids = new java.util.HashSet<String>();
+        fresh.devices().forEach(device -> ids.add(device.id()));
+        fresh.cameras().forEach(camera -> ids.add(camera.id()));
+        return previous.devices().stream().anyMatch(device -> !ids.contains(device.id()))
+                || previous.cameras().stream().anyMatch(camera -> !ids.contains(camera.id()));
+    }
+
+    /** Every card of a snapshot shown as unavailable, for while the server cannot be reached. */
+    static HomeSnapshot allUnavailable(HomeSnapshot snapshot) {
+        return new HomeSnapshot(snapshot.devices().stream().map(HomeAssistant::unavailable)
+                .collect(java.util.stream.Collectors.toUnmodifiableList()), snapshot.sensors(),
+                snapshot.cameras().stream().map(camera -> new Camera(camera.id(), camera.label(), false))
+                        .collect(java.util.stream.Collectors.toUnmodifiableList()), snapshot.weather());
+    }
+
+    private static Device unavailable(Device device) {
+        return device.unavailable() ? device : new Device(device.id(), device.label(), "unavailable",
+                device.kettle(), device.outlet(), device.deviceClass(), device.ring());
+    }
+
     /** The running Home Assistant version, for example 2026.12.3. */
     String coreVersion() throws IOException, org.json.JSONException {
         return new JSONObject(request("/api/config", null)).optString("version", "");
