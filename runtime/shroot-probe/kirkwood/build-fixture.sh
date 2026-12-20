@@ -107,6 +107,12 @@ if [[ -n "${CASA_SENTRY_DSN:-}" ]]; then
     printf '%s' "$CASA_SENTRY_DSN" >assets/casa-sentry.dsn
     files+=(assets/casa-sentry.dsn)
 fi
+# The Streamer's Android runtime lacks some Java 11 methods that the SDK lists (Files.readString crashed 0.2.26).
+# Refuse them here, because javac and d8 accept them.
+if grep -nE 'Files\.(readString|writeString)\(|\.readNBytes\(|\.transferTo\(|\.repeat\(' "$project"/*.java >&2; then
+    echo "Use readAllBytes/plain loops instead of the Java 11 methods above: they are missing on the Streamer." >&2
+    exit 7
+fi
 javac --release 11 -cp "$platform" -d classes "$project"/../../app/src/main/java/org/casa/diagnostics/TechnicalReports.java "$project"/*.java generated/org/casa/runtimecore/R.java
 "$tools/d8" --min-api 34 --lib "$platform" --output . classes/org/casa/runtimecore/*.class classes/org/casa/diagnostics/*.class
 manifest="$project/AndroidManifest.xml"

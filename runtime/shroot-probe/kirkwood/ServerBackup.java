@@ -134,7 +134,9 @@ final class ServerBackup {
     private static void octal(byte[] header, int offset, int length, long value) {
         String text = Long.toOctalString(value);
         if (text.length() > length - 1) throw new IllegalArgumentException("Value too large for tar");
-        text = "0".repeat(length - 1 - text.length()) + text;
+        var padded = new StringBuilder();
+        for (int i = text.length(); i < length - 1; i++) padded.append('0');
+        text = padded.append(text).toString();
         System.arraycopy(text.getBytes(StandardCharsets.US_ASCII), 0, header, offset, length - 1);
         header[offset + length - 1] = 0;
     }

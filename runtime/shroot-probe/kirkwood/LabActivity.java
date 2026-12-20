@@ -372,7 +372,10 @@ public final class LabActivity extends Activity {
         if ((code!=971 && code!=972) || result!=RESULT_OK || intent==null || intent.getData()==null) return;
         worker.execute(() -> {
             try (var stream=getContentResolver().openInputStream(intent.getData())) {
-                byte[] raw=stream.readNBytes(131073);
+                var buffer=new java.io.ByteArrayOutputStream();
+                byte[] chunk=new byte[8192];
+                for (int read; buffer.size()<=131072 && (read=stream.read(chunk))!=-1; ) buffer.write(chunk,0,read);
+                byte[] raw=buffer.toByteArray();
                 if (raw.length>131072) throw new IOException();
                 var json=new org.json.JSONObject(new String(raw,StandardCharsets.UTF_8));
                 if (code==971) {
@@ -396,8 +399,8 @@ public final class LabActivity extends Activity {
             boolean on = NtfyRuntime.enabled(this);
             boolean live = on && NtfyRuntime.request(this,false);
             int clients = 0;
-            try { clients = Integer.parseInt(java.nio.file.Files.readString(
-                    new File(NtfyRuntime.directory(this),"clients").toPath())); }
+            try { clients = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(
+                    new File(NtfyRuntime.directory(this),"clients").toPath()), StandardCharsets.UTF_8).trim()); }
             catch (Exception unavailable) { /* Fresh server. */ }
             String text = live ? getString(R.string.ntfy_live,clients)
                     : getString(on ? R.string.ntfy_down : R.string.ntfy_info);
