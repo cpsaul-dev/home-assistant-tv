@@ -878,3 +878,9 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - [ ] Con una bombilla RGB, **Color** abre la franja de tono y ocho colores. Al aplicar, Home Assistant recibe `hs_color` y el brillo no cambia.
 - [ ] Con la luz apagada, mover el brillo o el tono la enciende con ese valor. Un fallo de red restaura el último valor confirmado.
 - [ ] Un enchufe y una luz solo encendido/apagado muestran únicamente Encender o Apagar.
+
+## Hogar 0.4.6 · Deslizadores de luz sin parpadeos
+
+- [ ] Arrastra el brillo y el tono de blanco de lado a lado y suelta. La bombilla cambia una sola vez, sin parpadeos, y el deslizador no vuelve atrás mientras Home Assistant confirma.
+- [ ] En TV, pulsa varias veces derecha sobre un deslizador. Se envía un único cambio tras la pausa y el foco no salta a otro botón.
+- [ ] Brillo y Tono de blanco van en bloques separados del mismo tamaño: icono, deslizador fino con tirador azul marino y valor (porcentaje o Cálida/Neutra/Fría). La pista del tono muestra el degradado de cálido a frío. No aparecen títulos, kelvin, preajustes ni «Tipo de luz».

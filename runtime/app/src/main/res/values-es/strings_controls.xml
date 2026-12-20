@@ -51,12 +51,6 @@
     <string name="light_warm">Cálida</string>
     <string name="light_neutral">Neutra</string>
     <string name="light_cool">Fría</string>
-    <string name="light_tone_kelvin">%1$s · %2$d K</string>
     <string name="light_hue">Tono</string>
     <string name="light_hue_degrees">%1$d°</string>
-    <string name="light_kind">Tipo de luz</string>
-    <string name="light_kind_auto">Automático</string>
-    <string name="light_kind_white">Solo blancos</string>
-    <string name="light_kind_color">Color y blancos</string>
-    <string name="light_kind_hint">Algunas bombillas de blancos anuncian colores que no pueden mostrar. Elige Solo blancos para ocultar los controles de color.</string>
 </resources>
