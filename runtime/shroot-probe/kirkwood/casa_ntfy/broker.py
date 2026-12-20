@@ -38,11 +38,16 @@ class Broker:
 
     def dispatch(self, line):
         packet = json.loads(line)
+        if not isinstance(packet, dict):
+            return
         if packet.get("event") == "open":
             self.online = True
         if packet.get("event") != "message":
             return
         data = json.loads(packet["message"])
+        # A malformed message must never stop the listener for everyone else.
+        if not isinstance(data, dict):
+            return
         for user, deliver in list(self.listeners.values()):
             if data.get("test") is True:
                 deliver({"test": True})
@@ -61,7 +66,8 @@ class Broker:
                         async for line in response.content:
                             self.dispatch(line)
                             delay = 1
-            except (OSError, aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError):
+            except (OSError, aiohttp.ClientError, TimeoutError, ValueError, KeyError, TypeError,
+                    AttributeError):
                 pass
             finally:
                 self.online = False

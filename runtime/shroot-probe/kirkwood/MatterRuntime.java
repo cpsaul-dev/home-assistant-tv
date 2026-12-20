@@ -37,6 +37,16 @@ final class MatterRuntime {
         this.context = context;
     }
 
+    /** Whether a Matter image is installed or bundled; without one there is nothing to retry. */
+    static boolean available(Context context, File files) {
+        if (new File(files, "matter-library/names/matter-gnu.json").isFile()) return true;
+        try {
+            return Arrays.asList(context.getAssets().list("")).contains(ARCHIVE);
+        } catch (IOException error) {
+            return false;
+        }
+    }
+
     void start(File files, String nativeDir, File log)
             throws IOException, JSONException, InterruptedException {
         var library = new File(files, "matter-library");
@@ -112,13 +122,20 @@ final class MatterRuntime {
 
         stage(log, "matter_starting");
         var server = startServer(command, primary, state, networkFiles, files, log);
-        if (server != null) stage(log, "matter_process_exit=" + server.waitFor());
+        if (server != null) {
+            try {
+                stage(log, "matter_process_exit=" + server.waitFor());
+            } finally {
+                releaseMulticast();
+            }
+        }
     }
 
     private synchronized Process startServer(List<String> command, String primary, File state,
                                           File networkFiles, File files, File log) throws IOException {
         if (closed) return null;
         var wifi = context.getApplicationContext().getSystemService(WifiManager.class);
+        releaseMulticast();
         if (wifi != null && primary.startsWith("wlan")) {
             multicast = wifi.createMulticastLock("casa-matter");
             multicast.acquire();
@@ -170,7 +187,12 @@ final class MatterRuntime {
     synchronized void close() {
         closed = true;
         if (child != null) child.destroy();
+        releaseMulticast();
+    }
+
+    private synchronized void releaseMulticast() {
         if (multicast != null && multicast.isHeld()) multicast.release();
+        multicast = null;
     }
 
     private static void stage(File log, String name) throws IOException {

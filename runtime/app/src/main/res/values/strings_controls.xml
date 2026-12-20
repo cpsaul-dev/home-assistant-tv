@@ -3,12 +3,11 @@
     <string name="power_outlet">Outlet</string>
     <string name="power_switch">Switch</string>
     <string name="power_brightness">Brightness</string>
-    <string name="power_white">White temperature</string>
+    <string name="power_white">White tone</string>
     <string name="power_color">Color</string>
     <string name="power_effect">Effect</string>
     <string name="power_on">Turn on</string>
     <string name="power_off">Turn off</string>
-    <string name="power_refresh">Refresh status</string>
     <string name="power_loading">Reading device…</string>
     <string name="power_error">Could not update the device</string>
     <string name="power_apply_and_turn_on">Apply and turn on</string>
@@ -17,7 +16,6 @@
     <string name="power_green">Green</string>
     <string name="power_blue">Blue</string>
     <string name="power_violet">Violet</string>
-    <string name="power_white_color">White</string>
     <string name="weather_sunny">Sunny</string>
     <string name="weather_clear_night">Clear night</string>
     <string name="weather_partly_cloudy">Partly cloudy</string>
@@ -47,6 +45,19 @@
     <string name="home_pair_bluetooth_failed">Could not read the devices discovered by Home Assistant.</string>
     <string name="power_label_detail">%1$s · %2$s</string>
     <string name="power_brightness_percent">%1$d%%</string>
-    <string name="power_temperature_kelvin">%1$d K</string>
     <string name="home_pair_zigbee_default_topic" translatable="false">zigbee2mqtt</string>
+    <string name="power_orange">Orange</string>
+    <string name="power_cyan">Cyan</string>
+    <string name="power_pink">Pink</string>
+    <string name="light_warm">Warm</string>
+    <string name="light_neutral">Neutral</string>
+    <string name="light_cool">Cool</string>
+    <string name="light_tone_kelvin">%1$s · %2$d K</string>
+    <string name="light_hue">Hue</string>
+    <string name="light_hue_degrees">%1$d°</string>
+    <string name="light_kind">Light type</string>
+    <string name="light_kind_auto">Automatic</string>
+    <string name="light_kind_white">White only</string>
+    <string name="light_kind_color">Colour and white</string>
+    <string name="light_kind_hint">Some white bulbs report colours they cannot show. Choose White only to hide the colour controls.</string>
 </resources>

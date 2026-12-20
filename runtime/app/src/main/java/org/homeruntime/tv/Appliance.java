@@ -16,6 +16,7 @@ final class Appliance {
 
     static int icon(HomeAssistant.Device d) {
         return switch (domain(d.id())) {
+            case "scene", "automation" -> R.drawable.ic_robot_play;
             case "climate", "water_heater" -> R.drawable.ic_sensor_temperature;
             case "cover" -> R.drawable.ic_shade;
             case "humidifier", "valve" -> R.drawable.ic_sensor_humidity;
@@ -35,6 +36,7 @@ final class Appliance {
 
     static int state(HomeAssistant.Device d) {
         if (d.unavailable()) return R.string.home_tile_unavailable;
+        if (d.id().startsWith("scene.") || d.id().startsWith("automation.")) return R.string.tv_execute;
         if (d.id().startsWith("binary_sensor.")) {
             boolean on = "on".equals(d.state());
             return switch (d.deviceClass()) {

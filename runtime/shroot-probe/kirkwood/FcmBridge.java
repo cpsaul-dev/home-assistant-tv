@@ -19,10 +19,24 @@ final class FcmBridge {
     private static final String AUTH = "https://oauth2.googleapis.com/token";
     private static final String PACKAGE = "org.homeruntime.tv";
     private static final Object LOCK = new Object();
+    static final int PHONES_PER_USER = 8;
+    static final int PHONES_TOTAL = 256;
+    private static final long SEND_DEADLINE_MS = 10_000;
+    private final java.util.concurrent.ExecutorService requests = java.util.concurrent.Executors.newFixedThreadPool(2);
+    private final java.util.concurrent.ExecutorService deliveries = java.util.concurrent.Executors.newFixedThreadPool(4);
+    private static volatile PushSender cachedSender;
+    private static volatile String cachedAccount = "";
     private static File folder(Context c) { return new File(c.getFilesDir(),"firebase"); }
     static boolean configured(Context c) { return CloudflareTokenStore.exists(folder(c)); }
     static void remove(Context c) throws IOException {
         synchronized (LOCK) { CloudflareTokenStore.save(folder(c),new byte[0]); }
+        forgetToken();
+    }
+
+    private static void forgetToken() {
+        var sender = cachedSender;
+        if (sender != null) sender.forget();
+        cachedAccount = "";
     }
 
     static void provision(Context c, JSONObject google, JSONObject account) throws Exception {
@@ -44,6 +58,7 @@ final class FcmBridge {
                 if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException();
                 CloudflareTokenStore.save(dir,data.toString().getBytes(UTF_8));
             }
+            forgetToken();
             return;
         }
         throw new IOException();
@@ -59,24 +74,42 @@ final class FcmBridge {
             while (true) {
                 LocalSocket peer;
                 try { peer=server.accept(); } catch (IOException stopped) { return; }
-                try (peer) {
-                    if (peer.getPeerCredentials().getUid()!=android.os.Process.myUid()) continue;
-                    peer.setSoTimeout(3000);
-                    var in=new DataInputStream(peer.getInputStream());
-                    int size=in.readInt();
-                    if (size<2 || size>8192) continue;
-                    byte[] data=new byte[size];
-                    in.readFully(data);
-                    var reply=handle(new JSONObject(new String(data,UTF_8)));
-                    peer.getOutputStream().write(reply.toString().getBytes(UTF_8));
-                } catch (Exception error) { ServerDiagnostics.record(folder.getParentFile(),"fcm","request_error"); }
+                // Each request runs on its own worker, so a registration never waits behind a send.
+                try {
+                    requests.execute(() -> serve(peer));
+                } catch (java.util.concurrent.RejectedExecutionException closed) {
+                    try { peer.close(); } catch (IOException ignored) { }
+                    return;
+                }
             }
         },"casa-fcm").start();
         return name;
     }
 
+    private void serve(LocalSocket peer) {
+        try (peer) {
+            if (peer.getPeerCredentials().getUid()!=android.os.Process.myUid()) return;
+            peer.setSoTimeout(3000);
+            var in=new DataInputStream(peer.getInputStream());
+            int size=in.readInt();
+            if (size<2 || size>8192) return;
+            byte[] data=new byte[size];
+            in.readFully(data);
+            var reply=handle(new JSONObject(new String(data,UTF_8)));
+            peer.getOutputStream().write(reply.toString().getBytes(UTF_8));
+        } catch (Exception error) { ServerDiagnostics.record(folder.getParentFile(),"fcm","request_error"); }
+    }
+
     synchronized void close() {
         try { if (socket!=null) socket.close(); } catch(IOException ignored) { }
+        requests.shutdownNow();
+        deliveries.shutdownNow();
+    }
+
+    static int phonesFor(JSONObject phones, String user) {
+        int count = 0;
+        for (Iterator<String> it=phones.keys();it.hasNext();) if (it.next().startsWith(user+".")) count++;
+        return count;
     }
 
     private JSONObject handle(JSONObject req) throws Exception {
@@ -92,7 +125,9 @@ final class FcmBridge {
                 String token=req.getString("token");
                 if (token.isEmpty()) phones.remove(phone);
                 else {
-                    if (!phones.has(phone) && phones.length()>=64) throw new IOException();
+                    // Limit per account so one user cannot fill the list for everyone.
+                    if (!phones.has(phone) && (phonesFor(phones,user)>=PHONES_PER_USER
+                            || phones.length()>=PHONES_TOTAL)) throw new IOException();
                     phones.put(phone,token);
                 }
                 CloudflareTokenStore.save(folder,data.toString().getBytes(UTF_8));
@@ -100,22 +135,57 @@ final class FcmBridge {
             }
         }
         if (!"send".equals(op)) throw new IOException();
-        String bearer=null;
-        int sent=0, failed=0;
+        var targets=new java.util.LinkedHashMap<String,String>();
         for (Iterator<String> it=phones.keys();it.hasNext();) {
             String phone=it.next();
-            if (!phone.startsWith(user+".")) continue;
-            try {
-                if (bearer==null) bearer=authorize(data.getJSONObject("account"));
-                var msg=new JSONObject().put("token",phones.getString(phone))
-                        .put("data",new JSONObject().put("notice",req.getString("notice")))
-                        .put("android",new JSONObject().put("priority",req.optBoolean("urgent") ? "HIGH" : "NORMAL").put("ttl","90s"));
-                post("https://fcm.googleapis.com/v1/projects/"+data.getJSONObject("options").getString("project")+
-                        "/messages:send",new JSONObject().put("message",msg).toString(),bearer);
-                sent++;
-            } catch (IOException failedSend) { failed++; }
+            if (phone.startsWith(user+".")) targets.put(phone,phones.getString(phone));
         }
-        return new JSONObject().put("sent",sent).put("failed",failed);
+        String notice=req.getString("notice");
+        String priority=req.optBoolean("urgent") ? "HIGH" : "NORMAL";
+        String endpoint="https://fcm.googleapis.com/v1/projects/"+data.getJSONObject("options").getString("project")+"/messages:send";
+        var result=sender(data.getJSONObject("account")).send(deliveries,targets,SEND_DEADLINE_MS,
+                (bearer,phone) -> {
+                    var msg=new JSONObject().put("token",phone)
+                            .put("data",new JSONObject().put("notice",notice))
+                            .put("android",new JSONObject().put("priority",priority).put("ttl","90s"));
+                    post(endpoint,new JSONObject().put("message",msg).toString(),bearer);
+                });
+        if (!result.unregistered().isEmpty()) forget(result.unregistered(), targets);
+        return new JSONObject().put("sent",result.sent()).put("failed",result.failed())
+                .put("removed",result.unregistered().size());
+    }
+
+    /** Drops phones that FCM reports as gone, unless they re-registered with a new token meanwhile. */
+    private void forget(java.util.List<String> gone, java.util.Map<String,String> sentTo) {
+        try {
+            synchronized (LOCK) {
+                if (!CloudflareTokenStore.exists(folder)) return;
+                var data=new JSONObject(new String(CloudflareTokenStore.load(folder),UTF_8));
+                var phones=data.getJSONObject("phones");
+                boolean changed=false;
+                for (String phone : gone) {
+                    if (sentTo.get(phone).equals(phones.optString(phone))) {
+                        phones.remove(phone);
+                        changed=true;
+                    }
+                }
+                if (changed) CloudflareTokenStore.save(folder,data.toString().getBytes(UTF_8));
+            }
+            ServerDiagnostics.record(folder.getParentFile(),"fcm","removed_unregistered="+gone.size());
+        } catch (IOException | JSONException error) {
+            ServerDiagnostics.record(folder.getParentFile(),"fcm","remove_unregistered_error");
+        }
+    }
+
+    private static PushSender sender(JSONObject account) {
+        String id=account.optString("client_email")+"\n"+account.optString("private_key_id");
+        PushSender sender=cachedSender;
+        if (sender==null || !id.equals(cachedAccount)) {
+            sender=new PushSender(System::currentTimeMillis, () -> authorize(account));
+            cachedSender=sender;
+            cachedAccount=id;
+        }
+        return sender;
     }
 
     private static PrivateKey key(JSONObject account) throws Exception {
@@ -126,7 +196,7 @@ final class FcmBridge {
 
     private static String encode(byte[] bytes) { return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes); }
 
-    private static String authorize(JSONObject account) throws Exception {
+    private static PushSender.Token authorize(JSONObject account) throws Exception {
         long now=System.currentTimeMillis()/1000;
         var claims=new JSONObject().put("iss",account.getString("client_email"))
                 .put("scope","https://www.googleapis.com/auth/firebase.messaging")
@@ -135,22 +205,24 @@ final class FcmBridge {
         Signature sig=Signature.getInstance("SHA256withRSA");
         sig.initSign(key(account));
         sig.update(body.getBytes(UTF_8));
-        return post(AUTH,"grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion="+
-                body+"."+encode(sig.sign()),null).getString("access_token");
+        var reply=post(AUTH,"grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion="+
+                body+"."+encode(sig.sign()),null);
+        return new PushSender.Token(reply.getString("access_token"),reply.optLong("expires_in",3600));
     }
 
     private static JSONObject post(String url,String data,String token) throws Exception {
         var conn=(HttpsURLConnection)new URL(url).openConnection();
         try {
             conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(7000);
+            conn.setConnectTimeout(3000);
+            conn.setReadTimeout(5000);
             conn.setRequestMethod("POST");
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type",token==null ? "application/x-www-form-urlencoded" : "application/json");
             if (token!=null) conn.setRequestProperty("Authorization","Bearer "+token);
             try (var out=conn.getOutputStream()) { out.write(data.getBytes(UTF_8)); }
-            if (conn.getResponseCode()!=200) throw new IOException();
+            int status=conn.getResponseCode();
+            if (status!=200) throw new PushSender.Rejected(status);
             try (var in=conn.getInputStream()) { return new JSONObject(new String(in.readAllBytes(),UTF_8)); }
         } finally { conn.disconnect(); }
     }

@@ -98,6 +98,13 @@ public class HomeActivity extends ComponentActivity {
     private final ExecutorService subscriptionWorker = Executors.newSingleThreadExecutor();
     private boolean subscriptionReady;
     private final Runnable reconnectLights = this::watchDashboardLights;
+    /** Keeps the live subscription briefly after leaving, so a quick return shows current states at once. */
+    private final Runnable lingerExpired = this::stopDashboardLights;
+    static final long LIVE_LINGER_MS = 120_000;
+    /** With a live subscription the timer only rereads the home name and server status. */
+    static final long LIVE_REFRESH_MS = 60_000;
+    private long liveRefreshAt;
+    private long lastRefreshUptime;
     private final java.util.Set<String> powerCommands = new java.util.HashSet<>();
     private volatile boolean homeResumed;
     private boolean focusFirstDevice;
@@ -234,11 +241,25 @@ public class HomeActivity extends ComponentActivity {
             cachedDashboard = DashboardCache.decode(saved.getString("dashboard"));
             cachedHomeName = saved.getString("dashboard_name", "");
         }
-        if (cachedDashboard == null && scope.equals(settings.getString("dashboard_cache_scope", ""))) {
-            cachedDashboard = DashboardCache.decode(settings.getString("dashboard_cache", ""));
-            cachedHomeName = settings.getString("dashboard_cache_name", "");
+        var store = HomeStore.of(this);
+        migrateDashboardCache(store, scope);
+        if (cachedDashboard == null) {
+            var entry = store.load(scope);
+            if (entry != null) {
+                cachedDashboard = DashboardCache.decode(entry.dashboard);
+                cachedHomeName = entry.name;
+            }
         }
         if (cachedDashboard != null) cachedDashboardScope = scope;
+    }
+
+    /** Moves the old 100 KB cache out of the preferences file into the home store, once. */
+    private void migrateDashboardCache(HomeStore store, String scope) {
+        if (!settings.contains("dashboard_cache")) return;
+        if (scope.equals(settings.getString("dashboard_cache_scope", ""))) {
+            store.save(scope, settings.getString("dashboard_cache", ""), settings.getString("dashboard_cache_name", ""));
+        }
+        settings.edit().remove("dashboard_cache").remove("dashboard_cache_scope").remove("dashboard_cache_name").apply();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -401,6 +422,9 @@ public class HomeActivity extends ComponentActivity {
 
     private void resumeDashboard() {
         connectionRetryMs = 2_000;
+        refreshHandler.removeCallbacks(lingerExpired);
+        // Another screen took over the shared live list (and has since closed): subscribe again.
+        if (lightUpdates != null && subscriptionReady && assistant != null && !assistant.live()) stopDashboardLights();
         watchDashboardLights();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         refreshHandler.post(refreshVisibleHome);
@@ -409,7 +433,7 @@ public class HomeActivity extends ComponentActivity {
     private void watchDashboardLights() {
         var connection = assistant;
         var grid = entityGrid;
-        if (!homeResumed || isQuickHome() || connection == null || lightUpdates != null || connectingLights
+        if (!homeResumed || connection == null || lightUpdates != null || connectingLights
                 || grid == null || !grid.isAttachedToWindow()) return;
         int generation = ++lightUpdatesGeneration;
         connectingLights = true;
@@ -425,21 +449,33 @@ public class HomeActivity extends ComponentActivity {
                 }
             });
             try {
-                var socket = connection.watchLights(
-                        () -> homeResumed && generation == lightUpdatesGeneration,
-                        () -> runOnUiThread(() -> {
-                    if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
-                            && grid.isAttachedToWindow()) {
-                        if (lightsInterrupted) Diagnostics.record(this, "state_subscription_restored");
-                        lightsInterrupted = false;
-                        subscriptionReady = true;
-                        if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.VISIBLE);
-                        // Cover changes between the initial read and subscription acknowledgement.
-                        scheduleVisibleRefresh();
+                var socket = connection.watchLive(
+                        () -> homeResumed && generation == lightUpdatesGeneration, new HomeSocket.LiveListener() {
+                    @Override public void ready() {
+                        runOnUiThread(() -> {
+                            if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
+                                    && grid.isAttachedToWindow()) {
+                                if (lightsInterrupted) Diagnostics.record(HomeActivity.this, "state_subscription_restored");
+                                lightsInterrupted = false;
+                                subscriptionReady = true;
+                                if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.VISIBLE);
+                                // The full list just arrived: redraw from it without downloading.
+                                scheduleVisibleRefresh();
+                            }
+                        });
                     }
-                }), () -> runOnUiThread(() -> {
-                    if (generation == lightUpdatesGeneration && assistant == connection) scheduleVisibleRefresh();
-                }), disconnected);
+                    @Override public void changed(java.util.Set<String> entities) {
+                        runOnUiThread(() -> {
+                            if (generation == lightUpdatesGeneration && assistant == connection) scheduleLiveRefresh();
+                        });
+                    }
+                    @Override public void registryChanged() {
+                        runOnUiThread(() -> {
+                            if (generation == lightUpdatesGeneration && assistant == connection) scheduleLiveRefresh();
+                        });
+                    }
+                    @Override public void disconnected() { disconnected.run(); }
+                });
                 if (socket == null) return;
                 runOnUiThread(() -> {
                     if (lightUpdatesGeneration == generation && homeResumed && grid.isAttachedToWindow()
@@ -466,6 +502,19 @@ public class HomeActivity extends ComponentActivity {
         }
     }
 
+    /**
+     * Redraws after live changes at most about once a second: sensors that report every second
+     * must not keep pushing the redraw back, and an already queued redraw is kept.
+     */
+    private void scheduleLiveRefresh() {
+        if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (liveRefreshAt > now) return;
+        liveRefreshAt = Math.max(now + 350, lastRefreshUptime + 1_000);
+        refreshHandler.removeCallbacks(refreshVisibleHome);
+        refreshHandler.postAtTime(refreshVisibleHome, liveRefreshAt);
+    }
+
     private void scheduleVisibleRefresh() {
         if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
         refreshHandler.removeCallbacks(refreshVisibleHome);
@@ -489,7 +538,10 @@ public class HomeActivity extends ComponentActivity {
     @Override protected void onPause() {
         homeResumed = false;
         if (devicePanel != null) devicePanel.showDashboardRefresh(false);
-        stopDashboardLights();
+        if (lightUpdates != null) {
+            refreshHandler.removeCallbacks(lingerExpired);
+            refreshHandler.postDelayed(lingerExpired, LIVE_LINGER_MS);
+        } else stopDashboardLights();
         doorCheck.cancel();
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
@@ -670,15 +722,32 @@ public class HomeActivity extends ComponentActivity {
                 new Intent(this, LocalLoginActivity.class).putExtra(LocalLoginActivity.PORT, port)));
         panel.show();
         open.requestFocus();
+        String healthKey = String.valueOf(port);
+        showSavedHealth(health, RuntimeHealth.saved(settings, "local", healthKey), HomeActivity::localHealthText);
         worker.execute(() -> {
             int current = RuntimeHealth.setupStatus(port);
+            RuntimeHealth.remember(settings, "local", healthKey, current);
             runOnUiThread(() -> {
-                if (!isDestroyed() && health.isAttachedToWindow()) {
-                    health.setText(current == 200 ? R.string.local_server_running
-                            : current == 302 ? R.string.local_server_setup_pending : R.string.local_server_unavailable);
-                }
+                if (!isDestroyed() && health.isAttachedToWindow()) health.setText(localHealthText(current));
             });
         });
+    }
+
+    private static int localHealthText(int status) {
+        return status == 200 ? R.string.local_server_running
+                : status == 302 ? R.string.local_server_setup_pending : R.string.local_server_unavailable;
+    }
+
+    private static int clientHealthText(int status) {
+        return status == 200 ? R.string.local_server_running : R.string.server_unavailable;
+    }
+
+    /** Shows the last check at once; if it is over a minute old, says that a new check is running. */
+    private void showSavedHealth(TextView health, RuntimeHealth.Saved saved,
+                                 java.util.function.IntUnaryOperator text) {
+        if (!saved.known()) return;
+        CharSequence last = getText(text.applyAsInt(saved.status()));
+        health.setText(saved.fresh(System.currentTimeMillis()) ? last : getString(R.string.health_rechecking, last));
     }
 
     private void showHome() {
@@ -764,8 +833,8 @@ public class HomeActivity extends ComponentActivity {
         favoriteGrid.setVisibility(View.GONE);
         panel.content.addView(favoriteGrid);
         deviceHeading = panel.section(R.string.devices_section);
-        if (!isQuickHome()) panel.foregroundText(deviceHeading);
-        else deviceHeading.setVisibility(View.GONE);
+        panel.foregroundText(deviceHeading);
+        if (isQuickHome()) deviceHeading.setVisibility(View.GONE);
         if (!isQuickHome()) {
             emptyRoom = panel.status();
             panel.foregroundText(emptyRoom);
@@ -800,17 +869,16 @@ public class HomeActivity extends ComponentActivity {
         if (findServer != null) findServer.setVisibility(View.GONE);
         Button configure;
         if (isQuickHome()) {
-            quickActions = new LinearLayout(this);
-            quickActions.setOrientation(LinearLayout.VERTICAL);
-            panel.content.addView(quickActions);
+            // Favourites only, grouped by kind. Each section appears only when it has favourites.
+            sceneHeading = panel.section(R.string.quick_scenes);
+            sceneGrid = quickSection(panel, sceneHeading);
+            automationHeading = panel.section(R.string.quick_automations);
+            automationGrid = quickSection(panel, automationHeading);
             panel.action(R.string.setup_open_home, view -> {
                 startActivity(new Intent(this, HomeActivity.class).setAction("org.homeruntime.tv.OPEN_HOME")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 finish();
             }).requestFocus();
-            panel.compactAction(panel.content, R.string.quick_sensors, view -> chooseQuickSensors());
-            panel.compactAction(panel.content,R.string.tv_actions,v -> chooseQuickActions());
-            panel.compactAction(panel.content,R.string.tv_extras,v -> TvExtras.options(this));
             configure = null;
             panel.showQuickHome();
         } else {
@@ -2908,12 +2976,13 @@ public class HomeActivity extends ComponentActivity {
         open.requestFocus();
         HomeAssistant connection = assistant;
         int port = settings.getInt("local_port", 18127);
+        String healthKey = local ? "local_" + port : dashboardScope();
+        showSavedHealth(health, RuntimeHealth.saved(settings, "client", healthKey), HomeActivity::clientHealthText);
         worker.execute(() -> {
             boolean available = local ? RuntimeHealth.setupStatus(port) == 200 : connected(connection);
+            RuntimeHealth.remember(settings, "client", healthKey, available ? 200 : 0);
             runOnUiThread(() -> {
-                if (!isDestroyed() && health.isAttachedToWindow()) {
-                    health.setText(available ? R.string.local_server_running : R.string.server_unavailable);
-                }
+                if (!isDestroyed() && health.isAttachedToWindow()) health.setText(clientHealthText(available ? 200 : 0));
             });
         });
     }
@@ -2936,6 +3005,7 @@ public class HomeActivity extends ComponentActivity {
             return;
         }
         refreshHandler.removeCallbacks(refreshVisibleHome);
+        lastRefreshUptime = android.os.SystemClock.uptimeMillis();
         loadingDevices = true;
         LinearLayout grid = entityGrid;
         refresh.setEnabled(false);
@@ -2999,13 +3069,9 @@ public class HomeActivity extends ComponentActivity {
                     }
                     String scope = dashboardScope();
                     if (!scope.equals(cachedDashboardScope) || !updated.equals(cachedDashboard)) {
-                        String cache = DashboardCache.encode(updated);
-                        if (!cache.isEmpty() && cache.length() <= 100_000) {
-                            var editor = settings.edit().putString("dashboard_cache_scope", scope)
-                                    .putString("dashboard_cache", cache);
-                            if (!scope.equals(cachedDashboardScope)) editor.remove("dashboard_cache_name");
-                            editor.apply();
-                        }
+                        // Whole-home snapshot on disk, rewritten (never appended) and capped in HomeStore.
+                        HomeStore.of(this).saveLater(scope, DashboardCache.encode(updated),
+                                scope.equals(cachedDashboardScope) ? cachedHomeName : "");
                     }
                     cachedDashboard = updated;
                     cachedDashboardScope = scope;
@@ -3020,10 +3086,11 @@ public class HomeActivity extends ComponentActivity {
                 }
                 if (!name.isEmpty()) {
                     if (!name.contentEquals(devicePanel.heading.getText())) devicePanel.heading.setText(name);
-                    if (!name.equals(cachedHomeName) || !name.equals(settings.getString("dashboard_cache_name", ""))) {
-                        settings.edit().putString("dashboard_cache_name", name).apply();
-                    }
+                    boolean renamed = !name.equals(cachedHomeName);
                     cachedHomeName = name;
+                    if (renamed && cachedDashboard != null && dashboardScope().equals(cachedDashboardScope)) {
+                        HomeStore.of(this).saveLater(cachedDashboardScope, DashboardCache.encode(cachedDashboard), name);
+                    }
                     lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {
@@ -3035,7 +3102,9 @@ public class HomeActivity extends ComponentActivity {
                 }
                 int statusText = runtime.starting() ? R.string.tv_starting : updated == null ? (reachable ? R.string.home_snapshot_failed : R.string.home_connection_failed)
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
-                                ? R.string.home_favorites_empty : R.string.home_favorites
+                                && TvQuick.favorites(connection.quick,
+                                        settings.getStringSet(actionKey(), java.util.Set.of())).isEmpty()
+                                ? R.string.home_favorites_empty : 0
                         : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
                                 && updated.cameras().isEmpty() ? R.string.home_devices_empty : 0;
                 NordicPanel.updateText(status, statusText == 0 ? "" : getText(statusText));
@@ -3045,7 +3114,7 @@ public class HomeActivity extends ComponentActivity {
                 if (findServer != null) findServer.setVisibility(reachable ? View.GONE : View.VISIBLE);
                 // Only retry rapidly while the TV panel is visible and disconnected.
                 long delay = updated == null && isTvClient() ? Math.min(5_000, connectionRetryMs)
-                        : updated == null ? connectionRetryMs : 20_000;
+                        : updated == null ? connectionRetryMs : connection.live() ? LIVE_REFRESH_MS : 20_000;
                 connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
                 if (homeResumed) {
                     if (updated != null && !isQuickHome() && !guideShowing
@@ -3061,38 +3130,62 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
-    private LinearLayout quickActions;
+    private TextView sceneHeading;
+    private LinearLayout sceneGrid;
+    private TextView automationHeading;
+    private LinearLayout automationGrid;
     private String actionKey() { return "tv_actions_" + dashboardScope(); }
 
+    private LinearLayout quickSection(NordicPanel panel, TextView heading) {
+        panel.foregroundText(heading);
+        heading.setVisibility(View.GONE);
+        var grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setVisibility(View.GONE);
+        panel.content.addView(grid);
+        return grid;
+    }
+
     private void refreshQuickActions() {
-        if (quickActions == null || assistant == null) return;
+        if (sceneGrid == null || assistant == null) return;
         var chosen = settings.getStringSet(actionKey(), java.util.Set.of());
-        var items = assistant.quick.stream().filter(e -> chosen.contains(e.id()))
-                .collect(java.util.stream.Collectors.toList());
-        if (items.equals(quickActions.getTag())) return;
-        quickActions.setTag(items);
-        quickActions.removeAllViews();
-        for (var entry : items) {
-            var button = devicePanel.compactAction(quickActions, 0, v -> {
-                var confirm = new android.app.Dialog(this);
-                var panel = new NordicPanel(this,R.string.tv_execute,true,true);
-                panel.status().setText(entry.label());
-                panel.action(R.string.close, c -> confirm.dismiss()).requestFocus();
-                var connection = assistant;
-                panel.primaryAction(R.string.tv_execute, c -> {
-                    confirm.dismiss();
-                    if (assistant != connection || !settings.getStringSet(actionKey(),java.util.Set.of()).contains(entry.id())) return;
-                    worker.execute(() -> {
-                        try { connection.executeQuick(entry); }
-                        catch (Exception ex) {
-                            runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.tv_unsupported,android.widget.Toast.LENGTH_LONG).show());
-                        }
-                    });
-                });
-                panel.showCompactDialog(confirm);
-            });
-            button.setText(entry.label());
+        var items = TvQuick.favorites(assistant.quick, chosen);
+        showQuickSection(sceneHeading, sceneGrid, items.scenes());
+        showQuickSection(automationHeading, automationGrid, items.automations());
+    }
+
+    private void showQuickSection(TextView heading, LinearLayout grid, java.util.List<TvQuick.Entry> entries) {
+        int visibility = entries.isEmpty() ? View.GONE : View.VISIBLE;
+        heading.setVisibility(visibility);
+        grid.setVisibility(visibility);
+        var byId = new java.util.HashMap<String, TvQuick.Entry>();
+        var tiles = new java.util.ArrayList<HomeAssistant.Device>();
+        for (var entry : entries) {
+            byId.put(entry.id(), entry);
+            tiles.add(new HomeAssistant.Device(entry.id(), entry.label(), "on", null, false));
         }
+        devicePanel.showEntityTiles(grid, tiles, tile -> confirmQuickAction(byId.get(tile.id())),
+                (anchor, tile) -> confirmQuickAction(byId.get(tile.id())), null, false);
+    }
+
+    private void confirmQuickAction(TvQuick.Entry entry) {
+        if (entry == null || assistant == null) return;
+        var confirm = new android.app.Dialog(this);
+        var panel = new NordicPanel(this,R.string.tv_execute,true,true);
+        panel.status().setText(entry.label());
+        panel.action(R.string.close, c -> confirm.dismiss()).requestFocus();
+        var connection = assistant;
+        panel.primaryAction(R.string.tv_execute, c -> {
+            confirm.dismiss();
+            if (assistant != connection || !settings.getStringSet(actionKey(),java.util.Set.of()).contains(entry.id())) return;
+            worker.execute(() -> {
+                try { connection.executeQuick(entry); }
+                catch (Exception ex) {
+                    runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.tv_unsupported,android.widget.Toast.LENGTH_LONG).show());
+                }
+            });
+        });
+        panel.showCompactDialog(confirm);
     }
 
     private void chooseQuickActions() {
@@ -3201,11 +3294,16 @@ public class HomeActivity extends ComponentActivity {
                         if (PowerCard.supports(device.id())) showPowerDetails(device, null);
                         else selectDevice(device);
                     }, null, false);
+            deviceHeading.setVisibility(active.isEmpty() ? View.GONE : View.VISIBLE);
+            entityGrid.setVisibility(deviceHeading.getVisibility());
             showUnavailableDevices(unavailable);
+            refreshQuickActions();
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement == null && focusedEntity instanceof String) {
                 replacement = unavailableGrid.findViewWithTag(focusedEntity);
             }
+            if (replacement == null && focusedEntity instanceof String) replacement = sceneGrid.findViewWithTag(focusedEntity);
+            if (replacement == null && focusedEntity instanceof String) replacement = automationGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
             return;
         }
@@ -4590,6 +4688,8 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         if (reportDialog != null) reportDialog.dismiss();
+        refreshHandler.removeCallbacks(lingerExpired);
+        stopDashboardLights();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         proximitySetup.stop();
         if (nfcActions != null) nfcActions.close();
