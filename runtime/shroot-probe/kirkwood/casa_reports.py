@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -25,6 +26,9 @@ MAX_CHAIN = 5
 MIN_INTERVAL = 60
 MAX_PER_RUN = 20
 IN_APP = ("homeassistant", "custom_components", "casa_")
+MAX_BREADCRUMBS = 50
+CODE = re.compile(r"^[A-Za-z0-9_.:=-]{1,60}$")
+DOMAIN = re.compile(r"^[a-z0-9_]{1,50}$")
 
 _queue = queue.Queue(maxsize=4)
 _seen = set()
@@ -32,6 +36,8 @@ _sent = 0
 _last = 0.0
 _lock = threading.Lock()
 _local = threading.local()
+_breadcrumbs = []
+_started = time.time()
 
 
 def _state():
@@ -42,10 +48,15 @@ def _state():
         if parts.scheme != "https" or not parts.hostname or not parts.username or not project.isdigit():
             return None
         port = f":{parts.port}" if parts.port else ""
+        tags = data.get("tags") if isinstance(data.get("tags"), dict) else {}
+        contexts = data.get("contexts") if isinstance(data.get("contexts"), dict) else {}
         return {
             "url": f"https://{parts.hostname}{port}/api/{project}/envelope/",
             "key": parts.username,
             "release": str(data.get("release", "casa-server")),
+            # Written by Casa Server itself (device model, Android version), never by Home Assistant.
+            "tags": {str(k): str(v) for k, v in tags.items() if CODE.match(str(k)) and CODE.match(str(v))},
+            "contexts": contexts,
         }
     except (OSError, ValueError, KeyError, TypeError):
         return None
@@ -98,6 +109,88 @@ def _exceptions(error):
     return values
 
 
+def _integration(logger_name):
+    """The integration domain from a logger name such as homeassistant.components.mqtt.sensor."""
+    if not logger_name:
+        return None
+    parts = logger_name.split(".")
+    for prefix in (["homeassistant", "components"], ["custom_components"]):
+        if parts[:len(prefix)] == prefix and len(parts) > len(prefix) and DOMAIN.match(parts[len(prefix)]):
+            return parts[len(prefix)]
+    return None
+
+
+def breadcrumb(record):
+    """Remember that a logger warned or failed: logger name and level only, never the text."""
+    name = record.name if CODE.match(record.name or "") else None
+    if not name:
+        return
+    with _lock:
+        _breadcrumbs.append({
+            "timestamp": record.created,
+            "category": name,
+            "level": record.levelname.lower() if record.levelname in ("WARNING", "ERROR", "CRITICAL") else "info",
+        })
+        del _breadcrumbs[:-MAX_BREADCRUMBS]
+
+
+def _limited(key):
+    global _sent, _last
+    now = time.monotonic()
+    with _lock:
+        if key in _seen or _sent >= MAX_PER_RUN or now - _last < MIN_INTERVAL:
+            return True
+        if _state() is None:
+            return True
+        _seen.add(key)
+        _sent += 1
+        _last = now
+    return False
+
+
+def _tags(logger_name):
+    tags = {"python": "%d.%d" % sys.version_info[:2]}
+    try:
+        from homeassistant.const import __version__ as ha_version
+        tags["home_assistant"] = ha_version
+    except Exception:  # pragma: no cover - only before Core is importable.
+        pass
+    if logger_name and logger_name.startswith(IN_APP) and CODE.match(logger_name[:60]):
+        tags["logger"] = logger_name[:60]
+    domain = _integration(logger_name)
+    if domain:
+        tags["integration"] = domain
+    return tags
+
+
+def _enqueue(event):
+    with _lock:
+        event["breadcrumbs"] = {"values": list(_breadcrumbs)}
+    event["extra"] = {"core_minutes": int((time.time() - _started) / 60)}
+    try:
+        _queue.put_nowait(event)
+    except queue.Full:
+        pass
+
+
+def setup_failed(record):
+    """An integration that did not load, reported by its domain only (no message)."""
+    domain = None
+    if record.args and isinstance(record.args, tuple) and isinstance(record.args[0], str):
+        match = re.fullmatch(r"(?:custom integration )?'?([a-z0-9_]{1,50})'?", record.args[0])
+        if match:
+            domain = match.group(1)
+    if domain is None or _limited(("SERVER_INTEGRATION", domain)):
+        return
+    _enqueue({
+        "level": "error",
+        "platform": "python",
+        "message": "SERVER_INTEGRATION",
+        "fingerprint": ["SERVER_INTEGRATION", domain],
+        "tags": dict(_tags(None), integration=domain, component="core"),
+    })
+
+
 def capture(error, logger_name=None):
     global _sent, _last
     if getattr(_local, "busy", False) or error is None:
@@ -107,31 +200,16 @@ def capture(error, logger_name=None):
         last = values[-1]
         top = next((f for f in reversed(last["stacktrace"]["frames"]) if f.get("in_app")), None)
         key = (last["type"], top and (top.get("module"), top.get("function"), top.get("lineno")))
-        now = time.monotonic()
-        with _lock:
-            if key in _seen or _sent >= MAX_PER_RUN or now - _last < MIN_INTERVAL:
-                return
-            if _state() is None:
-                return
-            _seen.add(key)
-            _sent += 1
-            _last = now
-        tags = {"python": "%d.%d" % sys.version_info[:2]}
-        try:
-            from homeassistant.const import __version__ as ha_version
-            tags["home_assistant"] = ha_version
-        except Exception:  # pragma: no cover - only before Core is importable.
-            pass
-        if logger_name and logger_name.startswith(IN_APP):
-            tags["logger"] = logger_name[:120]
-        _queue.put_nowait({
+        if _limited(key):
+            return
+        tags = _tags(logger_name)
+        tags["component"] = "core"
+        _enqueue({
             "level": "error",
             "platform": "python",
             "tags": tags,
             "exception": {"values": values},
         })
-    except queue.Full:
-        pass
     except Exception:
         pass
 
@@ -141,7 +219,10 @@ def _send(event):
     if state is None:
         return
     event_id = uuid.uuid4().hex
-    event.update(event_id=event_id, timestamp=time.time(), release=state["release"])
+    event.update(event_id=event_id, timestamp=time.time(), release=state["release"], environment="production")
+    event["tags"] = dict(state["tags"], **event.get("tags", {}))
+    if state["contexts"]:
+        event["contexts"] = state["contexts"]
     body = (json.dumps({"event_id": event_id}) + "\n" + json.dumps({"type": "event"}) + "\n"
             + json.dumps(event) + "\n").encode("utf-8")
     request = urllib.request.Request(state["url"], data=body, method="POST", headers={
@@ -172,8 +253,16 @@ _call_handlers = logging.Logger.callHandlers
 
 def _call_handlers_and_report(self, record):
     _call_handlers(self, record)
-    if record.levelno >= logging.ERROR and record.exc_info and record.exc_info[1] is not None:
-        capture(record.exc_info[1], record.name)
+    if record.levelno < logging.WARNING or getattr(_local, "busy", False):
+        return
+    try:
+        if record.levelno >= logging.ERROR and record.exc_info and record.exc_info[1] is not None:
+            capture(record.exc_info[1], record.name)
+        elif record.levelno >= logging.ERROR and record.name == "homeassistant.setup":
+            setup_failed(record)
+        breadcrumb(record)
+    except Exception:
+        pass
 
 
 def _excepthook(kind, error, tb):

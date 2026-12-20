@@ -22,13 +22,22 @@ final class ServerDiagnostics {
     static synchronized void record(File root, String service, String event) {
         if (!service.matches("core|matter|cloudflare|android|bluetooth|ntfy|fcm")
                 || !event.matches("[A-Za-z0-9_-]{1,60}(=[A-Za-z0-9_-]{1,60})?")) return;
-        if (event.contains("error") || event.contains("failed") || event.matches("exit=[1-9][0-9]*")) {
+        TechnicalReports.breadcrumb(service, event);
+        if (event.contains("retries_exhausted") || event.equals("startup_check_failed")) {
+            TechnicalReports.report(TechnicalReports.Failure.SERVER_BOOT, service, event);
+        } else if (event.startsWith("disk_low")) {
+            TechnicalReports.report(TechnicalReports.Failure.SERVER_DISK_LOW, service, event);
+        } else if (event.startsWith("backup_") && event.contains("failed")) {
+            TechnicalReports.report(TechnicalReports.Failure.SERVER_BACKUP, service, event);
+        } else if (event.contains("error") || event.contains("failed") || event.contains("timeout")
+                || event.matches("(.*_)?exit=[1-9][0-9]*")) {
             switch (service) {
-                case "ntfy": case "fcm": TechnicalReports.report(TechnicalReports.Failure.SERVER_PUSH); break;
-                case "core": TechnicalReports.report(TechnicalReports.Failure.SERVER_CORE); break;
-                case "matter": TechnicalReports.report(TechnicalReports.Failure.SERVER_MATTER); break;
-                case "bluetooth": TechnicalReports.report(TechnicalReports.Failure.SERVER_BLUETOOTH); break;
-                case "cloudflare": TechnicalReports.report(TechnicalReports.Failure.SERVER_TUNNEL); break;
+                case "ntfy": case "fcm": TechnicalReports.report(TechnicalReports.Failure.SERVER_PUSH, service, event); break;
+                case "core": TechnicalReports.report(TechnicalReports.Failure.SERVER_CORE, service, event); break;
+                case "matter": TechnicalReports.report(TechnicalReports.Failure.SERVER_MATTER, service, event); break;
+                case "bluetooth": TechnicalReports.report(TechnicalReports.Failure.SERVER_BLUETOOTH, service, event); break;
+                case "cloudflare": TechnicalReports.report(TechnicalReports.Failure.SERVER_TUNNEL, service, event); break;
+                default: break;
             }
         }
         var active = new File(root, LOG).toPath();

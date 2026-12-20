@@ -1,6 +1,7 @@
 package org.casa.runtimecore;
 
 import android.content.Context;
+import org.casa.diagnostics.TechnicalReports;
 import android.net.ConnectivityManager;
 import android.net.LinkAddress;
 import android.net.wifi.WifiManager;
@@ -104,6 +105,9 @@ final class MatterRuntime {
         try (var source = context.getAssets().open("matter-android-network.cjs")) {
             Files.copy(source, new File(networkFiles, "network.cjs").toPath(), StandardCopyOption.REPLACE_EXISTING);
         }
+        try (var source = context.getAssets().open("matter-reports.cjs")) {
+            Files.copy(source, new File(networkFiles, "reports.cjs").toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
         var bundledLibraries = context.getAssets().list("matter-compat");
         if (bundledLibraries != null && bundledLibraries.length > 0) {
             var compatibility = new File(networkFiles, "compat").toPath();
@@ -125,6 +129,7 @@ final class MatterRuntime {
         if (server != null) {
             try {
                 stage(log, "matter_process_exit=" + server.waitFor());
+                reportCrash(state);
             } finally {
                 releaseMulticast();
             }
@@ -150,6 +155,7 @@ final class MatterRuntime {
                     "--library-path", "/casa-matter/compat"));
         }
         arguments.addAll(List.of("/usr/local/bin/node", "--require", "/casa-matter/network.cjs",
+                "--require", "/casa-matter/reports.cjs",
                 "/app/node_modules/matter-server/dist/esm/MatterServer.js",
                 "--listen-address", HOST, "--port", Integer.toString(PORT),
                 "--primary-interface", primary, "--storage-path", "/data"));
@@ -197,6 +203,22 @@ final class MatterRuntime {
     private synchronized void releaseMulticast() {
         if (multicast != null && multicast.isHeld()) multicast.release();
         multicast = null;
+    }
+
+    /** Hands an uncaught Node error saved by reports.cjs (types and frames only) to Sentry, if allowed. */
+    private static void reportCrash(File state) {
+        var saved = new File(state, ".casa-crash.json");
+        if (!saved.isFile()) return;
+        try {
+            if (saved.length() < 256 * 1024) {
+                var report = new JSONObject(new String(Files.readAllBytes(saved.toPath()), StandardCharsets.UTF_8));
+                TechnicalReports.reportForeign("node", "matter", report.optJSONArray("values"));
+            }
+        } catch (IOException | org.json.JSONException | RuntimeException ignored) {
+            // A damaged report is simply dropped.
+        } finally {
+            saved.delete();
+        }
     }
 
     private static void stage(File log, String name) throws IOException {
