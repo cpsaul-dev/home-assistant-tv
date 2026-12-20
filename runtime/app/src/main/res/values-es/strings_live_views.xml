@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_live">EN DIRECTO</string>
+    <string name="camera_full_screen">Pantalla completa</string>
+    <string name="camera_save_photo">Guardar foto</string>
+    <string name="camera_saved">Guardada en Imágenes/Hogar</string>
+    <string name="camera_save_failed">No se pudo guardar la foto</string>
+    <string name="history_24h">24 h</string>
+    <string name="history_7d">7 días</string>
+    <string name="history_30d">30 días</string>
+    <string name="history_now">Ahora</string>
+    <string name="history_chart">Historial de %1$s</string>
+    <string name="history_failed">Home Assistant no ha enviado el historial.</string>
+    <string name="history_empty">Aún no hay historial suficiente.</string>
+    <string name="history_min">Mínima</string>
+    <string name="history_mean">Media</string>
+    <string name="history_max">Máxima</string>
+    <string name="unit_previous">Anterior</string>
+    <string name="unit_next">Siguiente</string>
+    <string name="media_source">Fuente · %1$s</string>
+    <string name="media_source_title">Fuente</string>
+    <string name="media_time">%1$s / %2$s</string>
+</resources>

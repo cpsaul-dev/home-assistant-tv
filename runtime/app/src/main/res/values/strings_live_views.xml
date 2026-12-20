@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="camera_live">LIVE</string>
+    <string name="camera_full_screen">Full screen</string>
+    <string name="camera_save_photo">Save photo</string>
+    <string name="camera_saved">Saved in Pictures/Hogar</string>
+    <string name="camera_save_failed">Could not save the photo</string>
+    <string name="history_24h">24 h</string>
+    <string name="history_7d">7 days</string>
+    <string name="history_30d">30 days</string>
+    <string name="history_now">Now</string>
+    <string name="history_chart">History of %1$s</string>
+    <string name="history_failed">Home Assistant did not send the history.</string>
+    <string name="history_empty">Not enough history yet.</string>
+    <string name="history_min">Minimum</string>
+    <string name="history_mean">Average</string>
+    <string name="history_max">Maximum</string>
+    <string name="unit_previous">Previous</string>
+    <string name="unit_next">Next</string>
+    <string name="media_source">Source · %1$s</string>
+    <string name="media_source_title">Source</string>
+    <string name="media_time">%1$s / %2$s</string>
+</resources>

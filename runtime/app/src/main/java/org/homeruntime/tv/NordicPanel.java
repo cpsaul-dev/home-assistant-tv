@@ -1060,6 +1060,9 @@ final class NordicPanel {
         return strip;
     }
 
+    /** Opens a sensor's history when its reading is tapped; null keeps the short toast. */
+    java.util.function.Consumer<HomeAssistant.Sensor> sensorOpener;
+
     void showSensorReadings(LinearLayout row, java.util.List<HomeAssistant.Sensor> sensors,
                             java.util.function.BiConsumer<View, HomeAssistant.Sensor> menu,
                             java.util.function.BiConsumer<HomeAssistant.Sensor, HomeAssistant.Sensor> moved,
@@ -1117,8 +1120,9 @@ final class NordicPanel {
                 reading.setTag(R.id.home_sensor_icon, iconId);
             }
             reading.setOnClickListener(view -> {
-                if (!dragEnabled) android.widget.Toast.makeText(activity, description,
-                        android.widget.Toast.LENGTH_SHORT).show();
+                if (dragEnabled) return;
+                if (sensorOpener != null) sensorOpener.accept(sensor);
+                else android.widget.Toast.makeText(activity, description, android.widget.Toast.LENGTH_SHORT).show();
             });
             bindTileDrag(reading, sensor, HomeAssistant.Sensor.class, menu, moved, dragEnabled);
         }

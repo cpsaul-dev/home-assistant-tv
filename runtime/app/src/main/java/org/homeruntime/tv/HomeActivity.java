@@ -291,6 +291,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (liveCamera != null) liveCamera.resume();
         if (isTvClient()) TvExtras.resume(this);
         if (isPhoneClient()) {
             RingWatch.recover(this);
@@ -525,6 +526,7 @@ public class HomeActivity extends ComponentActivity {
     }
 
     @Override protected void onStop() {
+        if (liveCamera != null) liveCamera.pause();
         if (isPhoneClient()) {
             // Widgets, tiles and shortcuts show what changed while Hogar was open.
             QuickTargets.refresh(this);
@@ -2721,9 +2723,154 @@ public class HomeActivity extends ComponentActivity {
                 .equals("http://127.0.0.1:" + settings.getInt("local_port", 18127));
     }
 
+    private static final long[] HISTORY_WINDOWS = {
+            java.util.concurrent.TimeUnit.HOURS.toMillis(24), java.util.concurrent.TimeUnit.DAYS.toMillis(7),
+            java.util.concurrent.TimeUnit.DAYS.toMillis(30)};
+    private static final int[] HISTORY_LABELS = {R.string.history_24h, R.string.history_7d, R.string.history_30d};
+
+    /** A sensor's value over time: line chart with minimum, average and maximum. */
+    private void showSensorHistory(HomeAssistant.Sensor sensor) {
+        showSensorHistory(sensor, 0, backAction != null ? backAction : this::showHome);
+    }
+
+    private void showSensorHistory(HomeAssistant.Sensor sensor, int window, Runnable back) {
+        backAction = back;
+        var home = assistant;
+        if (home == null) return;
+        var panel = new NordicPanel(this, R.string.home_settings, true);
+        panel.heading.setText(sensor.label());
+        var value = new TextView(this);
+        value.setText(formatSensor(sensor.value(), sensor.unit()));
+        value.setTextSize(40);
+        value.setTextColor(HomeVisual.NAVY);
+        value.setGravity(android.view.Gravity.CENTER);
+        panel.content.addView(value, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        var chips = new android.widget.LinearLayout(this);
+        chips.setGravity(android.view.Gravity.CENTER);
+        for (int i = 0; i < HISTORY_WINDOWS.length; i++) {
+            int index = i;
+            var chip = new Button(this);
+            chip.setAllCaps(false);
+            chip.setText(HISTORY_LABELS[i]);
+            chip.setTextSize(14);
+            chip.setMinHeight(0);
+            chip.setMinimumHeight(Math.round(40 * getResources().getDisplayMetrics().density));
+            chip.setTextColor(i == window ? android.graphics.Color.WHITE : HomeVisual.INK);
+            chip.setBackground(HomeVisual.shape(i == window ? HomeVisual.NAVY : HomeVisual.LIGHT_CONTROL_SURFACE,
+                    20 * getResources().getDisplayMetrics().density));
+            chip.setOnClickListener(view -> {
+                if (index != window) showSensorHistory(sensor, index, back);
+            });
+            var place = new android.widget.LinearLayout.LayoutParams(-2, -2);
+            place.setMargins(6, 12, 6, 12);
+            chips.addView(chip, place);
+        }
+        panel.content.addView(chips, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        var card = panel.settingsCard(0);
+        var chart = new HistoryChart(this);
+        chart.setContentDescription(getString(R.string.history_chart, sensor.label()));
+        card.addView(chart, new android.widget.LinearLayout.LayoutParams(-1,
+                Math.round(200 * getResources().getDisplayMetrics().density)));
+        var status = panel.status();
+        status.setText(R.string.checking);
+        var stats = new android.widget.LinearLayout(this);
+        panel.content.addView(stats, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+
+        long end = System.currentTimeMillis();
+        long start = end - HISTORY_WINDOWS[window];
+        worker.execute(() -> {
+            java.util.List<HistoryChart.Point> points = new java.util.ArrayList<>();
+            boolean failed = false;
+            try {
+                for (var point : home.history(sensor.id(), java.time.Instant.ofEpochMilli(start))) {
+                    try {
+                        double number = Double.parseDouble(point.state());
+                        if (Double.isFinite(number)) points.add(new HistoryChart.Point(point.time(), number));
+                    } catch (NumberFormatException skipped) {
+                        // "unavailable" and "unknown" leave a gap.
+                    }
+                }
+            } catch (Exception unavailable) {
+                failed = true;
+            }
+            boolean error = failed;
+            runOnUiThread(() -> {
+                if (isDestroyed() || !chart.isAttachedToWindow()) return;
+                var format = window == 0
+                        ? java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                        : java.time.format.DateTimeFormatter.ofPattern("d MMM",
+                                getResources().getConfiguration().getLocales().get(0));
+                var labels = new String[5];
+                for (int i = 0; i < 5; i++) {
+                    long at = start + (end - start) * i / 4;
+                    labels[i] = i == 4 ? getString(R.string.history_now)
+                            : format.format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()));
+                }
+                chart.setData(points, start, end, labels);
+                if (error) status.setText(R.string.history_failed);
+                else if (points.size() < 2) status.setText(R.string.history_empty);
+                else {
+                    status.setText("");
+                    double low = points.stream().mapToDouble(HistoryChart.Point::value).min().orElse(0);
+                    double high = points.stream().mapToDouble(HistoryChart.Point::value).max().orElse(0);
+                    double mean = HistoryChart.timeWeightedMean(points, end);
+                    stats.removeAllViews();
+                    int[] titles = {R.string.history_min, R.string.history_mean, R.string.history_max};
+                    double[] values = {low, mean, high};
+                    for (int i = 0; i < 3; i++) {
+                        var box = new TextView(this);
+                        box.setGravity(android.view.Gravity.CENTER);
+                        box.setTextColor(HomeVisual.MUTED);
+                        box.setTextSize(13);
+                        var text = new android.text.SpannableStringBuilder(getString(titles[i])).append('\n');
+                        int from = text.length();
+                        text.append(formatSensor(values[i], sensor.unit()));
+                        text.setSpan(new android.text.style.RelativeSizeSpan(1.5f), from, text.length(), 0);
+                        text.setSpan(new android.text.style.ForegroundColorSpan(HomeVisual.INK), from, text.length(), 0);
+                        box.setText(text);
+                        int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+                        box.setPadding(pad, pad, pad, pad);
+                        box.setBackground(HomeVisual.shape(HomeVisual.LIGHT_CONTROL_SURFACE,
+                                HomeVisual.TILE_RADIUS * getResources().getDisplayMetrics().density));
+                        var place = new android.widget.LinearLayout.LayoutParams(0, -2, 1);
+                        place.setMargins(i == 0 ? 0 : pad / 2, pad, i == 2 ? 0 : pad / 2, 0);
+                        stats.addView(box, place);
+                    }
+                }
+            });
+        });
+    }
+
+    private String formatSensor(double value, String unit) {
+        var number = java.text.NumberFormat.getNumberInstance(getResources().getConfiguration().getLocales().get(0));
+        number.setMaximumFractionDigits(Math.abs(value) >= 100 ? 0 : 1);
+        return number.format(value) + (unit == null || unit.isEmpty() ? "" : (unit.equals("%") ? " %" : " " + unit));
+    }
+
+    private CameraLive liveCamera;
+
     private void openCamera(HomeAssistant.Camera camera) {
         if (!camera.available()) {
             status.setText(getString(R.string.home_camera_offline, camera.label()));
+            return;
+        }
+        var home = assistant;
+        if (home != null) {
+            Runnable back = backAction != null ? backAction : this::showHome;
+            backAction = back;
+            var panel = new NordicPanel(this, R.string.home_cameras, true);
+            var live = new CameraLive(this, home, camera);
+            liveCamera = live;
+            live.show(panel);
+            panel.action(R.string.setup_guide_back, view -> {
+                live.stop();
+                back.run();
+            });
+            panel.show();
             return;
         }
         if (usesLocalRuntime()) {
@@ -3464,6 +3611,7 @@ public class HomeActivity extends ComponentActivity {
             devicePanel.showQuickHomeSensors(sensorGrid, sensors);
         } else {
             sensorStrip.setVisibility(sensorHeading.getVisibility());
+            devicePanel.sensorOpener = this::showSensorHistory;
             devicePanel.showSensorReadings(sensorGrid, sensors,
                     (anchor, sensor) -> showSensorMenu(anchor, sensor, sensors),
                     (source, target) -> moveSensor(source.id(), target.id()), dashboardDragMode);

@@ -1324,6 +1324,25 @@ final class HomeAssistant {
         return new JSONObject(request(path,null));
     }
 
+    /** Picks one of the sources the player itself lists. */
+    JSONObject mediaSource(String id, String source) throws IOException, org.json.JSONException {
+        if (!id.matches("media_player\\.[a-z0-9_]+")) throw new IOException("Invalid entity");
+        var state = new JSONObject(request("/api/states/" + id, null));
+        var sources = state.optJSONObject("attributes") == null ? null : state.getJSONObject("attributes").optJSONArray("source_list");
+        boolean listed = false;
+        for (int i = 0; sources != null && i < sources.length(); i++) listed |= source.equals(sources.optString(i));
+        if (!listed) throw new IOException("Unknown source");
+        request("/api/services/media_player/select_source",
+                new JSONObject().put("entity_id", id).put("source", source).toString());
+        return new JSONObject(request("/api/states/" + id, null));
+    }
+
+    /** Cover art from this Home Assistant (entity_picture is a local proxy path). */
+    byte[] mediaArtwork(String path) throws IOException {
+        if (path == null || !path.startsWith("/api/media_player_proxy/") || path.contains("..")) throw new IOException("No artwork");
+        return requestBytes(path, null, 4 * 1024 * 1024, "GET");
+    }
+
     JSONObject powerDevice(String id) throws IOException, org.json.JSONException {
         if (!PowerCard.supports(id)) throw new IllegalArgumentException("Invalid power entity");
         return new JSONObject(request("/api/states/" + id, null));
@@ -1430,6 +1449,11 @@ final class HomeAssistant {
             throw new HttpStatus(status);
         }
         return connection;
+    }
+
+    byte[] cameraSnapshot(String entityId) throws IOException {
+        if (!isCamera(entityId)) throw new IllegalArgumentException("Invalid camera entity");
+        return requestBytes("/api/camera_proxy/" + entityId, null, 6 * 1024 * 1024, "GET");
     }
 
     record HistoryPoint(long time, String state) {}
