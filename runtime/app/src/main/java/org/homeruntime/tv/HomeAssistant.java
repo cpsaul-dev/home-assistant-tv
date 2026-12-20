@@ -1056,6 +1056,18 @@ final class HomeAssistant {
         request("/api/events/mobile_app_notification_action",new JSONObject().put("action",action).toString());
     }
 
+    void mobileReply(String text) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        request("/api/events/mobile_app_notification_action",
+                new JSONObject().put("action","REPLY").put("reply_text",text).toString());
+    }
+
+    /** A notification picture from this Home Assistant; {@code path} is checked by NoticeExtras. */
+    byte[] notificationImage(String path) throws IOException {
+        if (NoticeExtras.imagePath(path).isEmpty()) throw new IOException("Invalid image path");
+        return requestBytes(path, null, 4 * 1024 * 1024, "GET");
+    }
+
     String registerMobile(JSONObject registration) throws Exception {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         var response = new JSONObject(request("/api/mobile_app/registrations", registration.toString(), 16384));

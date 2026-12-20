@@ -35,6 +35,39 @@ send:
           mode: slider
     actions:
       name: Botones de respuesta
-      description: Lista de hasta tres objetos con action y title. Requiere desbloqueo.
+      description: Lista de hasta cuatro objetos con action y title. Con action REPLY se puede responder escribiendo; con uri (https) el botón abre ese enlace. Requiere desbloqueo.
       selector:
         object:
+    image:
+      name: Imagen
+      description: Ruta de esta casa, por ejemplo /api/camera_proxy/camera.timbre.
+      selector:
+        text:
+    url:
+      name: Enlace al tocar
+      description: Dirección https que se abre al tocar el aviso.
+      selector:
+        text:
+    tag:
+      name: Etiqueta
+      description: Un aviso nuevo con la misma etiqueta sustituye al anterior. El mensaje clear_notification lo borra.
+      selector:
+        text:
+    group:
+      name: Grupo
+      selector:
+        text:
+    notification_channel:
+      name: Tipo de aviso
+      description: Nombre del canal en Android, para elegir su sonido en los ajustes del móvil.
+      selector:
+        text:
+    persistent:
+      name: Fijo
+      description: No se puede descartar deslizando. Necesita etiqueta.
+      selector:
+        boolean:
+    sticky:
+      name: No borrar al tocar
+      selector:
+        boolean:
