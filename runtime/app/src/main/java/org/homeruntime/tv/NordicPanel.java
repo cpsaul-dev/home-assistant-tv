@@ -103,7 +103,11 @@ final class NordicPanel {
         heading.setTypeface(HomeVisual.DISPLAY);
         heading.setTextColor(quickHome ? Color.WHITE : INK);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        if (centered) heading.setGravity(Gravity.CENTER);
+        if (centered) {
+            heading.setGravity(Gravity.CENTER);
+            // Leave the same breathing room under every sheet title, whatever comes first below it.
+            heading.setPadding(0, 0, 0, dp(6));
+        }
         content.addView(heading);
     }
 
@@ -166,7 +170,9 @@ final class NordicPanel {
             setClipToPadding(television);
             row.setClipToPadding(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
-            setHorizontalFadingEdgeEnabled(false);
+            // On touch screens a strip wider than the panel fades out instead of ending in a hard cut.
+            setHorizontalFadingEdgeEnabled(!television);
+            setFadingEdgeLength(Math.round(28 * activity.getResources().getDisplayMetrics().density));
         }
 
         final int contentViewportWidth() {
@@ -412,13 +418,22 @@ final class NordicPanel {
     private Button coloredAction(int label, View.OnClickListener listener, int fill, int focusedFill) {
         Button button = action(label, listener);
         if (label == R.string.setup_guide_back) return button;
+        paint(button, fill, focusedFill);
+        return button;
+    }
+
+    /** Gives an existing button the look of the sheet's main action (same as a light's on/off). */
+    void stylePrimary(Button button) {
+        paint(button, INK_BLUE, 0xff46658b);
+    }
+
+    private void paint(Button button, int fill, int focusedFill) {
         int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
         int[] fills = {0xffe6ded5, focusedFill, fill};
         var background = new StateListDrawable();
         for (int i = 0; i < states.length; i++) background.addState(states[i], shape(fills[i]));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), background, null));
         button.setTextColor(new ColorStateList(states, new int[]{0xff625a56, Color.WHITE, Color.WHITE}));
-        return button;
     }
 
     void homeActions(View.OnClickListener rooms, View.OnClickListener add, View.OnClickListener settings) {
@@ -752,7 +767,7 @@ final class NordicPanel {
                          java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
                          boolean dragEnabled) {
         int width = activity.getResources().getConfiguration().screenWidthDp;
-        int columns = isTelevision() && width >= 720 ? 3 : width >= 360 ? 2 : 1;
+        int columns = isTelevision() && width >= 720 ? 3 : width >= 1200 ? 4 : width >= 840 ? 3 : width >= 360 ? 2 : 1;
         var layout = new DeviceGridLayout(java.util.List.copyOf(devices), columns, dragEnabled);
         if (layout.equals(grid.getTag())) return;
         var previous = grid.getTag() instanceof DeviceGridLayout cached ? cached : null;
@@ -1013,6 +1028,9 @@ final class NordicPanel {
     void showQuickHome() {
         updateBackContrast(true);
         var scroll = new ScrollView(activity);
+        // When a sheet is taller than the screen (TV), fade the last row instead of cutting it.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setBackground(quickHomeBackground());
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
         heading.setTextSize(28);
@@ -1059,6 +1077,9 @@ final class NordicPanel {
         strip.addView(row, new FrameLayout.LayoutParams(-2, -2));
         return strip;
     }
+
+    /** Opens a sensor's history when its reading is tapped; null keeps the short toast. */
+    java.util.function.Consumer<HomeAssistant.Sensor> sensorOpener;
 
     void showSensorReadings(LinearLayout row, java.util.List<HomeAssistant.Sensor> sensors,
                             java.util.function.BiConsumer<View, HomeAssistant.Sensor> menu,
@@ -1117,8 +1138,9 @@ final class NordicPanel {
                 reading.setTag(R.id.home_sensor_icon, iconId);
             }
             reading.setOnClickListener(view -> {
-                if (!dragEnabled) android.widget.Toast.makeText(activity, description,
-                        android.widget.Toast.LENGTH_SHORT).show();
+                if (dragEnabled) return;
+                if (sensorOpener != null) sensorOpener.accept(sensor);
+                else android.widget.Toast.makeText(activity, description, android.widget.Toast.LENGTH_SHORT).show();
             });
             bindTileDrag(reading, sensor, HomeAssistant.Sensor.class, menu, moved, dragEnabled);
         }
@@ -1268,6 +1290,8 @@ final class NordicPanel {
     private Button control(int label, View.OnClickListener listener) {
         if (label == R.string.setup_guide_back) {
             Button back = backButton(activity, darkBackSurface, listener);
+            // Full pages are aligned to the start; a centred "Volver" there floats on its own.
+            if (!centered) back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             backButtons.add(back);
             return back;
         }
@@ -1365,6 +1389,9 @@ final class NordicPanel {
     void showDialog(android.app.Dialog dialog) {
         updateBackContrast(quickHome);
         ScrollView scroll = new ScrollView(activity);
+        // When a sheet is taller than the screen (TV), fade the last row instead of cutting it.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.setClipToOutline(true);
         scroll.addView(content);
@@ -1409,6 +1436,8 @@ final class NordicPanel {
         heading.setTextSize(headingSize);
         var scroll = new ScrollView(activity);
         compactDialogScroll = scroll;
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.setClipToOutline(true);
         scroll.addView(content);
@@ -1650,7 +1679,9 @@ final class NordicPanel {
         if (currentInsets != null) applySafeArea(scroll, currentInsets);
         FrameLayout frame = new FrameLayout(activity);
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
-        int maximumWidth = fullPage ? 960 : centered ? 550 : 760;
+        // Large tablets use the extra width for more columns instead of leaving half the screen empty.
+        boolean wideHome = homeActions != null && !isTelevision() && screenWidth >= 840;
+        int maximumWidth = fullPage ? 960 : centered ? 550 : wideHome ? 1120 : 760;
         int gutter = screenWidth >= 800 ? 96 : fullPage ? 0 : centered ? 32 : 12;
         int width = dp(Math.min(maximumWidth, screenWidth - (roomRail == null ? gutter : Math.max(gutter, 86))));
         if (centered && !fullPage) {
@@ -1776,7 +1807,12 @@ final class NordicPanel {
                         ? dashboard.getWidth() - right : left;
                 int stripStart = columnStart + start;
                 for (var stripContent : stripContents) {
-                    if (stripContent.getPaddingStart() != stripStart) stripContent.setPaddingRelative(stripStart, 0, end, 0);
+                    if (stripContent.getPaddingStart() != stripStart) {
+                        stripContent.setPaddingRelative(stripStart, 0, end, 0);
+                        // Changed during a layout pass: measure again, or the strip keeps its old width
+                        // and its last pill is cut (seen on tablets when returning to Home).
+                        stripContent.post(stripContent::requestLayout);
+                    }
                 }
             });
         }
@@ -1815,6 +1851,134 @@ final class NordicPanel {
         backdrop.setImage(image);
         layers.setTag(image);
         return true;
+    }
+
+    /** A rounded card with a small heading, for rows of switches in settings. */
+    LinearLayout settingsCard(int heading) {
+        var visual = HomeVisual.cream(activity);
+        var card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
+        card.setPaddingRelative(dp(16), dp(12), dp(12), dp(6));
+        if (heading != 0) {
+            var title = new TextView(activity);
+            title.setText(heading);
+            title.setTextSize(14);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setTextColor(visual.muted);
+            if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            card.addView(title);
+        }
+        add(content, card);
+        return card;
+    }
+
+    /** One row with a title, a detail line and a switch. Returns the detail line to update later. */
+    TextView switchRow(LinearLayout card, int label, boolean checked,
+                       android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        var visual = HomeVisual.cream(activity);
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        var title = new TextView(activity);
+        title.setText(label);
+        title.setTextSize(16);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        var detail = new TextView(activity);
+        detail.setTextSize(13);
+        detail.setTextColor(visual.muted);
+        detail.setVisibility(View.GONE);
+        detail.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable value) {
+                detail.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+        });
+        text.addView(detail);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        var theme = new ContextThemeWrapper(activity, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        var toggle = new com.google.android.material.materialswitch.MaterialSwitch(theme);
+        toggle.setChecked(checked);
+        toggle.setContentDescription(activity.getString(label));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        toggle.setThumbTintList(new ColorStateList(states, new int[]{visual.onPrimary, visual.muted}));
+        toggle.setTrackTintList(new ColorStateList(states, new int[]{visual.primary, visual.tonal}));
+        toggle.setOnCheckedChangeListener(listener);
+        row.addView(toggle, new LinearLayout.LayoutParams(-2, dp(HomeVisual.TOUCH_TARGET)));
+        row.setOnClickListener(view -> toggle.toggle());
+        if (card.getChildCount() > 1) {
+            var divider = new View(activity);
+            divider.setBackgroundColor(visual.border);
+            card.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
+        }
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return detail;
+    }
+
+    /**
+     * One row with a title, a detail line and, at the end, a small pill button ({@code chip} not 0)
+     * or a check mark ({@code checked}). Tapping the row does the same as the pill.
+     */
+    View infoRow(LinearLayout card, CharSequence label, CharSequence detailText, int chip, boolean checked,
+                 View.OnClickListener listener) {
+        var visual = HomeVisual.cream(activity);
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPadding(0, dp(6), 0, dp(6));
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        var title = new TextView(activity);
+        title.setText(label);
+        title.setTextSize(16);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        if (detailText != null && detailText.length() > 0) {
+            var detail = new TextView(activity);
+            detail.setText(detailText);
+            detail.setTextSize(13);
+            detail.setTextColor(visual.muted);
+            text.addView(detail);
+        }
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        if (chip != 0) {
+            var pill = new Button(activity);
+            pill.setText(chip);
+            pill.setAllCaps(false);
+            pill.setTextSize(14);
+            pill.setTextColor(visual.ink);
+            pill.setMinHeight(dp(HomeVisual.SECONDARY_PILL_HEIGHT));
+            pill.setMinimumHeight(dp(HomeVisual.SECONDARY_PILL_HEIGHT));
+            pill.setMinWidth(0);
+            pill.setMinimumWidth(0);
+            pill.setPadding(dp(14), 0, dp(14), 0);
+            pill.setBackground(visual.shape(visual.tonal, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
+            pill.setOnClickListener(listener);
+            row.addView(pill, new LinearLayout.LayoutParams(-2, dp(HomeVisual.SECONDARY_PILL_HEIGHT)));
+        } else if (checked) {
+            var mark = new android.widget.ImageView(activity);
+            mark.setImageResource(R.drawable.ic_check);
+            mark.setColorFilter(HomeVisual.SUCCESS_TEXT);
+            mark.setContentDescription(activity.getString(R.string.homes_active));
+            row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        }
+        if (listener != null) {
+            row.setFocusable(true);
+            row.setOnClickListener(listener);
+        }
+        int count = card.getChildCount();
+        if (count > 0 && "info_row".equals(card.getChildAt(count - 1).getTag())) {
+            var divider = new View(activity);
+            divider.setBackgroundColor(visual.border);
+            card.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
+        }
+        row.setTag("info_row");
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
     }
 
     private void add(LinearLayout parent, View view) {

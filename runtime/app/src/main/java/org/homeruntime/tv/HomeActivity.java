@@ -291,6 +291,7 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        if (liveCamera != null) liveCamera.resume();
         if (isTvClient()) TvExtras.resume(this);
         if (isPhoneClient()) {
             RingWatch.recover(this);
@@ -525,6 +526,12 @@ public class HomeActivity extends ComponentActivity {
     }
 
     @Override protected void onStop() {
+        if (liveCamera != null) liveCamera.pause();
+        if (isPhoneClient()) {
+            // Widgets, tiles and shortcuts show what changed while Hogar was open.
+            QuickTargets.refresh(this);
+            PhoneSensorsJob.now(this);
+        }
         if (dashboardNetworkManager != null) {
             dashboardNetworkManager.unregisterNetworkCallback(dashboardNetworkCallback);
             dashboardNetworkManager = null;
@@ -622,6 +629,7 @@ public class HomeActivity extends ComponentActivity {
         Button connect = panel.action(R.string.welcome_existing,
                 view -> SetupGuide.confirm(this, false, this::showWelcome, this::discoverExisting));
         panel.action(R.string.welcome_install, view -> offerServer());
+        if (Homes.list(this).size() > 1) panel.action(R.string.homes_title, view -> showHomes(this::showWelcome));
         panel.action(R.string.about, view -> showAbout(this::showWelcome));
         panel.show();
         connect.requestFocus();
@@ -1209,6 +1217,9 @@ public class HomeActivity extends ComponentActivity {
                     popup.dismiss();
                 });
         var skip = panel.compactAction(actions, R.string.home_guide_skip, view -> popup.dismiss());
+        // On the cream popup a cream button reads as plain text: mark the way forward.
+        panel.stylePrimary(primary);
+        primary.setGravity(android.view.Gravity.CENTER);
         if (isTvClient()) {
             primary.setFocusableInTouchMode(true);
             skip.setFocusableInTouchMode(true);
@@ -1325,6 +1336,7 @@ public class HomeActivity extends ComponentActivity {
                 items.put(R.string.home_rooms_edit, next -> showRoomList(next, null));
                 items.put(R.string.home_edit_categories, this::showCategorySettings);
                 items.put(R.string.home_hidden_tiles, this::showHiddenTiles);
+                if (isPhoneClient()) items.put(R.string.quick_access_title, this::showQuickAccess);
                 if (isTvClient()) {
                     items.put(R.string.quick_sensors, ignored -> chooseQuickSensors());
                     items.put(R.string.tv_actions, ignored -> chooseQuickActions());
@@ -1342,6 +1354,7 @@ public class HomeActivity extends ComponentActivity {
                 if (isPhoneClient()) {
                     items.put(R.string.push_title, ignored -> checkNotifications(false));
                     items.put(R.string.battery_alerts_title, this::showBatteryAlerts);
+                    items.put(R.string.phone_data_title, this::showPhoneData);
                 }
                 items.put(R.string.ventilation_reminders, this::showVentilation);
             }
@@ -1351,6 +1364,10 @@ public class HomeActivity extends ComponentActivity {
             }
             case SERVER -> {
                 if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
+                if (settings.contains("url") && !TvRuntime.local(settings.getString("url", ""))) {
+                    items.put(R.string.connection_title, this::showConnection);
+                }
+                items.put(R.string.homes_title, this::showHomes);
                 items.put(R.string.configure, next -> {
                     configureLocal();
                     backAction = next;
@@ -2714,9 +2731,154 @@ public class HomeActivity extends ComponentActivity {
                 .equals("http://127.0.0.1:" + settings.getInt("local_port", 18127));
     }
 
+    private static final long[] HISTORY_WINDOWS = {
+            java.util.concurrent.TimeUnit.HOURS.toMillis(24), java.util.concurrent.TimeUnit.DAYS.toMillis(7),
+            java.util.concurrent.TimeUnit.DAYS.toMillis(30)};
+    private static final int[] HISTORY_LABELS = {R.string.history_24h, R.string.history_7d, R.string.history_30d};
+
+    /** A sensor's value over time: line chart with minimum, average and maximum. */
+    private void showSensorHistory(HomeAssistant.Sensor sensor) {
+        showSensorHistory(sensor, 0, backAction != null ? backAction : this::showHome);
+    }
+
+    private void showSensorHistory(HomeAssistant.Sensor sensor, int window, Runnable back) {
+        backAction = back;
+        var home = assistant;
+        if (home == null) return;
+        var panel = new NordicPanel(this, R.string.home_settings, true);
+        panel.heading.setText(sensor.label());
+        var value = new TextView(this);
+        value.setText(formatSensor(sensor.value(), sensor.unit()));
+        value.setTextSize(40);
+        value.setTextColor(HomeVisual.NAVY);
+        value.setGravity(android.view.Gravity.CENTER);
+        panel.content.addView(value, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        var chips = new android.widget.LinearLayout(this);
+        chips.setGravity(android.view.Gravity.CENTER);
+        for (int i = 0; i < HISTORY_WINDOWS.length; i++) {
+            int index = i;
+            var chip = new Button(this);
+            chip.setAllCaps(false);
+            chip.setText(HISTORY_LABELS[i]);
+            chip.setTextSize(14);
+            chip.setMinHeight(0);
+            chip.setMinimumHeight(Math.round(40 * getResources().getDisplayMetrics().density));
+            chip.setTextColor(i == window ? android.graphics.Color.WHITE : HomeVisual.INK);
+            chip.setBackground(HomeVisual.shape(i == window ? HomeVisual.NAVY : HomeVisual.LIGHT_CONTROL_SURFACE,
+                    20 * getResources().getDisplayMetrics().density));
+            chip.setOnClickListener(view -> {
+                if (index != window) showSensorHistory(sensor, index, back);
+            });
+            var place = new android.widget.LinearLayout.LayoutParams(-2, -2);
+            place.setMargins(6, 12, 6, 12);
+            chips.addView(chip, place);
+        }
+        panel.content.addView(chips, new android.widget.LinearLayout.LayoutParams(-1, -2));
+
+        var card = panel.settingsCard(0);
+        var chart = new HistoryChart(this);
+        chart.setContentDescription(getString(R.string.history_chart, sensor.label()));
+        card.addView(chart, new android.widget.LinearLayout.LayoutParams(-1,
+                Math.round(200 * getResources().getDisplayMetrics().density)));
+        var status = panel.status();
+        status.setText(R.string.checking);
+        var stats = new android.widget.LinearLayout(this);
+        panel.content.addView(stats, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+
+        long end = System.currentTimeMillis();
+        long start = end - HISTORY_WINDOWS[window];
+        worker.execute(() -> {
+            java.util.List<HistoryChart.Point> points = new java.util.ArrayList<>();
+            boolean failed = false;
+            try {
+                for (var point : home.history(sensor.id(), java.time.Instant.ofEpochMilli(start))) {
+                    try {
+                        double number = Double.parseDouble(point.state());
+                        if (Double.isFinite(number)) points.add(new HistoryChart.Point(point.time(), number));
+                    } catch (NumberFormatException skipped) {
+                        // "unavailable" and "unknown" leave a gap.
+                    }
+                }
+            } catch (Exception unavailable) {
+                failed = true;
+            }
+            boolean error = failed;
+            runOnUiThread(() -> {
+                if (isDestroyed() || !chart.isAttachedToWindow()) return;
+                var format = window == 0
+                        ? java.time.format.DateTimeFormatter.ofPattern("HH:mm")
+                        : java.time.format.DateTimeFormatter.ofPattern("d MMM",
+                                getResources().getConfiguration().getLocales().get(0));
+                var labels = new String[5];
+                for (int i = 0; i < 5; i++) {
+                    long at = start + (end - start) * i / 4;
+                    labels[i] = i == 4 ? getString(R.string.history_now)
+                            : format.format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()));
+                }
+                chart.setData(points, start, end, labels);
+                if (error) status.setText(R.string.history_failed);
+                else if (points.size() < 2) status.setText(R.string.history_empty);
+                else {
+                    status.setText("");
+                    double low = points.stream().mapToDouble(HistoryChart.Point::value).min().orElse(0);
+                    double high = points.stream().mapToDouble(HistoryChart.Point::value).max().orElse(0);
+                    double mean = HistoryChart.timeWeightedMean(points, end);
+                    stats.removeAllViews();
+                    int[] titles = {R.string.history_min, R.string.history_mean, R.string.history_max};
+                    double[] values = {low, mean, high};
+                    for (int i = 0; i < 3; i++) {
+                        var box = new TextView(this);
+                        box.setGravity(android.view.Gravity.CENTER);
+                        box.setTextColor(HomeVisual.MUTED);
+                        box.setTextSize(13);
+                        var text = new android.text.SpannableStringBuilder(getString(titles[i])).append('\n');
+                        int from = text.length();
+                        text.append(formatSensor(values[i], sensor.unit()));
+                        text.setSpan(new android.text.style.RelativeSizeSpan(1.5f), from, text.length(), 0);
+                        text.setSpan(new android.text.style.ForegroundColorSpan(HomeVisual.INK), from, text.length(), 0);
+                        box.setText(text);
+                        int pad = Math.round(12 * getResources().getDisplayMetrics().density);
+                        box.setPadding(pad, pad, pad, pad);
+                        box.setBackground(HomeVisual.shape(HomeVisual.LIGHT_CONTROL_SURFACE,
+                                HomeVisual.TILE_RADIUS * getResources().getDisplayMetrics().density));
+                        var place = new android.widget.LinearLayout.LayoutParams(0, -2, 1);
+                        place.setMargins(i == 0 ? 0 : pad / 2, pad, i == 2 ? 0 : pad / 2, 0);
+                        stats.addView(box, place);
+                    }
+                }
+            });
+        });
+    }
+
+    private String formatSensor(double value, String unit) {
+        var number = java.text.NumberFormat.getNumberInstance(getResources().getConfiguration().getLocales().get(0));
+        number.setMaximumFractionDigits(Math.abs(value) >= 100 ? 0 : 1);
+        return number.format(value) + (unit == null || unit.isEmpty() ? "" : (unit.equals("%") ? " %" : " " + unit));
+    }
+
+    private CameraLive liveCamera;
+
     private void openCamera(HomeAssistant.Camera camera) {
         if (!camera.available()) {
             status.setText(getString(R.string.home_camera_offline, camera.label()));
+            return;
+        }
+        var home = assistant;
+        if (home != null) {
+            Runnable back = backAction != null ? backAction : this::showHome;
+            backAction = back;
+            var panel = new NordicPanel(this, R.string.home_cameras, true);
+            var live = new CameraLive(this, home, camera);
+            liveCamera = live;
+            live.show(panel);
+            panel.action(R.string.setup_guide_back, view -> {
+                live.stop();
+                back.run();
+            });
+            panel.show();
             return;
         }
         if (usesLocalRuntime()) {
@@ -3457,6 +3619,7 @@ public class HomeActivity extends ComponentActivity {
             devicePanel.showQuickHomeSensors(sensorGrid, sensors);
         } else {
             sensorStrip.setVisibility(sensorHeading.getVisibility());
+            devicePanel.sensorOpener = this::showSensorHistory;
             devicePanel.showSensorReadings(sensorGrid, sensors,
                     (anchor, sensor) -> showSensorMenu(anchor, sensor, sensors),
                     (source, target) -> moveSensor(source.id(), target.id()), dashboardDragMode);
@@ -4032,6 +4195,7 @@ public class HomeActivity extends ComponentActivity {
         if (destination < 0 || !order.remove(source.id())) return;
         order.add(destination, source.id());
         settings.edit().putString("dashboard_tile_order", String.join("\n", order)).apply();
+        QuickTargets.refresh(this);
         renderHome(displayedSnapshot);
     }
 
@@ -4057,6 +4221,7 @@ public class HomeActivity extends ComponentActivity {
             message = R.string.home_favorite_added;
         }
         settings.edit().putStringSet("favorite_devices", favorites).apply();
+        QuickTargets.refresh(this);
         if (displayedSnapshot != null && entityGrid.isAttachedToWindow()) renderHome(displayedSnapshot);
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
@@ -4555,6 +4720,520 @@ public class HomeActivity extends ComponentActivity {
         }
         if (!isPhoneClient()) panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    /** Widgets, quick settings tiles, Android controls and icon shortcuts, all fed by the favourites. */
+    private void showHomes(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showHomes(back);
+        var panel = new NordicPanel(this, R.string.homes_title, true);
+        var homes = Homes.list(this);
+        var card = panel.settingsCard(0);
+        for (var home : homes) {
+            String name = home.name().isEmpty() ? getString(R.string.homes_unnamed) : home.name();
+            String address = home.address().isEmpty() ? "" : homeAddressLabel(home.address());
+            if (home.active()) {
+                panel.infoRow(card, name, address, 0, true, null);
+            } else {
+                var row = panel.infoRow(card, name, address, R.string.homes_switch, false, view -> {
+                    Homes.switchTo(this, home.id());
+                    rearmPresence();
+                    recreate();
+                });
+                row.setOnLongClickListener(view -> {
+                    confirmRemoveHome(home, name, self);
+                    return true;
+                });
+            }
+        }
+        if (!settings.getString("url", "").isEmpty()) {
+            panel.action(R.string.homes_add, view -> {
+                Homes.addNew(this);
+                recreate();
+            });
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private String homeAddressLabel(String address) {
+        if (TvRuntime.local(address)) return getString(R.string.homes_this_device);
+        try {
+            var uri = java.net.URI.create(address);
+            return uri.getHost() + (uri.getPort() == -1 ? "" : ":" + uri.getPort());
+        } catch (IllegalArgumentException invalid) {
+            return "";
+        }
+    }
+
+    private void confirmRemoveHome(Homes.Home home, String name, Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.homes_remove, true);
+        panel.status().setText(getString(R.string.homes_remove_confirm, name));
+        panel.primaryAction(R.string.homes_remove, view -> {
+            Homes.remove(this, home.id());
+            back.run();
+        });
+        panel.action(R.string.homes_cancel, view -> back.run());
+        panel.show();
+    }
+
+    /** Presence follows the active home: point the fence at its zone, off the main thread. */
+    private void rearmPresence() {
+        if (!HomePresence.enabled(this)) return;
+        var context = getApplicationContext();
+        new Thread(() -> {
+            try {
+                HomePresence.enable(context);
+            } catch (Exception unavailable) {
+                HomePresence.disable(context);
+            }
+        }, "presence-home").start();
+    }
+
+    private void showConnection(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showConnection(back);
+        var panel = new NordicPanel(this, R.string.connection_title, true);
+        var now = panel.status();
+        now.setText(R.string.connection_now_checking);
+        String internal = settings.getString("url", "");
+        String external = RemoteAccess.validExternal(settings.getString(RemoteAccess.EXTERNAL, ""));
+        var wifi = RemoteAccess.homeWifi(settings);
+
+        var inside = panel.settingsCard(R.string.connection_inside);
+        panel.infoRow(inside, internal, wifi.isEmpty() ? getString(R.string.connection_inside_any)
+                : getString(R.string.connection_inside_wifi, String.join(", ", wifi)), 0, false, null);
+
+        var outside = panel.settingsCard(R.string.connection_outside);
+        panel.infoRow(outside, external == null ? getString(R.string.connection_outside_none) : external,
+                external == null ? "" : getString(R.string.connection_outside_detail),
+                external == null ? R.string.connection_add : R.string.connection_change, false,
+                view -> editExternal(self));
+
+        var homeWifi = panel.settingsCard(R.string.connection_wifi);
+        for (String name : wifi) {
+            panel.infoRow(homeWifi, name, getString(R.string.connection_wifi_saved), R.string.connection_remove, false, view -> {
+                var next = RemoteAccess.homeWifi(settings);
+                next.remove(name);
+                RemoteAccess.setHomeWifi(settings, next);
+                self.run();
+            });
+        }
+        String current = RemoteAccess.currentWifi(this);
+        if (!current.isEmpty() && !wifi.contains(current)) {
+            panel.infoRow(homeWifi, current, getString(R.string.connection_wifi_detail), R.string.connection_add, false, view -> {
+                var next = RemoteAccess.homeWifi(settings);
+                next.add(current);
+                RemoteAccess.setHomeWifi(settings, next);
+                self.run();
+            });
+        } else if (current.isEmpty() && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            panel.infoRow(homeWifi, getString(R.string.connection_wifi_hidden), "", R.string.connection_change, false,
+                    view -> openAppPermissions());
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+
+        worker.execute(() -> {
+            RemoteAccess.address(settings);
+            var route = RemoteAccess.route();
+            runOnUiThread(() -> {
+                if (isDestroyed() || !now.isAttachedToWindow()) return;
+                if (route == RemoteAccess.Route.OUTSIDE && external != null) {
+                    now.setText(getString(R.string.connection_now_outside, java.net.URI.create(external).getHost()));
+                } else now.setText(R.string.connection_now_home);
+            });
+        });
+    }
+
+    private void editExternal(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.connection_outside, true);
+        String saved = settings.getString(RemoteAccess.EXTERNAL, "");
+        var address = field(panel, R.string.connection_external_hint, saved, InputType.TYPE_TEXT_VARIATION_URI);
+        var id = field(panel, R.string.connection_access_id, settings.getString(RemoteAccess.ACCESS_ID, ""),
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        var secret = field(panel, R.string.connection_access_secret, "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        var message = panel.status();
+        if (RemoteAccess.hasAccessSecret(settings)) message.setText(R.string.connection_access_keep);
+        panel.primaryAction(R.string.save, view -> {
+            String typed = address.getText().toString().trim();
+            String valid = typed.isEmpty() ? "" : RemoteAccess.validExternal(typed);
+            if (valid == null) {
+                address.setError(getText(R.string.connection_external_invalid));
+                return;
+            }
+            String accessId = id.getText().toString().trim();
+            String accessSecret = secret.getText().toString().trim();
+            if (!accessId.isEmpty() && accessSecret.isEmpty() && !RemoteAccess.hasAccessSecret(settings)) {
+                secret.setError(getText(R.string.connection_access_secret));
+                return;
+            }
+            try {
+                RemoteAccess.save(settings, valid, accessId, accessSecret);
+            } catch (Exception failed) {
+                message.setText(R.string.connection_save_failed);
+                return;
+            }
+            if (valid.isEmpty()) {
+                back.run();
+                return;
+            }
+            view.setEnabled(false);
+            message.setText(R.string.checking);
+            worker.execute(() -> {
+                boolean answers = LocalHomeLogin.serverResponds(valid);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (answers) back.run();
+                    else {
+                        message.setText(R.string.connection_external_unreachable);
+                        view.setEnabled(true);
+                    }
+                });
+            });
+        });
+        if (!saved.isEmpty()) panel.action(R.string.connection_remove, view -> {
+            try {
+                RemoteAccess.save(settings, "", "", "");
+            } catch (Exception ignored) {
+                // Nothing saved means nothing to remove.
+            }
+            back.run();
+        });
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private void showQuickAccess(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showQuickAccess(back);
+        var panel = new NordicPanel(this, R.string.quick_access_title, true);
+        panel.status().setText(R.string.quick_access_intro);
+        var targets = QuickTargets.cached(this);
+        if (targets.isEmpty()) panel.status().setText(R.string.quick_access_empty);
+
+        var tiles = panel.settingsCard(0);
+        var tileTitle = new TextView(this);
+        tileTitle.setText(getString(R.string.quick_access_tiles_count, Math.min(4, targets.size())));
+        tileTitle.setTextSize(16);
+        tileTitle.setTextColor(HomeVisual.INK);
+        tiles.addView(tileTitle);
+        var tileHelp = new TextView(this);
+        tileHelp.setText(R.string.quick_access_tiles_help);
+        tileHelp.setTextSize(13);
+        tileHelp.setTextColor(HomeVisual.MUTED);
+        tiles.addView(tileHelp);
+        if (Build.VERSION.SDK_INT >= 33) {
+            var statusBar = getSystemService(android.app.StatusBarManager.class);
+            for (int i = 0; i < Math.min(4, targets.size()); i++) {
+                var target = targets.get(i);
+                var component = new android.content.ComponentName(this, QuickTile.TILES[i]);
+                var add = panel.action(R.string.quick_access_tiles, view -> statusBar.requestAddTileService(component,
+                        target.label(), android.graphics.drawable.Icon.createWithResource(this, target.icon()),
+                        getMainExecutor(), result -> { }));
+                add.setText(getString(R.string.quick_access_tile_add, target.label()));
+            }
+        }
+
+        if (Build.VERSION.SDK_INT >= 30) {
+            var controls = panel.settingsCard(0);
+            var title = new TextView(this);
+            title.setText(R.string.quick_access_controls);
+            title.setTextSize(16);
+            title.setTextColor(HomeVisual.INK);
+            controls.addView(title);
+            var help = new TextView(this);
+            help.setText(R.string.quick_access_controls_help);
+            help.setTextSize(13);
+            help.setTextColor(HomeVisual.MUTED);
+            controls.addView(help);
+        }
+
+        long scenes = targets.stream().filter(target -> target.stateless() && target.actionable()).limit(4).count();
+        var shortcuts = panel.settingsCard(0);
+        var shortcutTitle = new TextView(this);
+        shortcutTitle.setText(getResources().getQuantityString(R.plurals.quick_access_shortcuts_count, (int) scenes, (int) scenes));
+        shortcutTitle.setTextSize(16);
+        shortcutTitle.setTextColor(HomeVisual.INK);
+        shortcuts.addView(shortcutTitle);
+        var shortcutHelp = new TextView(this);
+        shortcutHelp.setText(R.string.quick_access_shortcuts_help);
+        shortcutHelp.setTextSize(13);
+        shortcutHelp.setTextColor(HomeVisual.MUTED);
+        shortcuts.addView(shortcutHelp);
+
+        var widgets = android.appwidget.AppWidgetManager.getInstance(this);
+        panel.primaryAction(R.string.quick_access_widget, view -> {
+            if (widgets == null || !widgets.isRequestPinAppWidgetSupported() || !widgets.requestPinAppWidget(
+                    new android.content.ComponentName(this, QuickWidget.class), null, null)) {
+                android.widget.Toast.makeText(this, R.string.quick_access_widget_unsupported,
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        var app = getApplicationContext();
+        worker.execute(() -> {
+            try {
+                var fresh = QuickTargets.load(app);
+                QuickTargets.redraw(app);
+                if (!fresh.equals(targets)) runOnUiThread(() -> {
+                    if (!isDestroyed() && backAction == back) self.run();
+                });
+            } catch (Exception offline) {
+                // The cached favourites stay on screen.
+            }
+        });
+    }
+
+    private Runnable activityPermissionResult;
+    private final androidx.activity.result.ActivityResultLauncher<String> activityPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        var result = activityPermissionResult;
+                        activityPermissionResult = null;
+                        if (result != null) result.run();
+                    });
+
+    /** Companion-style phone data and presence, each behind its own switch. */
+    private void showPhoneData(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showPhoneData(back);
+        var panel = new NordicPanel(this, R.string.phone_data_title, true);
+        panel.status().setText(R.string.phone_data_intro);
+
+        var presence = panel.settingsCard(R.string.phone_presence_section);
+        boolean presenceOn = HomePresence.enabled(this) && HomePresence.permitted(this);
+        var presenceDetail = panel.switchRow(presence, R.string.phone_presence_home, presenceOn, (toggle, checked) -> {
+            if (!checked) {
+                HomePresence.disable(this);
+                self.run();
+                return;
+            }
+            if (!HomePresence.permitted(this)) {
+                toggle.setChecked(false);
+                showPresencePermission(self);
+                return;
+            }
+            toggle.setEnabled(false);
+            var context = getApplicationContext();
+            worker.execute(() -> {
+                boolean done;
+                try {
+                    HomePresence.enable(context);
+                    var location = HomePresence.current(context);
+                    if (location != null) {
+                        var preferences = PhoneSensors.settings(context);
+                        var distance = new float[1];
+                        android.location.Location.distanceBetween(location.getLatitude(), location.getLongitude(),
+                                Double.longBitsToDouble(preferences.getLong("zone_lat", 0)),
+                                Double.longBitsToDouble(preferences.getLong("zone_lon", 0)), distance);
+                        HomePresence.report(context, distance[0] <= preferences.getFloat("zone_radius", 0), location);
+                    }
+                    linkOwnPerson(context);
+                    done = true;
+                } catch (Exception unavailable) {
+                    HomePresence.disable(context);
+                    done = false;
+                }
+                boolean enabled = done;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (enabled) self.run();
+                    else {
+                        toggle.setChecked(false);
+                        toggle.setEnabled(true);
+                        android.widget.Toast.makeText(this, R.string.phone_presence_failed, android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+            });
+        });
+        presenceDetail.setText(presenceText());
+        if (HomePresence.enabled(this) && !HomePresence.permitted(this)) {
+            panel.status().setText(R.string.phone_presence_permission);
+            panel.primaryAction(R.string.phone_presence_allow, view -> openAppPermissions());
+        }
+        if (presenceOn) {
+            var person = panel.action(R.string.phone_person_choose, view -> showPresencePerson(self));
+            var saved = PhoneSensors.settings(this).getString("person_name", "");
+            if (!saved.isEmpty()) person.setText(getString(R.string.phone_person, saved));
+        }
+
+        var data = panel.settingsCard(R.string.phone_sensors_section);
+        var details = new java.util.HashMap<String, TextView>();
+        int[] labels = {R.string.phone_battery, R.string.phone_wifi, R.string.phone_alarm, R.string.phone_dnd, R.string.phone_steps};
+        for (int i = 0; i < PhoneSensors.GROUPS.size(); i++) {
+            String group = PhoneSensors.GROUPS.get(i);
+            boolean on = PhoneSensors.enabled(this, group) && PhoneSensors.permitted(this, group);
+            var detail = panel.switchRow(data, labels[i], on, (toggle, checked) -> {
+                if (checked && !PhoneSensors.permitted(this, group) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    toggle.setChecked(false);
+                    activityPermissionResult = () -> {
+                        if (isDestroyed()) return;
+                        if (PhoneSensors.permitted(this, group)) PhoneSensors.setEnabled(this, group, true);
+                        self.run();
+                    };
+                    activityPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION);
+                    return;
+                }
+                PhoneSensors.setEnabled(this, group, checked);
+                if (checked) refreshPhoneDetails(details);
+                else details.get(group).setText("");
+            });
+            if (PhoneSensors.enabled(this, group) && !PhoneSensors.permitted(this, group)) {
+                detail.setText(R.string.phone_steps_permission);
+            }
+            details.put(group, detail);
+        }
+        refreshPhoneDetails(details);
+
+        long sent = PhoneSensors.lastSent(this);
+        panel.status().setText(sent == 0 ? getString(R.string.phone_never_sent) : getString(R.string.phone_last_sent,
+                android.text.format.DateUtils.getRelativeTimeSpanString(sent, System.currentTimeMillis(),
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS)));
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private CharSequence presenceText() {
+        String state = HomePresence.state(this);
+        if (!HomePresence.enabled(this)) return getString(R.string.phone_presence_detail);
+        if (!HomePresence.permitted(this)) return getString(R.string.phone_presence_needs_location);
+        if (state.isEmpty()) return getString(R.string.phone_presence_detail);
+        String time = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(HomePresence.since(this)));
+        return getString("home".equals(state) ? R.string.phone_presence_in : R.string.phone_presence_out, time);
+    }
+
+    private void refreshPhoneDetails(java.util.Map<String, TextView> details) {
+        var context = getApplicationContext();
+        worker.execute(() -> {
+            var readings = PhoneSensors.read(context);
+            var text = new java.util.HashMap<String, String>();
+            for (String group : PhoneSensors.GROUPS) {
+                if (PhoneSensors.enabled(context, group) && PhoneSensors.permitted(context, group)) {
+                    text.put(group, PhoneSensors.summary(context, group, readings));
+                }
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                text.forEach((group, value) -> {
+                    var view = details.get(group);
+                    if (view != null && view.isAttachedToWindow()) view.setText(value);
+                });
+            });
+        });
+    }
+
+    private void showPresencePermission(Runnable back) {
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.phone_presence_home, true);
+        panel.status().setText(R.string.phone_presence_permission);
+        panel.primaryAction(R.string.phone_presence_allow, view -> {
+            dialog.dismiss();
+            openAppPermissions();
+        });
+        panel.action(R.string.close, view -> dialog.dismiss());
+        panel.showCompactDialog(dialog);
+    }
+
+    /** Links this phone to the signed-in user's person when that user is an administrator. Worker thread. */
+    private static void linkOwnPerson(android.content.Context context) {
+        try {
+            var connection = RingWatch.settings(context);
+            var home = HomeConnection.open(connection);
+            var user = home.currentUser();
+            if (!user.admin()) return;
+            String tracker = home.phoneTracker(FirebaseAlerts.device(connection));
+            if (tracker.isEmpty()) return;
+            for (var person : home.people()) {
+                if (person.trackers().contains(tracker)) {
+                    PhoneSensors.settings(context).edit().putString("person_name", person.name()).apply();
+                    return;
+                }
+            }
+            for (var person : home.people()) {
+                if (!person.userId().isEmpty() && person.userId().equals(user.id())) {
+                    home.assignTracker(person.id(), tracker);
+                    PhoneSensors.settings(context).edit().putString("person_name", person.name()).apply();
+                    return;
+                }
+            }
+        } catch (Exception optional) {
+            // The person can still be chosen by hand from the presence settings.
+            Diagnostics.record(context, "presence_link_error");
+        }
+    }
+
+    private void showPresencePerson(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.phone_person_title, true);
+        var status = panel.status();
+        status.setText(R.string.checking);
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        var context = getApplicationContext();
+        worker.execute(() -> {
+            String message = null;
+            java.util.List<HomeAssistant.Person> people = java.util.List.of();
+            String tracker = "";
+            HomeAssistant home = null;
+            try {
+                home = HomeConnection.open(RingWatch.settings(context));
+                if (!home.currentUser().admin()) message = getString(R.string.phone_person_admin);
+                else {
+                    tracker = home.phoneTracker(FirebaseAlerts.device(RingWatch.settings(context)));
+                    if (tracker.isEmpty()) message = getString(R.string.phone_person_missing);
+                    else people = home.people();
+                }
+            } catch (Exception unavailable) {
+                message = getString(R.string.phone_presence_failed);
+            }
+            var found = people;
+            var text = message;
+            var target = tracker;
+            var connection = home;
+            runOnUiThread(() -> {
+                if (isDestroyed() || backAction != back) return;
+                if (text != null) {
+                    status.setText(text);
+                    return;
+                }
+                var choose = new NordicPanel(this, R.string.phone_person_title, true);
+                choose.status().setText(R.string.phone_person_help);
+                for (var person : found) {
+                    var button = choose.action(R.string.phone_person_choose, view -> {
+                        view.setEnabled(false);
+                        worker.execute(() -> {
+                            boolean saved;
+                            try {
+                                connection.assignTracker(person.id(), target);
+                                PhoneSensors.settings(context).edit().putString("person_name", person.name()).apply();
+                                saved = true;
+                            } catch (Exception failed) {
+                                saved = false;
+                            }
+                            boolean ok = saved;
+                            runOnUiThread(() -> {
+                                if (isDestroyed()) return;
+                                if (ok) back.run();
+                                else {
+                                    view.setEnabled(true);
+                                    android.widget.Toast.makeText(this, R.string.phone_presence_failed,
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        });
+                    });
+                    button.setText(person.trackers().contains(target)
+                            ? getString(R.string.phone_person_current, person.name()) : person.name());
+                }
+                choose.action(R.string.setup_guide_back, view -> back.run());
+                choose.show();
+            });
+        });
     }
 
     private void showVentilation(Runnable back) {

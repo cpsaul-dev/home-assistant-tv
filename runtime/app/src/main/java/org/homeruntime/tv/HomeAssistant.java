@@ -43,6 +43,8 @@ final class HomeAssistant {
             "lock", "light", "switch", "fan", "climate", "cover", "media_player", "vacuum",
             "binary_sensor", "valve", "humidifier", "water_heater", "lawn_mower", "person", "alarm_control_panel");
     private final URI server;
+    /** Picks the address per request (home or outside); null keeps {@link #server}. */
+    private volatile java.util.function.Supplier<String> router;
     boolean matchesAddress(String address) {
         return !TvRuntime.local(address) || server.getPort()==android.net.Uri.parse(address).getPort();
     }
@@ -109,6 +111,21 @@ final class HomeAssistant {
         this.credential = credential;
     }
 
+    /** Sends every later request to the address {@code route} gives, which must be https or {@link #server}. */
+    HomeAssistant routed(java.util.function.Supplier<String> route) {
+        router = route;
+        return this;
+    }
+
+    private URI base() {
+        var route = router;
+        if (route == null) return server;
+        String address = route.get();
+        if (address == null || address.isEmpty() || address.equals(server.toString())) return server;
+        var uri = URI.create(address);
+        return "https".equals(uri.getScheme()) && uri.getHost() != null ? uri : server;
+    }
+
     static boolean serverTransportAllowed(URI uri, boolean allowLocalHttp) {
         return "https".equals(uri.getScheme())
                 || (allowLocalHttp && "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()));
@@ -173,7 +190,7 @@ final class HomeAssistant {
     void renameHome(String name) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "config/core/update").put("location_name", name));
     }
 
@@ -199,7 +216,7 @@ final class HomeAssistant {
     String matterDiagnostics() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        JSONArray entries = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        JSONArray entries = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "system_log/list")).getJSONArray("result");
         var summary = new StringBuilder();
         for (var entry : integrations()) {
@@ -233,14 +250,14 @@ final class HomeAssistant {
     java.util.List<RegisteredDevice> pairingRegistry() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.devices(HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.devices(HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "config/device_registry/list"), 4).getJSONArray("result"));
     }
 
     java.util.List<RegisteredDevice> registeredDevices() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.list(server.resolve("/api/websocket").toString(), token);
+        return HomeSocket.list(base().resolve("/api/websocket").toString(), token);
     }
 
     record StateChange(String state, java.time.Instant at) {}
@@ -328,7 +345,7 @@ final class HomeAssistant {
             throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 command.put("type", "config/entity_registry/" + action).put("entity_id", entityId));
     }
 
@@ -345,7 +362,7 @@ final class HomeAssistant {
             throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 command.put("type", "config/device_registry/" + action).put("device_id", device.id()));
     }
 
@@ -471,7 +488,7 @@ final class HomeAssistant {
         String payload = new JSONObject().put("time", 60).put("transaction", transaction).toString();
         String publish = new JSONObject().put("topic", topic + "/bridge/request/permit_join")
                 .put("payload", payload).put("retain", false).toString();
-        var reply = HomeSocket.mqttReply(server.resolve("/api/websocket").toString(), token,
+        var reply = HomeSocket.mqttReply(base().resolve("/api/websocket").toString(), token,
                 topic + "/bridge/response/permit_join", transaction,
                 () -> request("/api/services/mqtt/publish", publish));
         if (!"ok".equals(reply.optString("status"))) throw new IOException("Zigbee2MQTT rejected the request");
@@ -498,7 +515,7 @@ final class HomeAssistant {
         var command = matterNetworkCommand(pin, address);
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token, command, 120);
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token, command, 120);
     }
 
     void pairMatterOnNetwork(String code) throws IOException, org.json.JSONException {
@@ -506,7 +523,7 @@ final class HomeAssistant {
         if (code.isEmpty()) throw new IllegalArgumentException("Invalid Matter setup code");
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "matter/commission").put("code", code).put("network_only", true), 120);
     }
 
@@ -658,7 +675,7 @@ final class HomeAssistant {
     private JSONObject registryRequest(JSONObject command) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token, command, 5);
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token, command, 5);
     }
 
     private JSONArray registryList(String type) throws IOException, org.json.JSONException {
@@ -1056,12 +1073,94 @@ final class HomeAssistant {
         request("/api/events/mobile_app_notification_action",new JSONObject().put("action",action).toString());
     }
 
+    void mobileReply(String text) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        request("/api/events/mobile_app_notification_action",
+                new JSONObject().put("action","REPLY").put("reply_text",text).toString());
+    }
+
+    /** A notification picture from this Home Assistant; {@code path} is checked by NoticeExtras. */
+    byte[] notificationImage(String path) throws IOException {
+        if (NoticeExtras.imagePath(path).isEmpty()) throw new IOException("Invalid image path");
+        return requestBytes(path, null, 4 * 1024 * 1024, "GET");
+    }
+
     String registerMobile(JSONObject registration) throws Exception {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         var response = new JSONObject(request("/api/mobile_app/registrations", registration.toString(), 16384));
         String hook = response.getString("webhook_id");
         if (!hook.matches("[A-Za-z0-9_-]{16,256}")) throw new IOException("Invalid registration");
         return hook;
+    }
+
+    /** Sends one mobile_app webhook command. The ID is part of the path only, never logged. */
+    JSONObject mobileWebhook(String hook, JSONObject command) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        if (!hook.matches("[A-Za-z0-9_-]{16,256}")) throw new IOException("Invalid registration");
+        String answer;
+        try {
+            answer = request("/api/webhook/" + hook, command.toString(), 65536).strip();
+        } catch (HttpStatus status) {
+            if (status.code == 410) throw new PhoneSensors.Gone();
+            throw status;
+        }
+        return answer.startsWith("{") ? new JSONObject(answer) : new JSONObject();
+    }
+
+    record Person(String id, String name, String userId, java.util.List<String> trackers) {}
+
+    /** People stored in Home Assistant (Settings, People). Editing them needs an administrator. */
+    java.util.List<Person> people() throws IOException, org.json.JSONException {
+        var result = registryRequest(new JSONObject().put("type", "person/list")).getJSONObject("result");
+        var stored = result.optJSONArray("storage");
+        var people = new java.util.ArrayList<Person>();
+        for (int i = 0; stored != null && i < stored.length(); i++) {
+            var item = stored.getJSONObject(i);
+            var trackers = new java.util.ArrayList<String>();
+            var list = item.optJSONArray("device_trackers");
+            for (int j = 0; list != null && j < list.length(); j++) trackers.add(list.getString(j));
+            people.add(new Person(item.getString("id"), item.optString("name", ""),
+                    item.isNull("user_id") ? "" : item.optString("user_id", ""), trackers));
+        }
+        return people;
+    }
+
+    /** The device_tracker that Home Assistant made for this phone's mobile_app registration. */
+    String phoneTracker(String deviceId) throws IOException, org.json.JSONException {
+        var devices = registryList("config/device_registry/list");
+        String owner = "";
+        for (int i = 0; i < devices.length() && owner.isEmpty(); i++) {
+            var device = devices.getJSONObject(i);
+            var identifiers = device.optJSONArray("identifiers");
+            for (int j = 0; identifiers != null && j < identifiers.length(); j++) {
+                var pair = identifiers.optJSONArray(j);
+                if (pair != null && "mobile_app".equals(pair.optString(0)) && deviceId.equals(pair.optString(1))) {
+                    owner = device.getString("id");
+                    break;
+                }
+            }
+        }
+        if (owner.isEmpty()) return "";
+        var entities = registryList("config/entity_registry/list");
+        for (int i = 0; i < entities.length(); i++) {
+            var entity = entities.getJSONObject(i);
+            String id = entity.optString("entity_id");
+            if (owner.equals(entity.optString("device_id")) && id.startsWith("device_tracker.")) return id;
+        }
+        return "";
+    }
+
+    /** Makes {@code tracker} decide whether {@code person} is home, and removes it from anyone else. */
+    void assignTracker(String personId, String tracker) throws IOException, org.json.JSONException {
+        if (!tracker.matches("device_tracker\\.[a-z0-9_]+")) throw new IllegalArgumentException("Invalid tracker");
+        for (var person : people()) {
+            boolean target = person.id().equals(personId);
+            var trackers = new java.util.ArrayList<>(person.trackers());
+            boolean changed = target ? !trackers.contains(tracker) && trackers.add(tracker) : trackers.remove(tracker);
+            if (!changed) continue;
+            registryRequest(new JSONObject().put("type", "person/update").put("person_id", person.id())
+                    .put("name", person.name()).put("device_trackers", new JSONArray(trackers)));
+        }
     }
 
     JSONObject pushConfig() throws Exception {
@@ -1092,7 +1191,7 @@ final class HomeAssistant {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid session");
-        return RingSocket.connect(server.resolve("/api/websocket").toString(), token, listener);
+        return RingSocket.connect(base().resolve("/api/websocket").toString(), token, listener);
     }
 
     RingLine ringLine(String source) throws Exception {
@@ -1163,7 +1262,7 @@ final class HomeAssistant {
         if (!"https".equals(server.getScheme()) && !TvRuntime.local(server.toString())) throw new IOException();
         String token=credential.access();
         if (!validToken(token)) throw new IOException();
-        return HomeSocket.watchEvents(server.resolve("/api/websocket").toString(),token,ready,lost,listener);
+        return HomeSocket.watchEvents(base().resolve("/api/websocket").toString(),token,ready,lost,listener);
     }
     static boolean isTvRingEvent(String id,String type,JSONObject row) {
         return row!=null && id.startsWith("event.") && id.equals(row.optString("entity_id"))
@@ -1203,7 +1302,7 @@ final class HomeAssistant {
         if (!validToken(token)) throw new IOException("Invalid access token");
         if (!visible.getAsBoolean()) return null;
         var live = ownStates.live;
-        return HomeSocket.watchEntities(server.resolve("/api/websocket").toString(), token, live,
+        return HomeSocket.watchEntities(base().resolve("/api/websocket").toString(), token, live,
                 new HomeSocket.LiveListener() {
                     @Override public void ready() { listener.ready(); }
                     @Override public void changed(java.util.Set<String> entities) { listener.changed(entities); }
@@ -1223,7 +1322,7 @@ final class HomeAssistant {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
         if (!visible.getAsBoolean()) return null;
-        return HomeSocket.watchLights(server.resolve("/api/websocket").toString(), token, ready, changed, disconnected);
+        return HomeSocket.watchLights(base().resolve("/api/websocket").toString(), token, ready, changed, disconnected);
     }
 
     JSONObject appliance(String id, Appliance.Action action) throws IOException, org.json.JSONException {
@@ -1240,6 +1339,25 @@ final class HomeAssistant {
         } else if (!Appliance.actions(id,state).contains(action)) throw new IOException("Unavailable action");
         request("/api/services/" + Appliance.domain(id) + "/" + action.service(),payload.toString());
         return new JSONObject(request(path,null));
+    }
+
+    /** Picks one of the sources the player itself lists. */
+    JSONObject mediaSource(String id, String source) throws IOException, org.json.JSONException {
+        if (!id.matches("media_player\\.[a-z0-9_]+")) throw new IOException("Invalid entity");
+        var state = new JSONObject(request("/api/states/" + id, null));
+        var sources = state.optJSONObject("attributes") == null ? null : state.getJSONObject("attributes").optJSONArray("source_list");
+        boolean listed = false;
+        for (int i = 0; sources != null && i < sources.length(); i++) listed |= source.equals(sources.optString(i));
+        if (!listed) throw new IOException("Unknown source");
+        request("/api/services/media_player/select_source",
+                new JSONObject().put("entity_id", id).put("source", source).toString());
+        return new JSONObject(request("/api/states/" + id, null));
+    }
+
+    /** Cover art from this Home Assistant (entity_picture is a local proxy path). */
+    byte[] mediaArtwork(String path) throws IOException {
+        if (path == null || !path.startsWith("/api/media_player_proxy/") || path.contains("..")) throw new IOException("No artwork");
+        return requestBytes(path, null, 4 * 1024 * 1024, "GET");
     }
 
     JSONObject powerDevice(String id) throws IOException, org.json.JSONException {
@@ -1301,6 +1419,88 @@ final class HomeAssistant {
         return state(id);
     }
 
+    /**
+     * One tap from outside the app (widget, quick settings tile, Android controls, icon shortcut).
+     * Locks, alarms and anything not listed open Hogar instead: they need the in-app confirmation.
+     */
+    static String quickService(String entityId) {
+        if (entityId == null || !entityId.matches("[a-z0-9_]+\\.[a-z0-9_]+")) return "";
+        return switch (entityId.substring(0, entityId.indexOf('.'))) {
+            case "light", "switch", "fan", "input_boolean", "cover", "humidifier", "siren" -> "toggle";
+            case "scene", "script" -> "turn_on";
+            case "automation" -> "trigger";
+            case "button", "input_button" -> "press";
+            default -> "";
+        };
+    }
+
+    void quickAction(String entityId) throws IOException, org.json.JSONException {
+        String service = quickService(entityId);
+        if (service.isEmpty()) throw new IllegalArgumentException("Not a quick action");
+        String domain = entityId.substring(0, entityId.indexOf('.'));
+        request("/api/services/" + domain + "/" + service, new JSONObject().put("entity_id", entityId).toString());
+    }
+
+    /** Sets a light's brightness from 0 to 100; 0 turns it off. */
+    void lightBrightness(String entityId, int percent) throws IOException, org.json.JSONException {
+        if (!entityId.matches("light\\.[a-z0-9_]+")) throw new IllegalArgumentException("Not a light");
+        int value = Math.max(0, Math.min(100, percent));
+        if (value == 0) request("/api/services/light/turn_off", new JSONObject().put("entity_id", entityId).toString());
+        else request("/api/services/light/turn_on", new JSONObject().put("entity_id", entityId)
+                .put("brightness_pct", value).toString());
+    }
+
+    /** Live MJPEG from Home Assistant. The caller closes the connection to stop it. */
+    HttpURLConnection cameraStream(String entityId) throws IOException {
+        if (!isCamera(entityId)) throw new IllegalArgumentException("Invalid camera entity");
+        var connection = (HttpURLConnection) base().resolve("/api/camera_proxy_stream/" + entityId).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
+        RemoteAccess.apply(connection);
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(20000);
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        connection.setRequestProperty("Authorization", "Bearer " + token);
+        int status = connection.getResponseCode();
+        if (status < 200 || status >= 300) {
+            connection.disconnect();
+            throw new HttpStatus(status);
+        }
+        return connection;
+    }
+
+    byte[] cameraSnapshot(String entityId) throws IOException {
+        if (!isCamera(entityId)) throw new IllegalArgumentException("Invalid camera entity");
+        return requestBytes("/api/camera_proxy/" + entityId, null, 6 * 1024 * 1024, "GET");
+    }
+
+    record HistoryPoint(long time, String state) {}
+
+    /** State changes of one entity since {@code since}, oldest first. */
+    java.util.List<HistoryPoint> history(String entityId, java.time.Instant since) throws IOException, org.json.JSONException {
+        if (!entityId.matches("[a-z0-9_]+\\.[a-z0-9_]+")) throw new IllegalArgumentException("Invalid entity");
+        String path = "/api/history/period/" + since.toString() + "?filter_entity_id=" + entityId
+                + "&minimal_response&no_attributes&significant_changes_only";
+        return parseHistory(new JSONArray(request(path, null, 8 * 1024 * 1024)));
+    }
+
+    static java.util.List<HistoryPoint> parseHistory(JSONArray answer) {
+        var points = new java.util.ArrayList<HistoryPoint>();
+        var series = answer.optJSONArray(0);
+        for (int i = 0; series != null && i < series.length(); i++) {
+            var item = series.optJSONObject(i);
+            if (item == null) continue;
+            String when = item.optString("last_changed", item.optString("last_updated", ""));
+            try {
+                points.add(new HistoryPoint(java.time.OffsetDateTime.parse(when).toInstant().toEpochMilli(),
+                        item.optString("state", "")));
+            } catch (java.time.format.DateTimeParseException skipped) {
+                // A point without a time cannot be drawn.
+            }
+        }
+        return points;
+    }
+
     record AutomationEntity(String id, String label, String state, String configId, boolean canOpen) {}
 
     java.util.List<AutomationEntity> automationCatalog() throws IOException, org.json.JSONException {
@@ -1352,7 +1552,7 @@ final class HomeAssistant {
         String data = zoneTransitionData("leave").put("request_id", requestId).toString();
         var attempted = new java.util.concurrent.atomic.AtomicBoolean();
         try {
-            return HomeSocket.zoneNotice(server.resolve("/api/websocket").toString(), token, requestId, () -> {
+            return HomeSocket.zoneNotice(base().resolve("/api/websocket").toString(), token, requestId, () -> {
                 attempted.set(true);
                 request("/api/events/" + HOME_ZONE_EVENT, data, 16384);
             });
@@ -1387,14 +1587,14 @@ final class HomeAssistant {
     JSONObject automationTriggers() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.firstEvent(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.firstEvent(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "trigger_platforms/subscribe"));
     }
 
     JSONArray deviceTriggers(String deviceId) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "device_automation/trigger/list").put("device_id", deviceId))
                 .getJSONArray("result");
     }
@@ -1402,7 +1602,7 @@ final class HomeAssistant {
     JSONObject deviceTriggerFields(JSONObject trigger) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "device_automation/trigger/capabilities").put("trigger", trigger))
                 .getJSONObject("result");
     }
@@ -1453,11 +1653,23 @@ final class HomeAssistant {
         return "/api/config/automation/config/" + id;
     }
 
+    record User(String id, String name, boolean admin) {}
+
+    /** The signed-in Home Assistant user. */
+    User currentUser() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        var user = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "auth/current_user")).optJSONObject("result");
+        if (user == null) throw new IOException("No user");
+        return new User(user.optString("id", ""), user.optString("name", ""), user.optBoolean("is_admin", false));
+    }
+
     /** True when the signed-in Home Assistant user is an administrator. */
     boolean isAdministrator() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        var reply = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        var reply = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "auth/current_user"));
         var user = reply.optJSONObject("result");
         return user != null && user.optBoolean("is_admin", false);
@@ -1483,7 +1695,7 @@ final class HomeAssistant {
     JSONArray repairIssues() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        var result = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        var result = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "repairs/list_issues")).optJSONObject("result");
         return result == null ? new JSONArray() : result.optJSONArray("issues") == null
                 ? new JSONArray() : result.getJSONArray("issues");
@@ -1540,16 +1752,17 @@ final class HomeAssistant {
 
     private byte[] requestBytes(String path, String body, int maxBytes, String method,
                                 java.util.function.BooleanSupplier valid) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
+        HttpURLConnection connection = (HttpURLConnection) base().resolve(path).toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
+            RemoteAccess.apply(connection);
             connection.setConnectTimeout(5000);
             boolean lockService = body != null && path.startsWith("/api/services/lock/");
             connection.setReadTimeout(path.endsWith("/reload") || (body != null && path.startsWith("/api/config/automation/"))
                     ? 30000 : lockService ? 15000 : 5000);
             connection.setRequestMethod(method);
             if (path.startsWith("/api/config/config_entries/flow")) {
-                connection.setRequestProperty("HA-Frontend-Base", server.resolve("/").toString().replaceFirst("/$", ""));
+                connection.setRequestProperty("HA-Frontend-Base", base().resolve("/").toString().replaceFirst("/$", ""));
             }
             String token = credential.access();
             if (!validToken(token)) throw new IOException("Invalid access token");

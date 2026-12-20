@@ -85,9 +85,13 @@ final class Appliance {
                 if ((flags & 2)!=0 && !state.equals("closed")) result.add(new Action("close_cover",R.string.unit_lower));
             }
             case "media_player" -> {
+                boolean active = state.equals("playing") || state.equals("paused");
+                if (active && (flags & 16)!=0) result.add(new Action("media_previous_track",R.string.unit_previous));
                 if (state.equals("playing") && (flags & 1)!=0) result.add(new Action("media_pause",R.string.unit_pause));
                 if ((state.equals("paused") || state.equals("idle")) && (flags & 16384)!=0)
                     result.add(new Action("media_play",R.string.unit_play));
+                if (active && (flags & 32)!=0) result.add(new Action("media_next_track",R.string.unit_next));
+                if (state.equals("off") && (flags & 128)!=0) result.add(new Action("turn_on",R.string.power_on));
             }
             case "fan","humidifier" -> {
                 boolean fan = domain(id).equals("fan");

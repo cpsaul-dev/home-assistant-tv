@@ -66,8 +66,14 @@ async def async_setup(hass, config):
         user, text = call.data["user_id"], call.data["message"]
         level = call.data["priority"]
         channel = call.data["channel"]
-        alert = {"message": text, "title": call.data.get("title",""),
-                 "data": {"priority": level, "actions": call.data.get("actions",[])}}
+        data = {"priority": level, "actions": call.data.get("actions",[])}
+        # Companion-style options; Hogar checks each one again before using it.
+        for key in ("tag", "group", "image", "url", "persistent", "sticky"):
+            if key in call.data:
+                data[key] = call.data[key]
+        if "notification_channel" in call.data:
+            data["channel"] = call.data["notification_channel"]
+        alert = {"message": text, "title": call.data.get("title",""), "data": data}
         if channel == "ntfy":
             try:
                 await broker.publish(user, alert)
@@ -96,9 +102,17 @@ async def async_setup(hass, config):
         vol.Optional("title"): vol.All(str, vol.Length(min=1, max=100)),
         vol.Optional("priority", default=3): vol.All(vol.Coerce(int), vol.Range(min=1,max=5)),
         vol.Optional("actions"): vol.All([{
-            vol.Required("action"): vol.All(str, vol.Match(r"^(?!URI$|REPLY$)[A-Za-z0-9_-]{1,128}\Z")),
+            vol.Required("action"): vol.All(str, vol.Match(r"^[A-Za-z0-9_-]{1,128}\Z")),
             vol.Required("title"): vol.All(str, vol.Length(min=1,max=100)),
-        }],vol.Length(max=3)),
+            vol.Optional("uri"): vol.All(str, vol.Match(r"^https://[^\s@]{1,2040}\Z")),
+        }],vol.Length(max=4)),
+        vol.Optional("tag"): vol.All(str, vol.Match(r"^[A-Za-z0-9_.-]{1,64}\Z")),
+        vol.Optional("group"): vol.All(str, vol.Match(r"^[A-Za-z0-9_.-]{1,64}\Z")),
+        vol.Optional("image"): vol.All(str, vol.Match(r"^(?!.*\.\.)/(api/camera_proxy|api/image_proxy|api/image/serve|media/local|local)/[^\s@\\]{1,480}\Z")),
+        vol.Optional("url"): vol.All(str, vol.Match(r"^https://[^\s@]{1,2040}\Z")),
+        vol.Optional("notification_channel"): vol.All(str, vol.Length(min=1, max=40)),
+        vol.Optional("persistent"): bool,
+        vol.Optional("sticky"): bool,
         vol.Required("message"): vol.All(str, vol.Length(min=1, max=500)),
     }))
     task = hass.async_create_background_task(broker.run(), "Hogar ntfy")

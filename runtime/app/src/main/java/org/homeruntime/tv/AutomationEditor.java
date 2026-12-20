@@ -10,7 +10,6 @@ import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
-import org.json.JSONTokener;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -766,7 +765,7 @@ final class AutomationEditor {
         status.setText(R.string.automation_json_hint);
         var editor = field(R.string.automation_advanced, true);
         try {
-            editor.setText(config.toString(2));
+            editor.setText(AutomationYaml.format(config));
         } catch (org.json.JSONException error) {
             status.setText(R.string.automation_read_error);
             finish(previous);
@@ -774,11 +773,7 @@ final class AutomationEditor {
         }
         panel.automationSave(view -> {
             try {
-                var parser = new JSONTokener(input(editor));
-                if (!(parser.nextValue() instanceof JSONObject data) || parser.nextClean() != 0
-                        || data.length() == 0) {
-                    throw new org.json.JSONException("Expected an object");
-                }
+                var data = AutomationYaml.parse(input(editor));
                 data.remove("id");
                 save(id, data, (Button) view);
             } catch (org.json.JSONException invalid) {

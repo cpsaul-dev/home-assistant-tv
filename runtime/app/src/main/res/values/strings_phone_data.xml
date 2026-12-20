@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_data_title">This phone in Home Assistant</string>
+    <string name="phone_data_intro">Home Assistant receives this data and you can use it in automations. It never leaves your home.</string>
+    <string name="phone_presence_section">Presence</string>
+    <string name="phone_presence_home">I\'m home</string>
+    <string name="phone_presence_detail">When entering or leaving the home zone</string>
+    <string name="phone_presence_in">Home since %1$s</string>
+    <string name="phone_presence_out">Away since %1$s</string>
+    <string name="phone_presence_needs_location">Needs location access all the time</string>
+    <string name="phone_presence_permission">To know it while the app is closed, Android needs location set to «Allow all the time».</string>
+    <string name="phone_presence_allow">Allow location all the time</string>
+    <string name="phone_presence_failed">Couldn\'t reach Home Assistant. Try again in a moment.</string>
+    <string name="phone_person_choose">Choose person</string>
+    <string name="phone_person">Person: %1$s</string>
+    <string name="phone_person_current">%1$s · current</string>
+    <string name="phone_person_title">Who carries this phone?</string>
+    <string name="phone_person_help">This phone will decide whether that person is home.</string>
+    <string name="phone_person_admin">Only an administrator account can link this phone to a person.</string>
+    <string name="phone_person_missing">Home Assistant hasn\'t created this phone\'s tracker yet. Try again in a minute.</string>
+    <string name="phone_sensors_section">Phone data</string>
+    <string name="phone_battery">Battery and charging</string>
+    <string name="phone_wifi">Wi-Fi</string>
+    <string name="phone_alarm">Next alarm</string>
+    <string name="phone_dnd">Do not disturb</string>
+    <string name="phone_steps">Steps today</string>
+    <string name="phone_steps_permission">Needs physical activity permission</string>
+    <string name="phone_battery_level">%1$d %%</string>
+    <string name="phone_battery_charging">%1$d %% · charging</string>
+    <string name="phone_wifi_off">Not connected</string>
+    <string name="phone_wifi_on">Connected</string>
+    <string name="phone_wifi_named">Connected to %1$s</string>
+    <string name="phone_alarm_none">No alarms</string>
+    <string name="phone_dnd_off">Off</string>
+    <string name="phone_dnd_on">On</string>
+    <string name="phone_last_sent">Last sent: %1$s</string>
+    <string name="phone_never_sent">Nothing sent yet</string>
+</resources>

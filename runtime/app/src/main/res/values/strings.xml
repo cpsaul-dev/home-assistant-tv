@@ -116,7 +116,7 @@
 
 
     <string name="home_category_presence">Presence</string>
-    <string name="home_weather_unavailable">· Weather unavailable</string>
+    <string name="home_weather_unavailable">Weather unavailable</string>
     <string name="home_lock_action">Lock</string>
     <string name="home_unlock_action">Unlock</string>
     <string name="home_lock_latch_unconfirmed">Home Assistant did not confirm that the latch opened.</string>
@@ -241,8 +241,8 @@
     <string name="automation_save">Save automation</string>
     <string name="automation_check_fields">Check the name, trigger, condition and target.</string>
 
-    <string name="automation_json_hint">Edit the Home Assistant configuration as JSON.</string>
-    <string name="automation_invalid_json">Enter a valid JSON object.</string>
+    <string name="automation_json_hint">Edit the configuration as YAML, like in Home Assistant. JSON also works.</string>
+    <string name="automation_invalid_json">Check the format: paste the automation as YAML or JSON.</string>
     <string name="automation_saving">Saving…</string>
     <string name="automation_no_entities">No compatible entities available.</string>
     <string name="home_open_casa_server">Open Casa Server</string>

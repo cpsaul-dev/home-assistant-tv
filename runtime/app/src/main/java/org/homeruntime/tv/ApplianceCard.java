@@ -80,6 +80,8 @@ final class ApplianceCard {
                 if (device.id().startsWith("cover.") && (current.state().equals("opening") || current.state().equals("closing"))
                         && movingChecks++ < 15) label.postDelayed(movement,1200);
                 label.setTextColor(current.unavailable() && !quick ? visual.muted : color);
+                boolean media = device.id().startsWith("media_player.") && attrs != null && !current.unavailable();
+                if (media) nowPlaying(attrs,current.state());
                 if (range != null) slider(range);
                 var actions = Appliance.actions(device.id(),entity);
                 var group = controls;
@@ -97,23 +99,142 @@ final class ApplianceCard {
                         case "stop_cover" -> R.drawable.ic_unit_stop;
                         case "media_pause" -> R.drawable.ic_unit_pause;
                         case "media_play" -> R.drawable.ic_robot_play;
+                        case "media_previous_track" -> R.drawable.ic_media_previous;
+                        case "media_next_track" -> R.drawable.ic_media_next;
                         default -> R.drawable.ic_home_device;
                     };
-                    if (group==controls) {
-                        var params = (LinearLayout.LayoutParams)button.getLayoutParams();
-                        params.width = LinearLayout.LayoutParams.WRAP_CONTENT;
-                        params.gravity = Gravity.CENTER_HORIZONTAL;
-                        button.setMinWidth(HomeVisual.dp(activity,144));
-                        button.setLayoutParams(params);
+                    button.setGravity(Gravity.CENTER);
+                    if (group==controls && actions.size()==1) {
+                        // One action (on/off, play/pause) looks like a light's main button: full width, no icon.
+                        if (!quick) panel.stylePrimary(button);
+                        continue;
                     }
                     panel.roomIcon(button,icon);
-                    button.setGravity(Gravity.CENTER);
                     if (group!=controls) {
                         var drawable = button.getCompoundDrawablesRelative()[0];
                         button.setCompoundDrawablesRelative(null,drawable,null,null);
                         button.setCompoundDrawablePadding(HomeVisual.dp(activity,3));
                     }
                 }
+            }
+
+            String artwork = "";
+
+            /** Cover, title and artist, a progress line, and the source when the player has several. */
+            void nowPlaying(JSONObject attrs,String state) {
+                String title = attrs.optString("media_title","");
+                String artist = attrs.optString("media_artist",attrs.optString("media_album_name",""));
+                String app = attrs.optString("app_name",attrs.optString("source",""));
+                String picture = attrs.optString("entity_picture","");
+                if (!picture.isEmpty()) {
+                    var cover = new ImageView(activity);
+                    cover.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    cover.setImportantForAccessibility(android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    cover.setBackground(HomeVisual.shape(visual.tonal,HomeVisual.dp(activity,HomeVisual.TILE_RADIUS)));
+                    cover.setClipToOutline(true);
+                    int side = HomeVisual.dp(activity,quick ? 120 : 180);
+                    var place = new LinearLayout.LayoutParams(side,side);
+                    place.gravity = Gravity.CENTER_HORIZONTAL;
+                    place.topMargin = HomeVisual.dp(activity,HomeVisual.CONTROL_GAP);
+                    controls.addView(cover,place);
+                    if (!picture.equals(artwork) || artworkBitmap == null) {
+                        artwork = picture;
+                        worker.execute(() -> {
+                            try {
+                                byte[] bytes = connection.mediaArtwork(picture);
+                                var bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                                activity.runOnUiThread(() -> {
+                                    artworkBitmap = bitmap;
+                                    if (cover.isAttachedToWindow() || dialog.isShowing()) cover.setImageBitmap(bitmap);
+                                });
+                            } catch (Exception missing) {
+                                activity.runOnUiThread(() -> cover.setVisibility(android.view.View.GONE));
+                            }
+                        });
+                    } else cover.setImageBitmap(artworkBitmap);
+                }
+                if (!title.isEmpty()) {
+                    var song = new TextView(activity);
+                    song.setText(title);
+                    song.setTextSize(18);
+                    song.setTextColor(quick ? HomeVisual.SENSOR_INK : visual.ink);
+                    song.setGravity(Gravity.CENTER);
+                    song.setMaxLines(2);
+                    song.setPadding(0,HomeVisual.dp(activity,HomeVisual.CONTROL_GAP),0,0);
+                    controls.addView(song,-1,-2);
+                    String detail = artist.isEmpty() ? app : app.isEmpty() || app.equals(artist) ? artist : artist+" · "+app;
+                    if (!detail.isEmpty()) {
+                        var by = new TextView(activity);
+                        by.setText(detail);
+                        by.setTextSize(14);
+                        by.setTextColor(quick ? HomeVisual.SENSOR_INK : visual.muted);
+                        by.setGravity(Gravity.CENTER);
+                        by.setMaxLines(1);
+                        by.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        controls.addView(by,-1,-2);
+                    }
+                }
+                double duration = attrs.optDouble("media_duration");
+                double position = attrs.optDouble("media_position");
+                if (Double.isFinite(duration) && duration > 0 && Double.isFinite(position)) {
+                    var bar = new android.widget.ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+                    bar.setMax((int) duration);
+                    long since = 0;
+                    try {
+                        since = java.time.OffsetDateTime.parse(attrs.optString("media_position_updated_at")).toInstant().toEpochMilli();
+                    } catch (RuntimeException unknown) {
+                        // Show the reported position.
+                    }
+                    double now = position + ("playing".equals(state) && since > 0
+                            ? (System.currentTimeMillis() - since) / 1000.0 : 0);
+                    bar.setProgress((int) Math.min(duration, Math.max(0, now)));
+                    bar.setProgressTintList(ColorStateList.valueOf(color));
+                    bar.setProgressBackgroundTintList(ColorStateList.valueOf(visual.tonal));
+                    var place = new LinearLayout.LayoutParams(-1,HomeVisual.dp(activity,12));
+                    place.topMargin = HomeVisual.dp(activity,HomeVisual.CONTROL_GAP);
+                    controls.addView(bar,place);
+                    var times = new TextView(activity);
+                    times.setText(activity.getString(R.string.media_time,clock(now),clock(duration)));
+                    times.setTextSize(12);
+                    times.setTextColor(quick ? HomeVisual.SENSOR_INK : visual.muted);
+                    times.setGravity(Gravity.CENTER);
+                    controls.addView(times,-1,-2);
+                }
+                var sources = attrs.optJSONArray("source_list");
+                int flags = attrs.optInt("supported_features");
+                if (sources != null && sources.length() > 1 && (flags & 2048) != 0) {
+                    String chosen = attrs.optString("source","");
+                    var pick = panel.compactAction(controls,R.string.media_source_title,v -> {
+                        var menu = new android.widget.PopupMenu(new android.view.ContextThemeWrapper(activity,R.style.HomePopup),v);
+                        for (int i = 0; i < sources.length() && i < 40; i++) menu.getMenu().add(0,i,i,sources.optString(i));
+                        menu.setOnMenuItemClickListener(item -> {
+                            String source = sources.optString(item.getItemId());
+                            busy = true;
+                            worker.execute(() -> {
+                                try {
+                                    var entity = connection.mediaSource(device.id(),source);
+                                    activity.runOnUiThread(() -> {
+                                        busy = false;
+                                        if (dialog.isShowing()) { render(entity); panel.resizeCompactDialog(dialog); }
+                                    });
+                                } catch (Exception failed) {
+                                    activity.runOnUiThread(() -> { busy = false; update(null); });
+                                }
+                            });
+                            return true;
+                        });
+                        menu.show();
+                    });
+                    if (!chosen.isEmpty()) pick.setText(activity.getString(R.string.media_source,chosen));
+                }
+            }
+
+            android.graphics.Bitmap artworkBitmap;
+
+            String clock(double seconds) {
+                long total = Math.max(0,Math.round(seconds));
+                return total >= 3600 ? String.format(java.util.Locale.ROOT,"%d:%02d:%02d",total/3600,total%3600/60,total%60)
+                        : String.format(java.util.Locale.ROOT,"%d:%02d",total/60,total%60);
             }
 
             void slider(ApplianceRange range) {
