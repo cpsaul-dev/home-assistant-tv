@@ -37,6 +37,9 @@ final class AutomationTriggerEditor {
     private Runnable bluetoothProximity;
     private String previousTag = "";
     private final java.util.Set<String> rewriteTags = new java.util.HashSet<>();
+    private HomeAssistant.Directory directory;
+    private JSONObject translations;
+    private java.util.function.BiConsumer<String, HomeAssistant.Directory> remoteEditor;
 
     AutomationTriggerEditor(HomeActivity activity, HomeAssistant assistant, Executor worker,
                             List<HomeAssistant.AutomationEntity> entities, NordicPanel panel, JSONArray initial) {
@@ -184,7 +187,7 @@ final class AutomationTriggerEditor {
             case "time" -> activity.getString(R.string.automation_time);
             case "state" -> activity.getString(R.string.automation_state_change);
             case "device" -> activity.getString(R.string.automation_device_trigger);
-            default -> readable(type);
+            default -> translated(type, "name", readable(type));
         };
     }
 
@@ -193,6 +196,23 @@ final class AutomationTriggerEditor {
         String detail = trigger.optString(type.equals("device") ? "type" : type.equals("time") ? "at" : "entity_id");
         if (type.isEmpty()) return activity.getString(R.string.automation_trigger_group);
         return trigger.optString("alias", detail.isBlank() ? typeLabel(type) : typeLabel(type) + " · " + readable(detail));
+    }
+
+    /** Home Assistant names its triggers as component.<domain>.triggers.<key>.<part>. */
+    private String translated(String type, String part, String fallback) {
+        int dot = type.indexOf('.');
+        if (translations == null || dot <= 0) return fallback;
+        String text = translations.optString("component." + type.substring(0, dot) + ".triggers."
+                + type.substring(dot + 1) + "." + part);
+        return text.isBlank() ? fallback : text;
+    }
+
+    private String optionLabel(String type, String translationKey, String value, String fallback) {
+        int dot = type.indexOf('.');
+        if (translations == null || dot <= 0 || translationKey.isBlank()) return fallback;
+        String text = translations.optString("component." + type.substring(0, dot) + ".selector."
+                + translationKey + ".options." + value);
+        return text.isBlank() ? fallback : text;
     }
 
     private static String readable(String key) {
@@ -291,9 +311,19 @@ final class AutomationTriggerEditor {
                 catalog = new JSONObject();
                 found = false;
             }
+            JSONObject names = translations;
+            if (names == null) {
+                try {
+                    names = assistant.triggerTranslations(language());
+                } catch (java.io.IOException | JSONException unavailable) {
+                    names = null;
+                }
+            }
             JSONObject result = catalog;
+            JSONObject loadedNames = names;
             boolean loaded = found;
             return () -> {
+                translations = loadedNames;
                 descriptions = result;
                 discovered = loaded;
                 if (loaded) message.setVisibility(View.GONE);
@@ -306,6 +336,29 @@ final class AutomationTriggerEditor {
 
     private void renderChoices(NordicPanel body, LinearLayout choices, Dialog dialog) {
         choices.removeAllViews();
+        body.categoryRow(choices, activity.getString(R.string.automation_trigger_device), view -> {
+            dialog.dismiss();
+            chooseDeviceKind();
+        });
+        body.categoryRow(choices, typeLabel("time"), view -> {
+            dialog.dismiss();
+            configure("time", new JSONObject(), this::add);
+        });
+        addZoneChoice(body, choices, dialog, R.string.zone_trigger_enter, "enter");
+        addZoneChoice(body, choices, dialog, R.string.zone_trigger_leave, "leave");
+        body.categoryRow(choices, activity.getString(R.string.automation_trigger_more), view -> {
+            dialog.dismiss();
+            chooseMore();
+        });
+    }
+
+    /** Everything that is not a device: manual runs, NFC, raw state and Home Assistant's other triggers. */
+    private void chooseMore() {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, R.string.automation_trigger_more, true);
+        var choices = new LinearLayout(activity);
+        choices.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(choices);
         body.categoryRow(choices, activity.getString(R.string.automation_manual), view -> {
             triggers.clear();
             refreshRows();
@@ -317,8 +370,6 @@ final class AutomationTriggerEditor {
                 bluetoothProximity.run();
             });
         }
-        addZoneChoice(body, choices, dialog, R.string.zone_trigger_enter, "enter");
-        addZoneChoice(body, choices, dialog, R.string.zone_trigger_leave, "leave");
         body.categoryRow(choices, typeLabel("tag"), view -> {
             try {
                 add(new JSONObject().put("trigger", "tag").put("tag_id", UUID.randomUUID().toString()));
@@ -327,13 +378,19 @@ final class AutomationTriggerEditor {
                 throw new IllegalStateException(invalid);
             }
         });
+        body.categoryRow(choices, typeLabel("state"), view -> {
+            dialog.dismiss();
+            configure("state", new JSONObject(), this::add);
+        });
         body.categoryRow(choices, typeLabel("device"), view -> {
             dialog.dismiss();
             chooseDevice();
         });
-        var types = new ArrayList<String>(List.of("time", "state"));
+        var types = new ArrayList<String>();
         if (descriptions != null) descriptions.keys().forEachRemaining(type -> {
-            if (!type.isBlank() && !List.of("tag", "device", "time", "state").contains(type)) types.add(type);
+            int dot = type.indexOf('.');
+            boolean device = dot > 0 && DeviceTypes.grouped(type.substring(0, dot));
+            if (!type.isBlank() && !device && !List.of("tag", "device", "time", "state").contains(type)) types.add(type);
         });
         types.sort(Comparator.comparing(this::typeLabel, String.CASE_INSENSITIVE_ORDER));
         for (String type : types) {
@@ -342,6 +399,210 @@ final class AutomationTriggerEditor {
                 configure(type, new JSONObject(), this::add);
             });
         }
+        close(body, dialog);
+    }
+
+    private String language() {
+        return activity.getResources().getConfiguration().getLocales().get(0).getLanguage();
+    }
+
+    void setRemoteEditor(java.util.function.BiConsumer<String, HomeAssistant.Directory> editor) {
+        remoteEditor = editor;
+    }
+
+    private void withDirectory(Dialog dialog, TextView status, Runnable ready) {
+        if (directory != null && translations != null && descriptions != null) {
+            status.setVisibility(View.GONE);
+            ready.run();
+            return;
+        }
+        request(dialog, status, () -> {
+            var places = assistant.automationDirectory();
+            JSONObject names;
+            try {
+                names = assistant.triggerTranslations(language());
+            } catch (java.io.IOException | JSONException unavailable) {
+                names = new JSONObject();
+            }
+            JSONObject catalog = descriptions;
+            if (catalog == null) {
+                try {
+                    catalog = assistant.automationTriggers();
+                    discovered = true;
+                } catch (java.io.IOException | JSONException unavailable) {
+                    catalog = new JSONObject();
+                }
+            }
+            JSONObject loadedNames = names;
+            JSONObject loadedCatalog = catalog;
+            return () -> {
+                directory = places;
+                translations = loadedNames;
+                descriptions = loadedCatalog;
+                status.setVisibility(View.GONE);
+                ready.run();
+            };
+        });
+    }
+
+    private List<HomeAssistant.AutomationEntity> members(DeviceTypes.Kind kind) {
+        var found = new ArrayList<HomeAssistant.AutomationEntity>();
+        for (var entry : entities) if (kind.contains(entry.id())) found.add(entry);
+        return found;
+    }
+
+    /** Remotes are devices with event entities; each one becomes a single tile. */
+    private LinkedHashMap<String, List<HomeAssistant.AutomationEntity>> remotes() {
+        var found = new LinkedHashMap<String, List<HomeAssistant.AutomationEntity>>();
+        for (var entry : entities) {
+            if (!entry.id().startsWith("event.")) continue;
+            String device = directory.place(entry.id()).device();
+            if (device.isBlank()) continue;
+            found.computeIfAbsent(device, key -> new ArrayList<>()).add(entry);
+        }
+        return found;
+    }
+
+    private void chooseDeviceKind() {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, R.string.automation_which_device, true);
+        var status = body.status();
+        var grid = new LinearLayout(activity);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(grid);
+        close(body, dialog);
+        withDirectory(dialog, status, () -> {
+            var kinds = new ArrayList<DeviceTypes.Kind>();
+            var counts = new java.util.HashMap<String, Integer>();
+            for (var kind : DeviceTypes.KINDS) {
+                int count = kind.id().equals(DeviceTypes.REMOTES) ? remotes().size() : members(kind).size();
+                if (count == 0) continue;
+                kinds.add(kind);
+                counts.put(kind.id(), count);
+            }
+            if (kinds.isEmpty()) {
+                status.setVisibility(View.VISIBLE);
+                status.setText(R.string.automation_no_entities);
+            }
+            body.showMenuTiles(grid, kinds, kind -> activity.getString(kind.label()) + "\n" + counts.get(kind.id()),
+                    kind -> {
+                        dialog.dismiss();
+                        if (kind.id().equals(DeviceTypes.REMOTES)) chooseRemote();
+                        else chooseMember(kind);
+                    }, DeviceTypes.Kind::icon);
+            body.resizeCompactDialog(dialog);
+        });
+    }
+
+    private String placeLabel(String entity, String label) {
+        String area = directory.place(entity).areaName();
+        return area.isBlank() ? label : label + " · " + area;
+    }
+
+    private void chooseRemote() {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, R.string.device_kind_remotes, true);
+        var options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(options);
+        for (var entry : remotes().entrySet()) {
+            var first = entry.getValue().get(0);
+            var place = directory.place(first.id());
+            String name = place.deviceName().isBlank() ? first.label() : place.deviceName();
+            body.categoryRow(options, place.areaName().isBlank() ? name : name + " · " + place.areaName(), view -> {
+                dialog.dismiss();
+                if (remoteEditor != null) remoteEditor.accept(entry.getKey(), directory);
+            });
+        }
+        close(body, dialog);
+    }
+
+    private void chooseMember(DeviceTypes.Kind kind) {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, kind.label(), true);
+        var options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(options);
+        for (var entry : members(kind)) {
+            body.categoryRow(options, placeLabel(entry.id(), entry.label()), view -> {
+                dialog.dismiss();
+                chooseWhatHappens(entry);
+            });
+        }
+        close(body, dialog);
+    }
+
+    /** Home Assistant's triggers that can watch this entity, named in the app's language. */
+    private void chooseWhatHappens(HomeAssistant.AutomationEntity entry) {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, R.string.automation_what_happens, true);
+        body.status().setText(placeLabel(entry.id(), entry.label()));
+        var options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(options);
+        var deviceClass = directory.attributesOf(entry.id()).optString("device_class");
+        var types = new ArrayList<String>();
+        if (descriptions != null) descriptions.keys().forEachRemaining(type -> {
+            var description = descriptions.optJSONObject(type);
+            var target = description == null ? null : description.optJSONObject("target");
+            if (target != null && targets(target.opt("entity"), entry.id(), deviceClass)) types.add(type);
+        });
+        types.sort(Comparator.comparing(this::typeLabel, String.CASE_INSENSITIVE_ORDER));
+        for (String type : types) {
+            body.categoryRow(options, typeLabel(type), view -> {
+                dialog.dismiss();
+                try {
+                    var preset = new JSONObject().put("target", new JSONObject()
+                            .put("entity_id", new JSONArray().put(entry.id())));
+                    configure(type, preset, this::add);
+                } catch (JSONException invalid) {
+                    throw new IllegalStateException(invalid);
+                }
+            });
+        }
+        String domain = entry.id().substring(0, entry.id().indexOf('.'));
+        boolean switchable = List.of("light", "switch", "fan", "input_boolean", "siren").contains(domain);
+        if (switchable && !types.contains(domain + ".turned_on")) {
+            // Without Home Assistant's new triggers (a Labs feature), offer on and off as plain state changes.
+            for (String state : List.of("on", "off")) {
+                body.categoryRow(options, activity.getString(state.equals("on")
+                        ? R.string.automation_turns_on : R.string.automation_turns_off), view -> {
+                    dialog.dismiss();
+                    try {
+                        add(new JSONObject().put("trigger", "state").put("entity_id", entry.id()).put("to", state)
+                                .put("alias", activity.getString(state.equals("on") ? R.string.automation_turns_on
+                                        : R.string.automation_turns_off) + " · " + entry.label()));
+                    } catch (JSONException invalid) {
+                        throw new IllegalStateException(invalid);
+                    }
+                });
+            }
+        }
+        body.categoryRow(options, typeLabel("state"), view -> {
+            dialog.dismiss();
+            try {
+                configure("state", new JSONObject().put("entity_id", entry.id()), this::add);
+            } catch (JSONException invalid) {
+                throw new IllegalStateException(invalid);
+            }
+        });
+        close(body, dialog);
+    }
+
+    static boolean targets(Object filter, String entity, String deviceClass) {
+        if (filter instanceof JSONArray filters) {
+            for (int i = 0; i < filters.length(); i++) if (targets(filters.opt(i), entity, deviceClass)) return true;
+            return false;
+        }
+        if (!(filter instanceof JSONObject entry)) return false;
+        if (!entry.has("domain") || !matchesDomain(entity, entry)) return false;
+        Object classes = entry.opt("device_class");
+        if (classes == null) return true;
+        if (classes instanceof String value) return value.equals(deviceClass);
+        if (classes instanceof JSONArray values) {
+            for (int i = 0; i < values.length(); i++) if (values.optString(i).equals(deviceClass)) return true;
+        }
+        return false;
     }
 
     private void addZoneChoice(NordicPanel body, LinearLayout choices, Dialog dialog, int label,
@@ -446,11 +707,14 @@ final class AutomationTriggerEditor {
                 custom.put("from", metadata("text", false));
                 custom.put("to", metadata("text", false));
             }
-            if (description != null && description.has("target") && !custom.has("target")) {
+            boolean preset = existing.has("target");
+            if (preset && targetCount(existing.opt("target")) == 1) custom.remove("behavior");
+            if (description != null && description.has("target") && !custom.has("target") && !preset) {
                 custom.put("target", new JSONObject().put("required", true).put("selector",
                         new JSONObject().put("target", description.optJSONObject("target"))));
             }
-            showFields(typeLabel(type), type, existing, custom, save);
+            showFields(typeLabel(type), type, existing, custom, save,
+                    description != null && description.has("target"));
         } catch (JSONException invalid) {
             throw new IllegalStateException(invalid);
         }
@@ -462,6 +726,20 @@ final class AutomationTriggerEditor {
 
     private void showFields(String title, String type, JSONObject existing, JSONObject fields,
                             Consumer<JSONObject> save) {
+        showFields(title, type, existing, fields, save, false);
+    }
+
+    private static int targetCount(Object target) {
+        if (!(target instanceof JSONObject value)) return 0;
+        Object entity = value.opt("entity_id");
+        if (entity instanceof String) return value.length() == 1 ? 1 : 2;
+        if (entity instanceof JSONArray list && value.length() == 1) return list.length();
+        return 2;
+    }
+
+    /** Newer Home Assistant triggers take a target and keep their fields under {@code options}. */
+    private void showFields(String title, String type, JSONObject existing, JSONObject fields,
+                            Consumer<JSONObject> save, boolean nested) {
         var dialog = new Dialog(activity);
         var body = new NordicPanel(activity, R.string.automation_when, true);
         var status = body.status();
@@ -472,8 +750,9 @@ final class AutomationTriggerEditor {
             String key = keys.next();
             var metadata = fields.optJSONObject(key);
             if (metadata != null) {
-                Object previous = existing.has(key) ? existing.opt(key) : metadata.opt("default");
-                readers.add(field(body, key, metadata, previous));
+                var stored = nested && !key.equals("target") ? existing.optJSONObject("options") : existing;
+                Object previous = stored != null && stored.has(key) ? stored.opt(key) : metadata.opt("default");
+                readers.add(field(body, type, key, metadata, previous));
             }
         }
         body.action(R.string.save, view -> {
@@ -481,12 +760,21 @@ final class AutomationTriggerEditor {
                 var result = new JSONObject(existing.toString());
                 result.remove("platform");
                 result.put("trigger", type);
+                var options = result.optJSONObject("options");
+                if (nested && options == null) options = new JSONObject();
+                if (nested && fields.has("behavior") == false && targetCount(result.opt("target")) == 1
+                        && descriptionHasField(type, "behavior")) options.put("behavior", "any");
                 for (var reader : readers) {
                     Object value = reader.value().read();
+                    var into = nested && !reader.key().equals("target") ? options : result;
                     if (value == null || value instanceof String text && text.isBlank()) {
                         if (reader.required()) throw new IllegalArgumentException(reader.label());
-                        result.remove(reader.key());
-                    } else result.put(reader.key(), value);
+                        into.remove(reader.key());
+                    } else into.put(reader.key(), value);
+                }
+                if (nested) {
+                    if (options.length() == 0) result.remove("options");
+                    else result.put("options", options);
                 }
                 save.accept(result);
                 dialog.dismiss();
@@ -501,8 +789,15 @@ final class AutomationTriggerEditor {
     private interface Value { Object read() throws JSONException; }
     private interface Request { Runnable run() throws Exception; }
 
-    private Field field(NordicPanel body, String key, JSONObject metadata, Object previous) {
-        String label = readable(key);
+    private boolean descriptionHasField(String type, String key) {
+        var description = descriptions == null ? null : descriptions.optJSONObject(type);
+        var fields = description == null ? null : description.optJSONObject("fields");
+        return fields != null && fields.has(key);
+    }
+
+    private Field field(NordicPanel body, String type, String key, JSONObject metadata, Object previous) {
+        String label = key.equals("target") ? activity.getString(R.string.automation_select_device)
+                : translated(type, "fields." + key + ".name", readable(key));
         boolean required = metadata.optBoolean("required");
         var selectors = metadata.optJSONObject("selector");
         String format = selectors == null || !selectors.keys().hasNext()
@@ -524,7 +819,8 @@ final class AutomationTriggerEditor {
             var filter = options.opt(format.equals("target") ? "entity" : "filter");
             for (var entry : entities) {
                 if (matchesDomain(entry.id(), filter) && matchesDomain(entry.id(), options)) {
-                    candidates.put(entry.label() + " · " + entry.id(), entry.id());
+                    candidates.put(directory == null ? entry.label() + " · " + entry.id()
+                            : placeLabel(entry.id(), entry.label()), entry.id());
                 }
             }
             boolean target = format.equals("target");
@@ -567,9 +863,12 @@ final class AutomationTriggerEditor {
             var candidates = new LinkedHashMap<String, Object>();
             for (int i = 0; i < entries.length(); i++) {
                 Object item = entries.opt(i);
-                if (item instanceof JSONObject option) candidates.put(option.optString("label", option.optString("value")),
+                String translationKey = options.optString("translation_key");
+                if (item instanceof JSONObject option) candidates.put(optionLabel(type, translationKey,
+                        option.optString("value"), option.optString("label", option.optString("value"))),
                         option.opt("value"));
-                else if (item != null) candidates.put(item.toString(), item);
+                else if (item != null) candidates.put(optionLabel(type, translationKey, item.toString(),
+                        readable(item.toString())), item);
             }
             return new Field(key, label, required, select(body, label, candidates, previous, options.optBoolean("multiple")));
         }

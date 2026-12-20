@@ -125,6 +125,8 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.4.0")
     implementation("com.google.zxing:core:3.5.4")
     // Pure-Java YAML 1.2 so the advanced automation editor reads what Home Assistant shows.
+    // 3.x needs Java 11 library APIs; 2.10 runs on every Android version Hogar supports.
+    //noinspection NewerVersionAvailable
     implementation("org.snakeyaml:snakeyaml-engine:2.10")
     implementation("com.google.android.material:material:1.14.0")
     // OkHttp 5.5 requires compileSdk 37. This project builds against SDK 36.

@@ -530,6 +530,10 @@ final class AutomationEditor {
 
     private void editGraphically(HomeAssistant.AutomationEntity entry, JSONObject config) {
         Runnable previous = () -> details(entry);
+        if (RemoteAutomation.isRemote(config)) {
+            remoteForm(entry.configId(), config, RemoteAutomation.read(config), null, previous);
+            return;
+        }
         var draft = editableControl(config);
         if (draft != null) {
             controlForm(entry.configId(), config, draft, previous);
@@ -544,6 +548,11 @@ final class AutomationEditor {
         JSONArray starts = configuredTriggers(config);
         var triggerEditor = config.has("use_blueprint") || starts == null ? null
                 : new AutomationTriggerEditor(activity, assistant, worker, catalog, panel, starts);
+        if (triggerEditor != null) {
+            triggerEditor.setRemoteEditor((device, directory) -> remoteForm(entry.configId(),
+                    withAlias(config, input(name)), RemoteAutomationForm.create(device, directory, catalog),
+                    directory, previous));
+        }
         if (triggerEditor == null) summarize(starts, "trigger", "platform");
         else if (activity.isPhoneClient() && DoorProximity.supported(activity)) {
             var form = panel;
@@ -631,6 +640,8 @@ final class AutomationEditor {
         var triggers = new AutomationTriggerEditor(activity, assistant, worker, catalog, panel,
                 configuredTriggers(config));
         if (activity.isPhoneClient() && DoorProximity.supported(activity)) triggers.addMotionPermissionControl();
+        triggers.setRemoteEditor((device, directory) -> remoteForm(id, withAlias(config, input(name)),
+                RemoteAutomationForm.create(device, directory, catalog), directory, previous));
         section(R.string.automation_condition);
         var conditions = conditionEditor(config);
         section(R.string.automation_then);
@@ -696,6 +707,57 @@ final class AutomationEditor {
             }
         });
         if (creating) panel.advancedEditor(view -> advanced(id, config, previous));
+        finish(previous);
+    }
+
+    private static JSONObject withAlias(JSONObject config, String alias) {
+        try {
+            var copy = new JSONObject(config.toString());
+            if (!alias.isEmpty()) copy.put("alias", alias);
+            return copy;
+        } catch (JSONException invalid) {
+            return config;
+        }
+    }
+
+    /** One automation for a whole remote: each press it reports gets its own light action. */
+    private void remoteForm(String id, JSONObject config, RemoteAutomation remote,
+                            HomeAssistant.Directory directory, Runnable previous) {
+        if (directory == null) {
+            screen(R.string.remote_title, previous);
+            status.setText(R.string.checking);
+            finish(previous);
+            task(status, () -> {
+                var places = assistant.automationDirectory();
+                var entries = catalog.isEmpty() ? assistant.automationCatalog() : catalog;
+                return () -> {
+                    catalog = entries;
+                    remoteForm(id, config, remote, places, previous);
+                };
+            }, R.string.automation_read_error);
+            return;
+        }
+        screen(R.string.remote_title, previous);
+        NordicPanel.hideWhenEmpty(status);
+        var name = field(R.string.automation_name, false);
+        String alias = config.optString("alias");
+        name.setText(alias.isBlank() ? RemoteAutomationForm.defaultName(remote, directory) : alias);
+        new RemoteAutomationForm(activity, panel, remote, directory, catalog).render();
+        panel.automationSave(view -> {
+            String label = input(name);
+            if (label.isEmpty() || !remote.hasTarget() || remote.steps.isEmpty()) {
+                status.setText(R.string.remote_check_fields);
+                status.setVisibility(View.VISIBLE);
+                return;
+            }
+            try {
+                save(id, remote.applyTo(config).put("alias", label), (Button) view);
+            } catch (JSONException invalid) {
+                status.setText(R.string.automation_check_fields);
+                status.setVisibility(View.VISIBLE);
+            }
+        });
+        panel.advancedEditor(view -> advanced(id, config, previous));
         finish(previous);
     }
 
