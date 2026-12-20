@@ -130,22 +130,38 @@ final class LocalHomeLogin {
         return refreshable(refreshToken, clientOrigin);
     }
 
+    AccessTokens.Source source(String refreshToken, int clientPort) {
+        return source(refreshToken, loopbackOrigin(clientPort));
+    }
+
+    AccessTokens.Source source(String refreshToken) {
+        return source(refreshToken, clientOrigin);
+    }
+
+    private AccessTokens.Source source(String refreshToken, String issuer) {
+        return () -> {
+            JSONObject result = token(new Uri.Builder().appendQueryParameter("grant_type", "refresh_token")
+                    .appendQueryParameter("refresh_token", refreshToken), issuer);
+            try {
+                return new AccessTokens.Token(result.getString("access_token"), result.getLong("expires_in"));
+            } catch (JSONException exception) {
+                throw new IOException("Invalid token response", exception);
+            }
+        };
+    }
+
     private HomeAssistant.Credential refreshable(String refreshToken, String issuer) {
+        var source = source(refreshToken, issuer);
         return new HomeAssistant.Credential() {
             private String access;
             private long expires;
 
             @Override public synchronized String access() throws IOException {
                 if (access != null && SystemClock.elapsedRealtime() < expires) return access;
-                JSONObject result = token(new Uri.Builder().appendQueryParameter("grant_type", "refresh_token")
-                        .appendQueryParameter("refresh_token", refreshToken), issuer);
-                try {
-                    access = result.getString("access_token");
-                    expires = SystemClock.elapsedRealtime() + Math.max(0, result.getLong("expires_in") - 30) * 1000;
-                    return access;
-                } catch (JSONException exception) {
-                    throw new IOException("Invalid token response", exception);
-                }
+                var fresh = source.fetch();
+                access = fresh.value;
+                expires = SystemClock.elapsedRealtime() + Math.max(0, fresh.lifetimeSeconds - 30) * 1000;
+                return access;
             }
         };
     }

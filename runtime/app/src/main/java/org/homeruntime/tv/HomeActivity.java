@@ -98,6 +98,13 @@ public class HomeActivity extends ComponentActivity {
     private final ExecutorService subscriptionWorker = Executors.newSingleThreadExecutor();
     private boolean subscriptionReady;
     private final Runnable reconnectLights = this::watchDashboardLights;
+    /** Keeps the live subscription briefly after leaving, so a quick return shows current states at once. */
+    private final Runnable lingerExpired = this::stopDashboardLights;
+    static final long LIVE_LINGER_MS = 120_000;
+    /** With a live subscription the timer only rereads the home name and server status. */
+    static final long LIVE_REFRESH_MS = 60_000;
+    private long liveRefreshAt;
+    private long lastRefreshUptime;
     private final java.util.Set<String> powerCommands = new java.util.HashSet<>();
     private volatile boolean homeResumed;
     private boolean focusFirstDevice;
@@ -415,6 +422,9 @@ public class HomeActivity extends ComponentActivity {
 
     private void resumeDashboard() {
         connectionRetryMs = 2_000;
+        refreshHandler.removeCallbacks(lingerExpired);
+        // Another screen took over the shared live list (and has since closed): subscribe again.
+        if (lightUpdates != null && subscriptionReady && assistant != null && !assistant.live()) stopDashboardLights();
         watchDashboardLights();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         refreshHandler.post(refreshVisibleHome);
@@ -423,7 +433,7 @@ public class HomeActivity extends ComponentActivity {
     private void watchDashboardLights() {
         var connection = assistant;
         var grid = entityGrid;
-        if (!homeResumed || isQuickHome() || connection == null || lightUpdates != null || connectingLights
+        if (!homeResumed || connection == null || lightUpdates != null || connectingLights
                 || grid == null || !grid.isAttachedToWindow()) return;
         int generation = ++lightUpdatesGeneration;
         connectingLights = true;
@@ -439,21 +449,33 @@ public class HomeActivity extends ComponentActivity {
                 }
             });
             try {
-                var socket = connection.watchLights(
-                        () -> homeResumed && generation == lightUpdatesGeneration,
-                        () -> runOnUiThread(() -> {
-                    if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
-                            && grid.isAttachedToWindow()) {
-                        if (lightsInterrupted) Diagnostics.record(this, "state_subscription_restored");
-                        lightsInterrupted = false;
-                        subscriptionReady = true;
-                        if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.VISIBLE);
-                        // Cover changes between the initial read and subscription acknowledgement.
-                        scheduleVisibleRefresh();
+                var socket = connection.watchLive(
+                        () -> homeResumed && generation == lightUpdatesGeneration, new HomeSocket.LiveListener() {
+                    @Override public void ready() {
+                        runOnUiThread(() -> {
+                            if (lightUpdatesGeneration == generation && assistant == connection && homeResumed
+                                    && grid.isAttachedToWindow()) {
+                                if (lightsInterrupted) Diagnostics.record(HomeActivity.this, "state_subscription_restored");
+                                lightsInterrupted = false;
+                                subscriptionReady = true;
+                                if (homeConnectionLabel != null) homeConnectionLabel.setVisibility(View.VISIBLE);
+                                // The full list just arrived: redraw from it without downloading.
+                                scheduleVisibleRefresh();
+                            }
+                        });
                     }
-                }), () -> runOnUiThread(() -> {
-                    if (generation == lightUpdatesGeneration && assistant == connection) scheduleVisibleRefresh();
-                }), disconnected);
+                    @Override public void changed(java.util.Set<String> entities) {
+                        runOnUiThread(() -> {
+                            if (generation == lightUpdatesGeneration && assistant == connection) scheduleLiveRefresh();
+                        });
+                    }
+                    @Override public void registryChanged() {
+                        runOnUiThread(() -> {
+                            if (generation == lightUpdatesGeneration && assistant == connection) scheduleLiveRefresh();
+                        });
+                    }
+                    @Override public void disconnected() { disconnected.run(); }
+                });
                 if (socket == null) return;
                 runOnUiThread(() -> {
                     if (lightUpdatesGeneration == generation && homeResumed && grid.isAttachedToWindow()
@@ -480,6 +502,19 @@ public class HomeActivity extends ComponentActivity {
         }
     }
 
+    /**
+     * Redraws after live changes at most about once a second: sensors that report every second
+     * must not keep pushing the redraw back, and an already queued redraw is kept.
+     */
+    private void scheduleLiveRefresh() {
+        if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
+        long now = android.os.SystemClock.uptimeMillis();
+        if (liveRefreshAt > now) return;
+        liveRefreshAt = Math.max(now + 350, lastRefreshUptime + 1_000);
+        refreshHandler.removeCallbacks(refreshVisibleHome);
+        refreshHandler.postAtTime(refreshVisibleHome, liveRefreshAt);
+    }
+
     private void scheduleVisibleRefresh() {
         if (!homeResumed || entityGrid == null || !entityGrid.isAttachedToWindow()) return;
         refreshHandler.removeCallbacks(refreshVisibleHome);
@@ -503,7 +538,10 @@ public class HomeActivity extends ComponentActivity {
     @Override protected void onPause() {
         homeResumed = false;
         if (devicePanel != null) devicePanel.showDashboardRefresh(false);
-        stopDashboardLights();
+        if (lightUpdates != null) {
+            refreshHandler.removeCallbacks(lingerExpired);
+            refreshHandler.postDelayed(lingerExpired, LIVE_LINGER_MS);
+        } else stopDashboardLights();
         doorCheck.cancel();
         if (remoteOpening != null) remoteOpening.dismiss();
         refreshHandler.removeCallbacks(refreshVisibleHome);
@@ -684,15 +722,32 @@ public class HomeActivity extends ComponentActivity {
                 new Intent(this, LocalLoginActivity.class).putExtra(LocalLoginActivity.PORT, port)));
         panel.show();
         open.requestFocus();
+        String healthKey = String.valueOf(port);
+        showSavedHealth(health, RuntimeHealth.saved(settings, "local", healthKey), HomeActivity::localHealthText);
         worker.execute(() -> {
             int current = RuntimeHealth.setupStatus(port);
+            RuntimeHealth.remember(settings, "local", healthKey, current);
             runOnUiThread(() -> {
-                if (!isDestroyed() && health.isAttachedToWindow()) {
-                    health.setText(current == 200 ? R.string.local_server_running
-                            : current == 302 ? R.string.local_server_setup_pending : R.string.local_server_unavailable);
-                }
+                if (!isDestroyed() && health.isAttachedToWindow()) health.setText(localHealthText(current));
             });
         });
+    }
+
+    private static int localHealthText(int status) {
+        return status == 200 ? R.string.local_server_running
+                : status == 302 ? R.string.local_server_setup_pending : R.string.local_server_unavailable;
+    }
+
+    private static int clientHealthText(int status) {
+        return status == 200 ? R.string.local_server_running : R.string.server_unavailable;
+    }
+
+    /** Shows the last check at once; if it is over a minute old, says that a new check is running. */
+    private void showSavedHealth(TextView health, RuntimeHealth.Saved saved,
+                                 java.util.function.IntUnaryOperator text) {
+        if (!saved.known()) return;
+        CharSequence last = getText(text.applyAsInt(saved.status()));
+        health.setText(saved.fresh(System.currentTimeMillis()) ? last : getString(R.string.health_rechecking, last));
     }
 
     private void showHome() {
@@ -2922,12 +2977,13 @@ public class HomeActivity extends ComponentActivity {
         open.requestFocus();
         HomeAssistant connection = assistant;
         int port = settings.getInt("local_port", 18127);
+        String healthKey = local ? "local_" + port : dashboardScope();
+        showSavedHealth(health, RuntimeHealth.saved(settings, "client", healthKey), HomeActivity::clientHealthText);
         worker.execute(() -> {
             boolean available = local ? RuntimeHealth.setupStatus(port) == 200 : connected(connection);
+            RuntimeHealth.remember(settings, "client", healthKey, available ? 200 : 0);
             runOnUiThread(() -> {
-                if (!isDestroyed() && health.isAttachedToWindow()) {
-                    health.setText(available ? R.string.local_server_running : R.string.server_unavailable);
-                }
+                if (!isDestroyed() && health.isAttachedToWindow()) health.setText(clientHealthText(available ? 200 : 0));
             });
         });
     }
@@ -2950,6 +3006,7 @@ public class HomeActivity extends ComponentActivity {
             return;
         }
         refreshHandler.removeCallbacks(refreshVisibleHome);
+        lastRefreshUptime = android.os.SystemClock.uptimeMillis();
         loadingDevices = true;
         LinearLayout grid = entityGrid;
         refresh.setEnabled(false);
@@ -3056,7 +3113,7 @@ public class HomeActivity extends ComponentActivity {
                 if (findServer != null) findServer.setVisibility(reachable ? View.GONE : View.VISIBLE);
                 // Only retry rapidly while the TV panel is visible and disconnected.
                 long delay = updated == null && isTvClient() ? Math.min(5_000, connectionRetryMs)
-                        : updated == null ? connectionRetryMs : 20_000;
+                        : updated == null ? connectionRetryMs : connection.live() ? LIVE_REFRESH_MS : 20_000;
                 connectionRetryMs = updated == null ? Math.min(20_000, connectionRetryMs * 2) : 2_000;
                 if (homeResumed) {
                     if (updated != null && !isQuickHome() && !guideShowing
@@ -4601,6 +4658,8 @@ public class HomeActivity extends ComponentActivity {
 
     @Override protected void onDestroy() {
         if (reportDialog != null) reportDialog.dismiss();
+        refreshHandler.removeCallbacks(lingerExpired);
+        stopDashboardLights();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         proximitySetup.stop();
         if (nfcActions != null) nfcActions.close();

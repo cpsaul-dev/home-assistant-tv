@@ -89,6 +89,78 @@ final class HomeSocket {
         });
     }
 
+    static final String[] REGISTRY_EVENTS = {
+            "entity_registry_updated", "device_registry_updated", "area_registry_updated"};
+
+    interface LiveListener {
+        /** The first full list arrived: {@code live} now holds every entity. */
+        void ready();
+        void changed(java.util.Set<String> entities);
+        void registryChanged();
+        void disconnected();
+    }
+
+    /**
+     * Keeps {@code live} up to date with {@code subscribe_entities} and reports registry changes,
+     * so the dashboard no longer downloads {@code /api/states} or the registries on a timer.
+     */
+    static WebSocket watchEntities(String address, String token, LiveStates live, LiveListener listener)
+            throws JSONException {
+        String auth = new JSONObject().put("type", "auth").put("access_token", token).toString();
+        long session = live.attach();
+        var lost = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable disconnected = () -> {
+            if (!lost.compareAndSet(false, true)) return;
+            live.detach(session);
+            listener.disconnected();
+        };
+        return CLIENT.newWebSocket(new Request.Builder().url(address).build(), new WebSocketListener() {
+            @Override public void onMessage(WebSocket socket, String text) {
+                if (lost.get()) return;
+                try {
+                    var message = new JSONObject(text);
+                    switch (message.optString("type")) {
+                        case "auth_required" -> socket.send(auth);
+                        case "auth_ok" -> {
+                            socket.send(new JSONObject().put("id", 1).put("type", "subscribe_entities").toString());
+                            for (int i = 0; i < REGISTRY_EVENTS.length; i++) {
+                                socket.send(new JSONObject().put("id", i + 2).put("type", "subscribe_events")
+                                        .put("event_type", REGISTRY_EVENTS[i]).toString());
+                            }
+                        }
+                        case "auth_invalid" -> {
+                            socket.cancel();
+                            disconnected.run();
+                        }
+                        case "result" -> {
+                            // Without the entity list there is nothing live to show; registry events are optional.
+                            if (message.optInt("id") == 1 && !message.optBoolean("success")) {
+                                socket.cancel();
+                                disconnected.run();
+                            }
+                        }
+                        case "event" -> {
+                            int id = message.optInt("id");
+                            if (id == 1) {
+                                boolean first = !live.ready();
+                                var changed = live.apply(session, message.optJSONObject("event"));
+                                if (first && live.ready()) listener.ready();
+                                else if (!changed.isEmpty()) listener.changed(changed);
+                            } else if (id >= 2 && id < 2 + REGISTRY_EVENTS.length) {
+                                listener.registryChanged();
+                            }
+                        }
+                        default -> { }
+                    }
+                } catch (JSONException ignored) { }
+            }
+
+            @Override public void onClosed(WebSocket socket, int code, String reason) { disconnected.run(); }
+            @Override public void onClosing(WebSocket socket, int code, String reason) { socket.close(1000, null); }
+            @Override public void onFailure(WebSocket socket, Throwable error, Response response) { disconnected.run(); }
+        });
+    }
+
     static boolean lightChanged(JSONObject event) {
         var data = event == null ? null : event.optJSONObject("data");
         if (data == null || !data.optString("entity_id").startsWith("light.")) return false;

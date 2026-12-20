@@ -15,22 +15,36 @@ final class HomeConnection {
         return UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
+    /** Set by {@link HogarApplication}: where the encrypted access token is kept between starts. */
+    static volatile AccessTokens.Vault accessVault;
+
     static HomeAssistant open(SharedPreferences settings) throws Exception {
-        return connect(settings).shareStates(scope(settings));
+        String scope = scope(settings);
+        return connect(settings, scope).shareStates(scope);
     }
 
-    private static HomeAssistant connect(SharedPreferences settings) throws Exception {
+    private static HomeAssistant.Credential cached(String scope, AccessTokens.Source source) {
+        var vault = accessVault;
+        if (vault == null) vault = new AccessTokens.Vault() {
+            @Override public String read() { return ""; }
+            @Override public void write(String value) { }
+            @Override public void clear() { }
+        };
+        return AccessTokens.cached(scope, vault, source);
+    }
+
+    private static HomeAssistant connect(SharedPreferences settings, String scope) throws Exception {
         String address = settings.getString("url", "");
         String token = new TokenStore(settings).read();
         boolean allowHttp = settings.getBoolean("http", false);
         int clientPort = settings.getInt("oauth_client_port", 0);
         String pairingOrigin = settings.getString("oauth_client_origin", "");
         if (!pairingOrigin.isEmpty()) {
-            return new HomeAssistant(address, new LocalHomeLogin(address, pairingOrigin).refreshable(token), allowHttp);
+            return new HomeAssistant(address, cached(scope, new LocalHomeLogin(address, pairingOrigin).source(token)), allowHttp);
         }
         if (clientPort != 0 && address.matches("http://127\\.0\\.0\\.1:[0-9]{4,5}")) {
             int port = URI.create(address).getPort();
-            return new HomeAssistant(address, new LocalHomeLogin(port).refreshable(token, clientPort), true);
+            return new HomeAssistant(address, cached(scope, new LocalHomeLogin(port).source(token, clientPort)), true);
         }
         return new HomeAssistant(address, token, allowHttp);
     }

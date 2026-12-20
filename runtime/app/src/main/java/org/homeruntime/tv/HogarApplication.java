@@ -7,6 +7,7 @@ public final class HogarApplication extends Application {
     @Override public void onCreate() {
         super.onCreate();
         TechnicalReports.init(this);
+        HomeConnection.accessVault = AccessTokens.vault(getSharedPreferences("access_token", MODE_PRIVATE));
         var p=RingWatch.settings(this);
         if ("fcm".equals(HomePush.mode(p))) {
             try { FirebaseAlerts.initialize(this,p.getString(HomePush.OPTIONS,"")); }

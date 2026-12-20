@@ -53,6 +53,8 @@ final class HomeAssistant {
     private static final class SharedStates {
         JSONArray states;
         long fetchedAt;
+        /** Fed by the dashboard's live subscription; while it is ready no download is needed. */
+        final LiveStates live = new LiveStates();
     }
     private static final java.util.concurrent.ConcurrentHashMap<String, SharedStates> SHARED_STATES =
             new java.util.concurrent.ConcurrentHashMap<>();
@@ -80,6 +82,8 @@ final class HomeAssistant {
      */
     JSONArray states(long maxAgeMs) throws IOException, org.json.JSONException {
         var shared = ownStates;
+        var current = shared.live.states();
+        if (current != null) return current;
         synchronized (shared) {
             long now = statesClock.getAsLong();
             if (shared.states != null && maxAgeMs > 0 && now - shared.fetchedAt < maxAgeMs) return shared.states;
@@ -636,6 +640,11 @@ final class HomeAssistant {
     private JSONArray registryEntities = new JSONArray();
     private JSONArray registryDevices = new JSONArray();
     private long registryNextCheck;
+    /** Set by a registry event; the next snapshot reads the registries again. */
+    private volatile boolean registryChanged;
+    /** With a live subscription registry events tell us about changes; this is only a safety net. */
+    static final long REGISTRY_LIVE_CHECK_MS = 24 * 60 * 60 * 1000L;
+    static final long REGISTRY_POLL_MS = 15_000;
     private volatile RoomRegistry roomRegistry = RoomRegistry.EMPTY;
 
     RoomRegistry roomRegistry() {
@@ -675,20 +684,27 @@ final class HomeAssistant {
             roomRegistry = roomRegistry.withAdditionalHidden(partial.hidden());
             throw failure;
         } finally {
-            registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + registryInterval();
         }
         return roomRegistry;
     }
 
     private synchronized void refreshRegistryIfNeeded() {
-        if (android.os.SystemClock.elapsedRealtime() >= registryNextCheck) {
-            registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
+        boolean due = android.os.SystemClock.elapsedRealtime() >= registryNextCheck;
+        // A registry event only arrives while the live socket is open; without it, keep polling.
+        if (due || registryChanged || (!live() && registryNextCheck - android.os.SystemClock.elapsedRealtime() > REGISTRY_POLL_MS)) {
+            registryChanged = false;
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + registryInterval();
             try {
                 refreshRooms();
             } catch (IOException | org.json.JSONException ignored) {
                 // Keep the most recent metadata if the server is temporarily unreachable.
             }
         }
+    }
+
+    private long registryInterval() {
+        return live() ? REGISTRY_LIVE_CHECK_MS : REGISTRY_POLL_MS;
     }
 
     private final java.util.Map<String, java.util.List<String>> kettleEntityIds =
@@ -1178,6 +1194,29 @@ final class HomeAssistant {
             }
         }
         return 0;
+    }
+
+    /** Subscribes to every entity and to registry changes; see {@link HomeSocket#watchEntities}. */
+    okhttp3.WebSocket watchLive(java.util.function.BooleanSupplier visible, HomeSocket.LiveListener listener)
+            throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        if (!visible.getAsBoolean()) return null;
+        var live = ownStates.live;
+        return HomeSocket.watchEntities(server.resolve("/api/websocket").toString(), token, live,
+                new HomeSocket.LiveListener() {
+                    @Override public void ready() { listener.ready(); }
+                    @Override public void changed(java.util.Set<String> entities) { listener.changed(entities); }
+                    @Override public void registryChanged() {
+                        registryChanged = true;
+                        listener.registryChanged();
+                    }
+                    @Override public void disconnected() { listener.disconnected(); }
+                });
+    }
+
+    boolean live() {
+        return ownStates.live.ready();
     }
 
     okhttp3.WebSocket watchLights(java.util.function.BooleanSupplier visible, Runnable ready, Runnable changed, Runnable disconnected) throws IOException, org.json.JSONException {
