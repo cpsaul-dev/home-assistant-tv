@@ -1414,6 +1414,51 @@ final class HomeAssistant {
                 .put("brightness_pct", value).toString());
     }
 
+    /** Live MJPEG from Home Assistant. The caller closes the connection to stop it. */
+    HttpURLConnection cameraStream(String entityId) throws IOException {
+        if (!isCamera(entityId)) throw new IllegalArgumentException("Invalid camera entity");
+        var connection = (HttpURLConnection) server.resolve("/api/camera_proxy_stream/" + entityId).toURL().openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(5000);
+        connection.setReadTimeout(20000);
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        connection.setRequestProperty("Authorization", "Bearer " + token);
+        int status = connection.getResponseCode();
+        if (status < 200 || status >= 300) {
+            connection.disconnect();
+            throw new HttpStatus(status);
+        }
+        return connection;
+    }
+
+    record HistoryPoint(long time, String state) {}
+
+    /** State changes of one entity since {@code since}, oldest first. */
+    java.util.List<HistoryPoint> history(String entityId, java.time.Instant since) throws IOException, org.json.JSONException {
+        if (!entityId.matches("[a-z0-9_]+\\.[a-z0-9_]+")) throw new IllegalArgumentException("Invalid entity");
+        String path = "/api/history/period/" + since.toString() + "?filter_entity_id=" + entityId
+                + "&minimal_response&no_attributes&significant_changes_only";
+        return parseHistory(new JSONArray(request(path, null, 8 * 1024 * 1024)));
+    }
+
+    static java.util.List<HistoryPoint> parseHistory(JSONArray answer) {
+        var points = new java.util.ArrayList<HistoryPoint>();
+        var series = answer.optJSONArray(0);
+        for (int i = 0; series != null && i < series.length(); i++) {
+            var item = series.optJSONObject(i);
+            if (item == null) continue;
+            String when = item.optString("last_changed", item.optString("last_updated", ""));
+            try {
+                points.add(new HistoryPoint(java.time.OffsetDateTime.parse(when).toInstant().toEpochMilli(),
+                        item.optString("state", "")));
+            } catch (java.time.format.DateTimeParseException skipped) {
+                // A point without a time cannot be drawn.
+            }
+        }
+        return points;
+    }
+
     record AutomationEntity(String id, String label, String state, String configId, boolean canOpen) {}
 
     java.util.List<AutomationEntity> automationCatalog() throws IOException, org.json.JSONException {
