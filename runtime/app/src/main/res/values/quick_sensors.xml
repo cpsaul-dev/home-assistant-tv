@@ -1,5 +1,5 @@
 <resources>
-    <string name="quick_sensors">Home screen sensors</string>
+    <string name="quick_sensors">Panel sensors</string>
     <string name="quick_sensors_hint">Choose which sensors to show in the TV shortcut.</string>
     <string name="quick_sensors_empty">No sensors available right now.</string>
     <string name="quick_sensors_clear">Clear selection</string>

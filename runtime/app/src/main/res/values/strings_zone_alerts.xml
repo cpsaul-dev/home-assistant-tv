@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="zone_alert_settings">Location automations</string>
+    <string name="zone_alert_settings">Arriving and leaving home</string>
     <string name="zone_alert_active">Hogar tells Home Assistant when you enter or leave the Home zone.</string>
     <string name="zone_alert_explanation">Enable to let Hogar share Home zone arrivals and departures with your automations.</string>
     <string name="zone_alert_permissions">Allow precise location all the time and notifications in Android settings.</string>

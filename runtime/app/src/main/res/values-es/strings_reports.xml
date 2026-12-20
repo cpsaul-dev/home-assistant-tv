@@ -1,5 +1,5 @@
 <resources>
-    <string name="sentry_privacy">Privacidad</string>
+    <string name="sentry_privacy">Informes de errores</string>
     <string name="sentry_title">¿Compartir errores técnicos?</string>
     <string name="sentry_help">Con tu permiso, Sentry recibe el tipo de error, un identificador aleatorio por informe, la gravedad, la versión y la plataforma de la app y el nivel de Android para ayudarnos a corregir fallos. La conexión revela tu IP. No enviamos registros ni datos de tu vivienda. Puedes cambiarlo en Privacidad.</string>
     <string name="sentry_share">Compartir</string>
