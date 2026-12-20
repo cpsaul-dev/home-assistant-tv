@@ -24,6 +24,70 @@ if casa_reports.is_file():
 import ifaddr
 import psutil
 
+
+def _padded_b64decode(data, *args, **kwargs):
+    """urlsafe_b64decode that accepts keys sent without '=' padding."""
+    import base64
+    if isinstance(data, str):
+        data = data.encode("ascii")
+    return base64.urlsafe_b64decode(data + b"=" * (-len(data) % 4), *args, **kwargs)
+
+
+async def _no_dhcp_init():
+    """Android gives apps no raw or netlink sockets, so DHCP watching cannot work here."""
+
+
+async def _no_dhcp_start(*_args, **_kwargs):
+    return lambda: None
+
+
+def _patch_firebase(module):
+    # Ring's push client decodes crypto-key and salt without padding, gets "Incorrect padding"
+    # and shuts down for good, so doorbell and motion events stop arriving.
+    module.urlsafe_b64decode = _padded_b64decode
+
+
+def _patch_dhcp(module):
+    # Without this, scapy's netlink bind fails with PermissionError on every start.
+    module.async_init = _no_dhcp_init
+    module.async_start = _no_dhcp_start
+
+
+class _AndroidPatches:
+    """Adjusts a few third-party modules right after they are imported, without importing them early."""
+
+    PATCHES = {
+        "firebase_messaging.fcmpushclient": _patch_firebase,
+        "aiodhcpwatcher": _patch_dhcp,
+    }
+
+    def find_spec(self, name, path=None, target=None):
+        patch = self.PATCHES.get(name)
+        if patch is None:
+            return None
+        import importlib.machinery
+        spec = importlib.machinery.PathFinder.find_spec(name, path)
+        if spec is None or spec.loader is None or not hasattr(spec.loader, "exec_module"):
+            return spec
+        loader = spec.loader
+
+        class Loader:
+            def create_module(self, spec):
+                return loader.create_module(spec)
+
+            def exec_module(self, module):
+                loader.exec_module(module)
+                try:
+                    patch(module)
+                except Exception:  # A changed library must never stop Home Assistant.
+                    print("CASA_PATCH_SKIPPED " + name, flush=True)
+
+        spec.loader = Loader()
+        return spec
+
+
+sys.meta_path.insert(0, _AndroidPatches())
+
 CORE_NETWORK_SNAPSHOT = Path("/casa-core-network/interfaces.json")
 InterfaceAddress = namedtuple("snicaddr", "family address netmask broadcast ptp")
 
