@@ -161,8 +161,8 @@ final class MatterRuntime {
         if (closed) return null;
         var all = new ArrayList<>(command);
         all.addAll(options);
-        child = new ProcessBuilder(all).directory(directory).redirectErrorStream(true)
-                .redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start();
+        child = ChildProcesses.track(new ProcessBuilder(all).directory(directory).redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start());
         return child;
     }
 
@@ -182,6 +182,10 @@ final class MatterRuntime {
         } catch (IOException error) {
             return false;
         }
+    }
+
+    synchronized boolean isClosed() {
+        return closed;
     }
 
     synchronized void close() {

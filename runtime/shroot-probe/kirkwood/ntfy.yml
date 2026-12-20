@@ -4,3 +4,5 @@ listen-unix-mode: 0600
 web-root: disable
 cache-duration: "0h"
 log-level: warn
+# Alerts with photo, links and four buttons can exceed ntfy's default 4K. Only Home Assistant reads this bus.
+message-size-limit: "32k"

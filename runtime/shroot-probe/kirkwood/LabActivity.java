@@ -83,10 +83,11 @@ public final class LabActivity extends Activity {
         super.onCreate(state);
         TechnicalReports.init(this);
         showControls();
-        String camera = getIntent().getStringExtra("open_camera");
+        // Only Hogar, signed with the same key, may open the Home Assistant panel directly.
+        String camera = trustedHome() ? getIntent().getStringExtra("open_camera") : null;
         if (camera != null && camera.matches("camera\\.[a-z0-9_]+")) {
             openHome("/?more-info-entity-id=" + camera);
-        } else if (getIntent().getBooleanExtra("open_configured", false)) {
+        } else if (trustedHome() && getIntent().getBooleanExtra("open_configured", false)) {
             openHome("/");
         } else if (TechnicalReports.needsConsent()
                 && (Intent.ACTION_MAIN.equals(getIntent().getAction()) || getIntent().getBooleanExtra("pair_home", false))) {
@@ -142,10 +143,8 @@ public final class LabActivity extends Activity {
         var alerts = horizontal ? tileRow(panel, true, 12) : primary;
         tile(alerts,horizontal,R.string.ntfy,NtfyRuntime.enabled(this) ? R.string.configured : R.string.not_configured,this::notifications);
         privacyTile = tile(alerts, horizontal, R.string.sentry_privacy, reportStatus(), () -> reportPrivacy(false));
-        String caller = getCallingPackage();
-        if ("org.homeruntime.tv".equals(caller) && getIntent().getBooleanExtra("pair_home", false)
-                && getPackageManager().checkSignatures(getPackageName(), caller)
-                == android.content.pm.PackageManager.SIGNATURE_MATCH) {
+        tile(alerts, horizontal, R.string.backup, R.string.backup_hint, this::backupMenu);
+        if (trustedHome() && getIntent().getBooleanExtra("pair_home", false)) {
             var link = tileRow(panel, horizontal, 12);
             tile(link, horizontal, R.string.link_home, R.string.link_home_hint, this::returnToHome);
         }
@@ -170,6 +169,14 @@ public final class LabActivity extends Activity {
         setTileLabel(matterTile, R.string.matter_server, R.string.checking, 0xffc28a24);
         setContentView(scroll);
         serverTile.requestFocus();
+    }
+
+    /** True when this screen was opened for a result by Hogar signed with the same key. */
+    private boolean trustedHome() {
+        String caller = getCallingPackage();
+        return "org.homeruntime.tv".equals(caller)
+                && getPackageManager().checkSignatures(getPackageName(), caller)
+                == android.content.pm.PackageManager.SIGNATURE_MATCH;
     }
 
     private String versionName() {
@@ -356,6 +363,12 @@ public final class LabActivity extends Activity {
 
     @Override protected void onActivityResult(int code,int result,Intent intent) {
         super.onActivityResult(code,result,intent);
+        if (code==EXPORT_REQUEST || code==RESTORE_REQUEST) {
+            if (result!=RESULT_OK || intent==null || intent.getData()==null) return;
+            if (code==EXPORT_REQUEST) exportBackup(intent.getData(), null);
+            else restoreBackup(intent.getData());
+            return;
+        }
         if ((code!=971 && code!=972) || result!=RESULT_OK || intent==null || intent.getData()==null) return;
         worker.execute(() -> {
             try (var stream=getContentResolver().openInputStream(intent.getData())) {
@@ -455,6 +468,125 @@ public final class LabActivity extends Activity {
     private void saveConsent(boolean enabled) {
         TechnicalReports.setEnabled(enabled);
         setTileLabel(privacyTile, R.string.sentry_privacy, reportStatus());
+    }
+
+    private static final int RESTORE_REQUEST = 973;
+    private static final int EXPORT_REQUEST = 974;
+
+    private void backupMenu() {
+        showMenu(R.string.backup, getText(R.string.backup_help), null,
+                new MenuAction(R.string.backup_export, this::chooseExport),
+                new MenuAction(R.string.backup_restore, this::chooseRestore),
+                new MenuAction(android.R.string.cancel, null));
+    }
+
+    private void chooseExport() {
+        String name = "casa-server-copia-" + java.time.LocalDateTime.now().withNano(0).toString().replace(':', '-') + ".tar.gz";
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("application/gzip").putExtra(Intent.EXTRA_TITLE, name), EXPORT_REQUEST);
+        } catch (android.content.ActivityNotFoundException missing) {
+            exportBackup(null, name);
+        }
+    }
+
+    private void chooseRestore() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType("*/*"), RESTORE_REQUEST);
+        } catch (android.content.ActivityNotFoundException missing) {
+            Toast.makeText(this, R.string.backup_no_picker, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Stops the service for a copy without changing whether it should run after a reboot. */
+    private boolean pauseServer() {
+        boolean wanted = getSharedPreferences(CoreLab.SETTINGS, MODE_PRIVATE).getBoolean(CoreLab.KEEP_RUNNING, false);
+        serviceTransition++;
+        restartPending = false;
+        stopService(new Intent(this, CoreLab.class));
+        return wanted;
+    }
+
+    /** Waits until no Home Assistant, Matter or tunnel process is left, so the files are not changing. */
+    private static void awaitServerStopped() throws IOException, InterruptedException {
+        ChildProcesses.stopAll(240_000);
+        Thread.sleep(1000);
+        if (!ChildProcesses.stopAll(10_000)) throw new IOException("Server still running");
+    }
+
+    private void exportBackup(Uri chosen, String name) {
+        var progress = showMenu(R.string.backup, getText(R.string.backup_working), null);
+        progress.setCancelable(false);
+        boolean wanted = pauseServer();
+        worker.execute(() -> {
+            Uri target = chosen;
+            int files = -1;
+            try {
+                awaitServerStopped();
+                var resolver = getContentResolver();
+                if (target == null) {
+                    var values = new android.content.ContentValues();
+                    values.put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name);
+                    values.put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/gzip");
+                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 1);
+                    target = resolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                    if (target == null) throw new IOException("Downloads unavailable");
+                }
+                try (var out = resolver.openOutputStream(target, "wt")) {
+                    if (out == null) throw new IOException("Destination unavailable");
+                    files = ServerBackup.export(getFilesDir(), CoreLab.configDirectoryName(getFilesDir()), versionName(), out);
+                }
+                if (chosen == null) {
+                    var values = new android.content.ContentValues();
+                    values.put(android.provider.MediaStore.Downloads.IS_PENDING, 0);
+                    resolver.update(target, values, null, null);
+                }
+            } catch (IOException | InterruptedException | RuntimeException error) {
+                files = -1;
+                if (chosen == null && target != null) {
+                    try { getContentResolver().delete(target, null, null); } catch (RuntimeException ignored) { }
+                }
+            }
+            int written = files;
+            ui.post(() -> {
+                progress.dismiss();
+                if (isDestroyed()) return;
+                Toast.makeText(this, written >= 0 ? getString(R.string.backup_saved, written)
+                        : getString(R.string.backup_failed), Toast.LENGTH_LONG).show();
+                if (wanted) startServer();
+            });
+        });
+    }
+
+    private void restoreBackup(Uri source) {
+        var progress = showMenu(R.string.backup, getText(R.string.backup_restoring), null);
+        progress.setCancelable(false);
+        boolean wanted = pauseServer();
+        worker.execute(() -> {
+            boolean restored = false;
+            try {
+                awaitServerStopped();
+                var root = getFilesDir();
+                String staged;
+                try (var input = getContentResolver().openInputStream(source)) {
+                    if (input == null) throw new IOException("Copy unavailable");
+                    staged = ServerBackup.unpack(root, input);
+                }
+                ServerBackup.activate(root, staged, CoreLab.configDirectoryName(root));
+                restored = true;
+            } catch (IOException | InterruptedException | RuntimeException error) {
+                ServerBackup.discardStaging(getFilesDir());
+            }
+            boolean done = restored;
+            ui.post(() -> {
+                progress.dismiss();
+                if (isDestroyed()) return;
+                Toast.makeText(this, done ? R.string.backup_restored : R.string.backup_restore_failed,
+                        Toast.LENGTH_LONG).show();
+                if (done || wanted) startServer();
+            });
+        });
     }
 
     private void saveDiagnostics() {

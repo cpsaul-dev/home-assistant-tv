@@ -100,6 +100,15 @@ before applying any key change to a real installation. A disposable-key
 build confirmed that the fixture can be signed with a lineage, uses an
 APK Signature Scheme v3 signature, and disables the debuggable flag.
 
+Release builds also check the result. The script fails when the APK is
+debuggable, when `CASA_RELEASE_CERT_SHA256` is set and the APK is signed with
+another certificate, and when `CASA_PREVIOUS_APK` is set and the new APK lacks
+an asset that the previous release had, such as `assets/cloudflared`. A
+`casa-server.apk` or `casa-server-update.apk` is never signed with the debug
+key unless `CASA_ALLOW_DEBUG_KEY=1` is set. Each build writes
+`<output>.inputs.sha256` with the digest of every packaged file, for comparing
+releases.
+
 ## Casa Server on Google TV
 
 The server APK has its own icon and manages Home Assistant, Matter, and
@@ -171,7 +180,13 @@ local Matter WebSocket before launching Core. If Matter cannot start,
 Core still starts, reports the transport failure in the runtime log
 and can retry from its integrations. The Matter endpoint is unchanged.
 
-Keep a verified external backup before installing an update. A normal
+Keep a verified external backup before installing an update. In Casa Server,
+**Backup › Export backup** stops the server and saves the Home Assistant
+configuration and the Matter fabric (`matter-lab-data`) as a `.tar.gz`, without
+Home Assistant's own `config/backups`. **Restore backup** checks the whole file
+before changing anything, keeps the replaced folders as `*.before-restore` and
+starts the server. The file holds credentials and Matter keys: store it away
+from the device. A normal
 in-place update preserves app data. Uninstalling or clearing app data
 requires restoring the Home Assistant configuration and Matter fabric
 before the same devices can be used again.

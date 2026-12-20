@@ -924,3 +924,12 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - En modo edición, la barra inferior es compacta: texto de ayuda y botón dorado «✓ Listo» que se distingue del resto (sustituye a «Terminar edición»).
 - Categorías propias: en modo edición, «＋ Nueva» crea una categoría con nombre y dispositivos; tocar una categoría propia permite renombrarla, cambiar sus dispositivos o eliminarla (doble toque). Las categorías de serie se editan/ocultan desde su editor.
 - Ajustes › «Permisos del móvil»: muestra pasos, ubicación y notificaciones con su estado y abre el permiso del sistema; los disparadores de automatizaciones piden el permiso que falta.
+
+## Casa Server 0.2.26 · Auditoría: copia manual, reintentos limitados y firma
+
+- Copia de seguridad: en Casa Server, **Copia de seguridad › Exportar copia** detiene el servidor, guarda un `.tar.gz` con la configuración de Home Assistant y `matter-lab-data` (sin `config/backups`) y vuelve a arrancarlo si estaba en marcha. **Restaurar copia** lo comprueba antes de tocar nada, deja las carpetas anteriores como `*.before-restore` e inicia el servidor. Probar: exportar, cambiar algo en HA, restaurar y ver que vuelve el estado de la copia y que un dispositivo Matter responde sin volver a emparejarlo. Con un archivo cualquiera, Restaurar dice que no es una copia válida y no cambia nada.
+- Reintentos limitados: Core, Matter, el túnel y ntfy prueban 10 veces seguidas con espera creciente (unos 13 a 20 minutos) y después se paran y lo anotan (`*_retries_exhausted` en el diagnóstico). Un arranque que falla antes de Core se repite 3 veces como máximo. Probar: reiniciar el Streamer con el router apagado y encenderlo a los 3 minutos: vuelven HA, Matter y el túnel (`connector_registered`) sin tocar nada.
+- Reinicio sin solapes: reiniciar desde Casa Server 10 veces seguidas y comprobar con `ps` que nunca hay dos Home Assistant ni dos Matter a la vez.
+- Registros: `lab.log` y `lab-matter.log` no pasan de 8 MB (se guarda el final en `*.previous`).
+- Avisos: un aviso con foto, enlace y cuatro botones con `uri` llega por `channel: ntfy` (límite de ntfy subido a 32 KB).
+- Publicación: compilar con `HOMERUNTIME_RELEASE_*`, `CASA_RELEASE_CERT_SHA256=<huella de producción>` y `CASA_PREVIOUS_APK=<APK de la versión anterior>`. El script falla si la APK es depurable, si no está firmada con ese certificado o si le falta alguna pieza que tenía la anterior (por ejemplo `assets/cloudflared`). Guarda junto a la APK `*.inputs.sha256` con la huella de cada pieza.

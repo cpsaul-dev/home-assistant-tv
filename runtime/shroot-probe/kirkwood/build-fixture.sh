@@ -127,6 +127,15 @@ if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
                   --v1-signing-enabled false --v2-signing-enabled false)
     fi
 else
+    # A debug-signed Casa Server cannot update a real installation, and it is debuggable:
+    # never produce one under a release file name by accident.
+    case "$(basename "$output")" in
+        casa-server.apk|casa-server-update.apk)
+            if [[ "${CASA_ALLOW_DEBUG_KEY:-0}" != 1 ]]; then
+                echo "Refusing to sign $(basename "$output") with the debug key: set HOMERUNTIME_RELEASE_* (or CASA_ALLOW_DEBUG_KEY=1 for a test build)." >&2
+                exit 3
+            fi ;;
+    esac
     signing=(--ks "$HOME/.android/debug.keystore" --ks-pass pass:android)
 fi
 
@@ -136,3 +145,38 @@ zip -q -0 unsigned.apk "${files[@]}"
 rm unsigned.apk
 "$tools/apksigner" sign "${signing[@]}" --out "$output" aligned.apk
 "$tools/apksigner" verify "$output"
+
+if [[ -n "${HOMERUNTIME_RELEASE_KEYSTORE:-}" ]]; then
+    # Release checks: not debuggable, and signed with the production certificate when it is pinned.
+    if "$tools/aapt2" dump badging "$output" | grep -q "application-debuggable"; then
+        echo "Release APK is debuggable" >&2
+        rm -f "$output" "$output.idsig"
+        exit 4
+    fi
+    certificate=$("$tools/apksigner" verify --print-certs "$output" \
+        | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -n 1)
+    echo "Signing certificate SHA-256: $certificate"
+    if [[ -n "${CASA_RELEASE_CERT_SHA256:-}" ]] \
+            && [[ "$(tr 'A-F' 'a-f' <<<"${CASA_RELEASE_CERT_SHA256//:/}")" != "$certificate" ]]; then
+        echo "APK is not signed with the expected release certificate" >&2
+        rm -f "$output" "$output.idsig"
+        exit 5
+    fi
+fi
+
+if [[ -n "${CASA_PREVIOUS_APK:-}" ]]; then
+    # An update must keep every runtime piece of the previous release (tunnel, Matter libraries, Dreame...).
+    # The first-install images may be left out of an update built with --reuse-restored.
+    missing=$(comm -23 \
+        <(unzip -Z1 "$CASA_PREVIOUS_APK" | grep '^assets/' | grep -vE '^assets/(core\.tar\.gz|prepared-library\.tar\.gz|portable-backup\.tar\.zst|matter-backup\.tar\.zst)$' | sort) \
+        <(unzip -Z1 "$output" | grep '^assets/' | sort))
+    if [[ -n "$missing" ]]; then
+        echo "These files of the previous release are missing from the new APK:" >&2
+        echo "$missing" >&2
+        rm -f "$output" "$output.idsig"
+        exit 6
+    fi
+fi
+
+# Record what went into this APK, so the next release can be compared with it.
+(cd "$scratch" && shasum -a 256 "${files[@]}") > "$output.inputs.sha256"
