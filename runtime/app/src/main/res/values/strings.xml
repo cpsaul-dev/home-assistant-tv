@@ -195,7 +195,7 @@
     <string name="ha_invalid_url">Use an HTTPS URL to connect to Home Assistant.</string>
     <string name="home_automations">Automations</string>
     <string name="home_automation_run">Run automation</string>
-    <string name="home_location">Location when unlocking</string>
+    <string name="home_location">Check that you are home</string>
     <string name="home_location_enable">Allow location</string>
     <string name="home_location_disable">Stop using location</string>
     <string name="home_location_explanation">When opening a door, Home checks your network location against your home zone. Precise location is optional. If uncertain, slide before authenticating.</string>
@@ -426,4 +426,15 @@
     <string name="step_numbered">%1$d. %2$s</string>
     <string name="settings_my_devices">My devices</string>
     <string name="home_more_options">More options</string>
+    <string name="settings_permissions">Phone permissions</string>
+    <string name="permissions_intro">What this phone can tell Home Assistant to run automations.</string>
+    <string name="permission_row">%1$s · %2$s</string>
+    <string name="permission_on">On</string>
+    <string name="permission_off">Off</string>
+    <string name="permission_zone_help">Uses location all the time. Fires «Arrive home» and «Leave home» in your automations.</string>
+    <string name="permission_location_help">Checks your location when you open a door or read an NFC tag. Without it, you swipe to confirm.</string>
+    <string name="permission_motion">Physical activity</string>
+    <string name="permission_motion_help">Detects steps at home to notify you as you approach the door.</string>
+    <string name="permission_bluetooth">Nearby Bluetooth</string>
+    <string name="permission_bluetooth_help">Detects when you are near the door and fires Bluetooth triggers.</string>
 </resources>

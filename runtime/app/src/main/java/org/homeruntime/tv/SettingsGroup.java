@@ -4,6 +4,7 @@ enum SettingsGroup {
     DASHBOARD(R.string.settings_dashboard),
     DEVICES(R.string.settings_devices),
     ALERTS(R.string.settings_alerts),
+    PERMISSIONS(R.string.settings_permissions),
     SERVER(R.string.settings_server),
     HELP(R.string.settings_help);
 
@@ -14,6 +15,6 @@ enum SettingsGroup {
     }
 
     boolean visible(boolean tv) {
-        return this != ALERTS || !tv;
+        return this != ALERTS && this != PERMISSIONS || !tv;
     }
 }

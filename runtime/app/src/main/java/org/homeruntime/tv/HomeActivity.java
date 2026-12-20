@@ -1314,6 +1314,10 @@ public class HomeActivity extends ComponentActivity {
                 }
                 items.put(R.string.ventilation_reminders, this::showVentilation);
             }
+            case PERMISSIONS -> {
+                showPhonePermissions(back);
+                return;
+            }
             case SERVER -> {
                 if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
                 items.put(R.string.configure, next -> {
@@ -4044,10 +4048,6 @@ public class HomeActivity extends ComponentActivity {
                 panel.compactAction(choices, R.string.door_proximity_title, view ->
                         proximitySetup.show(device, scope, () -> showCardQuickSettings(device, title)));
             }
-            if (canOpen && !isTvClient()) {
-                panel.compactAction(choices, R.string.home_location, view ->
-                        showHomeLocation(() -> showCardQuickSettings(device, title)));
-            }
         };
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -4502,6 +4502,94 @@ public class HomeActivity extends ComponentActivity {
         });
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    /**
+     * Phone permissions that let Hogar tell Home Assistant about this phone and fire automations.
+     * The only place to review them; automations request what they need when a trigger is chosen.
+     */
+    private void showPhonePermissions(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showPhonePermissions(back);
+        var panel = new NordicPanel(this, R.string.settings_permissions, true);
+        panel.status().setText(R.string.permissions_intro);
+        Button focus = null;
+        if (isPhoneClient()) {
+            focus = permissionRow(panel, R.string.zone_alert_settings, R.string.permission_zone_help,
+                    HomeZoneAlerts.enabled(this) && HomeZoneAlerts.permitted(this), view -> showHomeZoneAlerts(self));
+        }
+        var location = permissionRow(panel, R.string.home_location, R.string.permission_location_help,
+                settings.getBoolean("use_home_location", false)
+                        && checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+                view -> showHomeLocation(self));
+        if (focus == null) focus = location;
+        if (isPhoneClient() && DoorProximity.supported(this)) {
+            permissionRow(panel, R.string.permission_motion, R.string.permission_motion_help,
+                    DoorMotion.allowed(this), view -> showDoorMotionPermission(self));
+            permissionRow(panel, R.string.permission_bluetooth, R.string.permission_bluetooth_help,
+                    DoorProximity.scanPermission(this), view -> openAppPermissions());
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        focus.requestFocus();
+    }
+
+    private Button permissionRow(NordicPanel panel, int title, int help, boolean active,
+                                 View.OnClickListener open) {
+        var button = panel.action(title, open);
+        button.setText(getString(R.string.permission_row, getString(title),
+                getString(active ? R.string.permission_on : R.string.permission_off)));
+        panel.status().setText(help);
+        return button;
+    }
+
+    private void openAppPermissions() {
+        try {
+            startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException ignored) {
+            // Every Android phone has the app details page.
+        }
+    }
+
+    /**
+     * Called when an automation picks «arrive / leave home»: turns location reporting on in place,
+     * or explains which Android permission is missing, without leaving the automation form.
+     */
+    void ensureHomeZoneReporting() {
+        if (!isPhoneClient() || HomeZoneAlerts.enabled(this) && HomeZoneAlerts.register(this)) return;
+        if (!HomeZoneAlerts.permitted(this)) {
+            var dialog = new android.app.Dialog(this);
+            var panel = new NordicPanel(this, R.string.zone_alert_settings, true);
+            panel.status().setText(R.string.zone_alert_explanation);
+            panel.status().setText(R.string.zone_alert_permissions);
+            panel.primaryAction(R.string.door_proximity_settings, view -> {
+                dialog.dismiss();
+                openAppPermissions();
+            });
+            panel.action(R.string.close, view -> dialog.dismiss());
+            panel.showCompactDialog(dialog);
+            return;
+        }
+        var connection = assistant;
+        if (connection == null) return;
+        var scope = dashboardScope();
+        worker.execute(() -> {
+            HomeAssistant.HomeZone zone = null;
+            try {
+                zone = connection.homeZone();
+            } catch (java.io.IOException | org.json.JSONException unavailable) {
+                // Reported below; the trigger stays in the form.
+            }
+            var home = zone;
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                boolean enabled = home != null && connection == assistant && scope.equals(dashboardScope())
+                        && HomeZoneAlerts.enable(this, scope, home);
+                android.widget.Toast.makeText(this, enabled ? R.string.zone_alert_active
+                        : R.string.zone_alert_unavailable, android.widget.Toast.LENGTH_LONG).show();
+            });
+        });
     }
 
     void showHomeZoneAlerts(Runnable back) {
