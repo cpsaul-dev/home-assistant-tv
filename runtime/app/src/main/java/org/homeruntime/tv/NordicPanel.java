@@ -895,7 +895,7 @@ final class NordicPanel {
             tile.setTag(R.id.home_tile_unavailable_style, unavailable);
         }
         boolean alarm = HomeAssistant.isAlarm(device.id());
-        tile.setActivated((light || device.outlet()) && "on".equals(device.state())
+        setTileActivated(tile, (light || device.outlet()) && "on".equals(device.state())
                 || alarm && AlarmPanel.active(device.state()));
         if (kettle) type = R.string.kettle_title;
         if (robot) type = R.string.robot_title;
@@ -1367,20 +1367,50 @@ final class NordicPanel {
     }
 
     private RippleDrawable deviceTileBackground(boolean unavailable) {
-        var background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_activated, android.R.attr.state_focused},
-                shape(quickHome ? 0xffffe0ac : 0xff70491e));
-        background.addState(new int[]{android.R.attr.state_focused},
-                shape(quickHome ? 0xfff5f5f5 : INK_BLUE));
-        background.addState(new int[]{android.R.attr.state_activated},
-                shape(quickHome ? 0xff5d452b : 0xffffe0ac));
         int resting = unavailable ? (quickHome ? 0xff414c60 : 0xffd5deeb)
                 : (quickHome ? 0x18ffffff : HomeVisual.LIGHT_CONTROL_SURFACE);
-        background.addState(new int[0], shape(resting));
-        // A light switching on or off blends into its new colour instead of flashing.
-        background.setEnterFadeDuration(160);
-        background.setExitFadeDuration(160);
-        return new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null);
+        // One shape whose colour follows the tile's state. A StateListDrawable cross-fade drew the
+        // old and new shapes half transparent at the same time, so the tile seemed to vanish for a
+        // moment whenever a light switched; the switch is now animated in setTileActivated.
+        var fill = shape(resting);
+        fill.setColor(new ColorStateList(new int[][]{
+                {android.R.attr.state_activated, android.R.attr.state_focused},
+                {android.R.attr.state_focused},
+                {android.R.attr.state_activated},
+                {}},
+                new int[]{quickHome ? 0xffffe0ac : 0xff70491e, quickHome ? 0xfff5f5f5 : INK_BLUE,
+                        quickHome ? 0xff5d452b : 0xffffe0ac, resting}));
+        return new RippleDrawable(ColorStateList.valueOf(0x33416191), fill, null);
+    }
+
+    /** Switches a tile on or off, blending its colour so it never flashes or turns see-through. */
+    private static void setTileActivated(View tile, boolean activated) {
+        if (tile.isActivated() == activated) return;
+        GradientDrawable fill = tile.getBackground() instanceof RippleDrawable ripple
+                && ripple.getNumberOfLayers() > 0 && ripple.getDrawable(0) instanceof GradientDrawable shape ? shape : null;
+        ColorStateList colors = fill == null ? null : fill.getColor();
+        if (tile.getTag(R.id.home_tile_color_animation) instanceof android.animation.ValueAnimator running) {
+            running.cancel();
+        }
+        if (colors == null || !tile.isAttachedToWindow() || !tile.isShown()) {
+            tile.setActivated(activated);
+            return;
+        }
+        int from = colors.getColorForState(tile.getDrawableState(), colors.getDefaultColor());
+        tile.setActivated(activated);
+        int to = colors.getColorForState(tile.getDrawableState(), colors.getDefaultColor());
+        if (from == to) return;
+        var animation = android.animation.ValueAnimator.ofArgb(from, to);
+        animation.setDuration(160);
+        animation.addUpdateListener(update -> fill.setColor((int) update.getAnimatedValue()));
+        animation.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(android.animation.Animator ended) {
+                fill.setColor(colors);
+                tile.setTag(R.id.home_tile_color_animation, null);
+            }
+        });
+        tile.setTag(R.id.home_tile_color_animation, animation);
+        animation.start();
     }
 
     private RippleDrawable buttonBackground() {

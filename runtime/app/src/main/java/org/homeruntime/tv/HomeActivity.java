@@ -3375,6 +3375,7 @@ public class HomeActivity extends ComponentActivity {
         long now = android.os.SystemClock.elapsedRealtime();
         boolean needsName = lastHomeNameReadMs == 0 || now - lastHomeNameReadMs >= 20_000;
         if (firstSnapshot) status.setText(R.string.checking);
+        var known = dashboardScope().equals(cachedDashboardScope) ? cachedDashboard : null;
         worker.execute(() -> {
             String url = settings.getString("url", "");
             var runtime = isTvClient() ? TvRuntime.read(this,url) : TvRuntime.NONE;
@@ -3396,6 +3397,10 @@ public class HomeActivity extends ComponentActivity {
                 discovered = null;
             }
             boolean reachable = discovered != null || (!runtime.starting() && connected(connection));
+            // While Home Assistant restarts, keep the cards it has not loaded yet, as unavailable.
+            if (discovered != null && HomeAssistant.missesCards(discovered, known) && !connection.coreRunning()) {
+                discovered = HomeAssistant.keepMissing(discovered, known);
+            }
             HomeAssistant.HomeSnapshot updated = discovered;
             String name = needsName && updated != null ? readHomeName(connection) : "";
             runOnUiThread(() -> {
@@ -3436,6 +3441,14 @@ public class HomeActivity extends ComponentActivity {
                     }
                     cachedDashboard = updated;
                     cachedDashboardScope = scope;
+                }
+                if (updated == null && displayedSnapshot != null && (runtime.starting() || !reachable)) {
+                    // The server is down or starting: keep every card in place, shown as unavailable.
+                    var offline = HomeAssistant.allUnavailable(displayedSnapshot);
+                    if (!offline.equals(displayedSnapshot)) {
+                        displayedSnapshot = offline;
+                        renderHome(offline);
+                    }
                 }
                 if (updated != null && (roomsChanged || !updated.equals(displayedSnapshot))) {
                     displayedSnapshot = updated;
