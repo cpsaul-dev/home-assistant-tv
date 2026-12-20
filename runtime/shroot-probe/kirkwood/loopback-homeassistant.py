@@ -14,6 +14,13 @@ dreame_bootstrap = Path("/casa-dreame/activate.py")
 if dreame_bootstrap.is_file():
     runpy.run_path(str(dreame_bootstrap))
 
+casa_reports = Path("/casa-reports/reporter.py")
+if casa_reports.is_file():
+    try:
+        runpy.run_path(str(casa_reports), run_name="casa_reports")
+    except Exception:  # Reporting must never stop Home Assistant from starting.
+        print("CASA_REPORTS_SKIPPED", flush=True)
+
 import ifaddr
 import psutil
 
