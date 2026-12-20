@@ -380,6 +380,7 @@ final class RobotPanel {
     void show(Runnable configureCard) {
         if (configureCard != null) {
             var action = button(activity.getText(R.string.card_quick_action), false);
+            action.setBackground(buttonBackground(false, true));
             action.setOnClickListener(view -> {
                 dialog.dismiss();
                 configureCard.run();
@@ -392,6 +393,9 @@ final class RobotPanel {
         }
         render();
         var scroll = new ScrollView(themed);
+        // When a sheet is taller than the screen (TV), fade the last row instead of cutting it.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setVerticalScrollBarEnabled(false);
         scroll.addView(content);
         var shell = column();
@@ -469,15 +473,11 @@ final class RobotPanel {
             content.removeView(part);
             overview.addView(part);
         }
+        // Four tools in one row get cut ("Progr…") on a phone: keep two rows of two.
         content.removeView(actions);
-        var row = (LinearLayout) tools;
-        for (var button : List.of(dock, locate)) {
-            ((LinearLayout) actions).removeView(button);
-            var placement = slot();
-            placement.setMarginStart(dp(8));
-            placement.height = -2;
-            row.addView(button, placement);
-        }
+        var actionsPlacement = new LinearLayout.LayoutParams(-1, -2);
+        actionsPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
+        overview.addView(actions, actionsPlacement);
         for (View option : List.of(modes, passes, powerSection, waterSection)) {
             content.removeView(option);
             cleaningOptions.addView(option);
@@ -1010,7 +1010,7 @@ final class RobotPanel {
 
     private CharSequence speedLabel(String speed) {
         int label = switch (speed.toLowerCase(java.util.Locale.ROOT)) {
-            case "silent", "quiet" -> R.string.robot_fan_silent;
+            case "silent", "quiet", "min", "minimum", "low", "eco", "gentle" -> R.string.robot_fan_silent;
             case "standard", "normal", "balanced", "medium" -> R.string.robot_fan_standard;
             case "strong", "high", "powerful" -> R.string.robot_fan_turbo;
             case "turbo" -> speeds.contains("strong") ? R.string.robot_fan_max : R.string.robot_fan_turbo;

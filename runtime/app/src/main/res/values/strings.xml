@@ -116,7 +116,7 @@
 
 
     <string name="home_category_presence">Presence</string>
-    <string name="home_weather_unavailable">· Weather unavailable</string>
+    <string name="home_weather_unavailable">Weather unavailable</string>
     <string name="home_lock_action">Lock</string>
     <string name="home_unlock_action">Unlock</string>
     <string name="home_lock_latch_unconfirmed">Home Assistant did not confirm that the latch opened.</string>

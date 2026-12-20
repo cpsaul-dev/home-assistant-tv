@@ -99,15 +99,13 @@ final class ApplianceCard {
                         case "media_play" -> R.drawable.ic_robot_play;
                         default -> R.drawable.ic_home_device;
                     };
-                    if (group==controls) {
-                        var params = (LinearLayout.LayoutParams)button.getLayoutParams();
-                        params.width = LinearLayout.LayoutParams.WRAP_CONTENT;
-                        params.gravity = Gravity.CENTER_HORIZONTAL;
-                        button.setMinWidth(HomeVisual.dp(activity,144));
-                        button.setLayoutParams(params);
+                    button.setGravity(Gravity.CENTER);
+                    if (group==controls && actions.size()==1) {
+                        // One action (on/off, play/pause) looks like a light's main button: full width, no icon.
+                        if (!quick) panel.stylePrimary(button);
+                        continue;
                     }
                     panel.roomIcon(button,icon);
-                    button.setGravity(Gravity.CENTER);
                     if (group!=controls) {
                         var drawable = button.getCompoundDrawablesRelative()[0];
                         button.setCompoundDrawablesRelative(null,drawable,null,null);

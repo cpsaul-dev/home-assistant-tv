@@ -113,7 +113,7 @@
 
 
     <string name="home_category_presence">Presencia</string>
-    <string name="home_weather_unavailable">· Tiempo no disponible</string>
+    <string name="home_weather_unavailable">Tiempo no disponible</string>
     <string name="home_lock_action">Bloquear</string>
     <string name="home_unlock_action">Desbloquear</string>
     <string name="home_lock_latch_unconfirmed">Home Assistant no confirmó que se soltara el pestillo.</string>

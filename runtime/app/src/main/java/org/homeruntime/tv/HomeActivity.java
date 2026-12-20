@@ -1209,6 +1209,9 @@ public class HomeActivity extends ComponentActivity {
                     popup.dismiss();
                 });
         var skip = panel.compactAction(actions, R.string.home_guide_skip, view -> popup.dismiss());
+        // On the cream popup a cream button reads as plain text: mark the way forward.
+        panel.stylePrimary(primary);
+        primary.setGravity(android.view.Gravity.CENTER);
         if (isTvClient()) {
             primary.setFocusableInTouchMode(true);
             skip.setFocusableInTouchMode(true);

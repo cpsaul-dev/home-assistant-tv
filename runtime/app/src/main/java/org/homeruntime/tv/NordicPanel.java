@@ -103,7 +103,11 @@ final class NordicPanel {
         heading.setTypeface(HomeVisual.DISPLAY);
         heading.setTextColor(quickHome ? Color.WHITE : INK);
         if (android.os.Build.VERSION.SDK_INT >= 28) heading.setAccessibilityHeading(true);
-        if (centered) heading.setGravity(Gravity.CENTER);
+        if (centered) {
+            heading.setGravity(Gravity.CENTER);
+            // Leave the same breathing room under every sheet title, whatever comes first below it.
+            heading.setPadding(0, 0, 0, dp(6));
+        }
         content.addView(heading);
     }
 
@@ -166,7 +170,9 @@ final class NordicPanel {
             setClipToPadding(television);
             row.setClipToPadding(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
-            setHorizontalFadingEdgeEnabled(false);
+            // On touch screens a strip wider than the panel fades out instead of ending in a hard cut.
+            setHorizontalFadingEdgeEnabled(!television);
+            setFadingEdgeLength(Math.round(28 * activity.getResources().getDisplayMetrics().density));
         }
 
         final int contentViewportWidth() {
@@ -412,13 +418,22 @@ final class NordicPanel {
     private Button coloredAction(int label, View.OnClickListener listener, int fill, int focusedFill) {
         Button button = action(label, listener);
         if (label == R.string.setup_guide_back) return button;
+        paint(button, fill, focusedFill);
+        return button;
+    }
+
+    /** Gives an existing button the look of the sheet's main action (same as a light's on/off). */
+    void stylePrimary(Button button) {
+        paint(button, INK_BLUE, 0xff46658b);
+    }
+
+    private void paint(Button button, int fill, int focusedFill) {
         int[][] states = {{-android.R.attr.state_enabled}, {android.R.attr.state_focused}, {}};
         int[] fills = {0xffe6ded5, focusedFill, fill};
         var background = new StateListDrawable();
         for (int i = 0; i < states.length; i++) background.addState(states[i], shape(fills[i]));
         button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33ffffff), background, null));
         button.setTextColor(new ColorStateList(states, new int[]{0xff625a56, Color.WHITE, Color.WHITE}));
-        return button;
     }
 
     void homeActions(View.OnClickListener rooms, View.OnClickListener add, View.OnClickListener settings) {
@@ -752,7 +767,7 @@ final class NordicPanel {
                          java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
                          boolean dragEnabled) {
         int width = activity.getResources().getConfiguration().screenWidthDp;
-        int columns = isTelevision() && width >= 720 ? 3 : width >= 360 ? 2 : 1;
+        int columns = isTelevision() && width >= 720 ? 3 : width >= 1200 ? 4 : width >= 840 ? 3 : width >= 360 ? 2 : 1;
         var layout = new DeviceGridLayout(java.util.List.copyOf(devices), columns, dragEnabled);
         if (layout.equals(grid.getTag())) return;
         var previous = grid.getTag() instanceof DeviceGridLayout cached ? cached : null;
@@ -1013,6 +1028,9 @@ final class NordicPanel {
     void showQuickHome() {
         updateBackContrast(true);
         var scroll = new ScrollView(activity);
+        // When a sheet is taller than the screen (TV), fade the last row instead of cutting it.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setBackground(quickHomeBackground());
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
         heading.setTextSize(28);
@@ -1268,6 +1286,8 @@ final class NordicPanel {
     private Button control(int label, View.OnClickListener listener) {
         if (label == R.string.setup_guide_back) {
             Button back = backButton(activity, darkBackSurface, listener);
+            // Full pages are aligned to the start; a centred "Volver" there floats on its own.
+            if (!centered) back.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
             backButtons.add(back);
             return back;
         }
@@ -1365,6 +1385,9 @@ final class NordicPanel {
     void showDialog(android.app.Dialog dialog) {
         updateBackContrast(quickHome);
         ScrollView scroll = new ScrollView(activity);
+        // When a sheet is taller than the screen (TV), fade the last row instead of cutting it.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.setClipToOutline(true);
         scroll.addView(content);
@@ -1409,6 +1432,8 @@ final class NordicPanel {
         heading.setTextSize(headingSize);
         var scroll = new ScrollView(activity);
         compactDialogScroll = scroll;
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(32));
         scroll.setBackground(quickHome ? quickHomeBackground() : shape(PAPER));
         scroll.setClipToOutline(true);
         scroll.addView(content);
@@ -1650,7 +1675,9 @@ final class NordicPanel {
         if (currentInsets != null) applySafeArea(scroll, currentInsets);
         FrameLayout frame = new FrameLayout(activity);
         int screenWidth = activity.getResources().getConfiguration().screenWidthDp;
-        int maximumWidth = fullPage ? 960 : centered ? 550 : 760;
+        // Large tablets use the extra width for more columns instead of leaving half the screen empty.
+        boolean wideHome = homeActions != null && !isTelevision() && screenWidth >= 840;
+        int maximumWidth = fullPage ? 960 : centered ? 550 : wideHome ? 1120 : 760;
         int gutter = screenWidth >= 800 ? 96 : fullPage ? 0 : centered ? 32 : 12;
         int width = dp(Math.min(maximumWidth, screenWidth - (roomRail == null ? gutter : Math.max(gutter, 86))));
         if (centered && !fullPage) {
@@ -1776,7 +1803,12 @@ final class NordicPanel {
                         ? dashboard.getWidth() - right : left;
                 int stripStart = columnStart + start;
                 for (var stripContent : stripContents) {
-                    if (stripContent.getPaddingStart() != stripStart) stripContent.setPaddingRelative(stripStart, 0, end, 0);
+                    if (stripContent.getPaddingStart() != stripStart) {
+                        stripContent.setPaddingRelative(stripStart, 0, end, 0);
+                        // Changed during a layout pass: measure again, or the strip keeps its old width
+                        // and its last pill is cut (seen on tablets when returning to Home).
+                        stripContent.post(stripContent::requestLayout);
+                    }
                 }
             });
         }
