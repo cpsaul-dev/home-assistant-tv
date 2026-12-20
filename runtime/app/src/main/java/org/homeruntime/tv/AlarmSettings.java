@@ -416,8 +416,8 @@ final class AlarmSettings {
             candidates.add(new Candidate(id, name, deviceClass));
         }
         candidates.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
-        var watching = candidates.stream().filter(c -> data.sensors().has(c.id())).toList();
-        var unused = candidates.stream().filter(c -> !data.sensors().has(c.id())).toList();
+        var watching = candidates.stream().filter(c -> data.sensors().has(c.id())).collect(java.util.stream.Collectors.toList());
+        var unused = candidates.stream().filter(c -> !data.sensors().has(c.id())).collect(java.util.stream.Collectors.toList());
         if (candidates.isEmpty()) panel.status().setText(R.string.alarm_no_candidates);
         if (!watching.isEmpty()) {
             var card = panel.settingsCard(R.string.alarm_watching);
