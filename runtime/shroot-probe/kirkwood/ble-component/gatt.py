@@ -15,6 +15,8 @@ from bleak.exc import BleakError
 
 
 MAX_FRAME = 128 * 1024
+# Concurrent links Casa Server offers. Keep in sync with GattSlots.LIMIT on the Android side.
+SLOTS = 4
 PROPERTIES = {
     0x01: "broadcast",
     0x02: "read",
@@ -27,11 +29,18 @@ PROPERTIES = {
 }
 
 
+BUSY_RETRY_SECONDS = 1.0
+
+
+class BridgeBusy(BleakError):
+    """Casa Server has no free link right now; the connect waits and asks again."""
+
+
 class CasaGattClient(BaseBleakClient):
     """Connect to a Bluetooth peripheral using Android as the adapter."""
 
     endpoint: Path
-    slot: asyncio.Lock
+    slot: asyncio.Semaphore
 
     def __init__(self, address_or_ble_device, **kwargs):
         super().__init__(address_or_ble_device, **kwargs)
@@ -57,15 +66,25 @@ class CasaGattClient(BaseBleakClient):
             return
         try:
             async with asyncio.timeout(self._timeout):
+                # Waits in arrival order when every link is busy, within the connect timeout.
                 await self.slot.acquire()
                 self._owns_slot = True
-                text = await asyncio.to_thread(self.endpoint.read_text, encoding="utf-8")
-                endpoint = json.loads(text)
-                self._reader, self._writer = await asyncio.open_connection("127.0.0.1", int(endpoint["port"]))
-                services = await self._exchange({"key": endpoint["key"], "address": self.address})
+                while True:
+                    text = await asyncio.to_thread(self.endpoint.read_text, encoding="utf-8")
+                    endpoint = json.loads(text)
+                    self._reader, self._writer = await asyncio.open_connection(
+                        "127.0.0.1", int(endpoint["port"])
+                    )
+                    try:
+                        services = await self._exchange({"key": endpoint["key"], "address": self.address})
+                        break
+                    except BridgeBusy:
+                        # Android is still closing a link that Home Assistant already let go.
+                        self._close_wire()
+                        await asyncio.sleep(BUSY_RETRY_SECONDS)
                 self.services = self._describe_services(services)
             self._poller = asyncio.create_task(self._poll_notifications())
-        except (OSError, TimeoutError, ValueError, KeyError) as error:
+        except (OSError, TimeoutError, ValueError, KeyError, asyncio.IncompleteReadError) as error:
             self._drop()
             raise BleakError("Android GATT connection failed") from error
         except BaseException:
@@ -115,6 +134,8 @@ class CasaGattClient(BaseBleakClient):
             raise BleakError("Invalid Android GATT response")
         reply = json.loads(await self._reader.readexactly(length))
         if "error" in reply:
+            if reply["error"] == "bridge_busy":
+                raise BridgeBusy("Every Android Bluetooth link is in use")
             raise BleakError("Android GATT did not complete the request")
         return reply["value"]
 
@@ -130,12 +151,15 @@ class CasaGattClient(BaseBleakClient):
                 self._drop()
                 raise BleakError("Android GATT operation failed") from error
 
-    def _drop(self):
+    def _close_wire(self):
         writer, self._writer = self._writer, None
         self._reader = None
-        self._notifications.clear()
         if writer is not None:
             writer.close()
+
+    def _drop(self):
+        self._close_wire()
+        self._notifications.clear()
         if self._owns_slot:
             self._owns_slot = False
             self.slot.release()
@@ -184,5 +208,5 @@ def client_for(endpoint):
         pass
 
     Client.endpoint = endpoint
-    Client.slot = asyncio.Lock()
+    Client.slot = asyncio.Semaphore(SLOTS)
     return Client

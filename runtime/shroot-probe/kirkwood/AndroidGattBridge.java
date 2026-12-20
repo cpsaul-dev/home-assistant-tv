@@ -51,7 +51,10 @@ final class AndroidGattBridge implements AutoCloseable {
     private final ServerSocket server;
     private final String secret;
     private final Map<String, Long> seen = new HashMap<>();
-    private Socket active;
+    private final GattSlots<Socket> slots = new GattSlots<>(GattSlots.LIMIT);
+    /** Android's stack copes badly with several connection attempts at once, so links are opened one by one. */
+    private final java.util.concurrent.Semaphore opening = new java.util.concurrent.Semaphore(1, true);
+    private final java.util.Set<Socket> peers = new java.util.HashSet<>();
     private boolean closed;
 
     AndroidGattBridge(Context context, BluetoothAdapter adapter, Path endpoint) throws IOException, JSONException {
@@ -92,20 +95,38 @@ final class AndroidGattBridge implements AutoCloseable {
 
     private void serve() {
         while (!server.isClosed()) {
-            try (Socket peer = server.accept()) {
-                synchronized (this) {
-                    if (closed) return;
-                    active = peer;
+            Socket peer;
+            try {
+                peer = server.accept();
+            } catch (IOException error) {
+                if (!server.isClosed()) {
+                    Log.d(TAG, "gatt_accept_failed=" + error.getClass().getSimpleName());
+                    SystemClock.sleep(200);
                 }
-                handle(peer);
-            } catch (IOException | JSONException | RuntimeException error) {
-                if (!server.isClosed() && !(error instanceof java.io.EOFException)) {
-                    Log.d(TAG, "gatt_session_ended=" + error.getClass().getSimpleName());
+                continue;
+            }
+            synchronized (this) {
+                // Room for every slot plus a couple of handshakes; anything beyond that is refused at once.
+                if (closed || peers.size() >= GattSlots.LIMIT + 2) {
+                    try { peer.close(); } catch (IOException ignored) { }
+                    continue;
                 }
-            } finally {
-                synchronized (this) {
-                    active = null;
-                }
+                peers.add(peer);
+            }
+            new Thread(() -> session(peer), "casa-gatt-session").start();
+        }
+    }
+
+    private void session(Socket peer) {
+        try (peer) {
+            handle(peer);
+        } catch (IOException | JSONException | RuntimeException error) {
+            if (!server.isClosed() && !(error instanceof java.io.EOFException)) {
+                Log.d(TAG, "gatt_session_ended=" + error.getClass().getSimpleName());
+            }
+        } finally {
+            synchronized (this) {
+                peers.remove(peer);
             }
         }
     }
@@ -122,9 +143,20 @@ final class AndroidGattBridge implements AutoCloseable {
             send(output, new JSONObject().put("error", "device_not_recently_seen"));
             return;
         }
+        var claim = slots.claim(address, peer);
+        if (!claim.granted) {
+            Log.i(TAG, "gatt_slots_full=" + GattSlots.LIMIT);
+            send(output, new JSONObject().put("error", "bridge_busy"));
+            return;
+        }
+        if (claim.replaced != null) {
+            // Home Assistant opened a new link to the same device, so the old one is stale.
+            Log.i(TAG, "gatt_session_replaced");
+            try { claim.replaced.close(); } catch (IOException ignored) { }
+        }
         peer.setSoTimeout(25_000);
         try (var connection = new Session()) {
-            send(output, new JSONObject().put("value", connection.open(adapter.getRemoteDevice(address))));
+            send(output, new JSONObject().put("value", openOneAtATime(connection, address)));
             while (true) {
                 var request = read(input);
                 String operation = request.getString("operation");
@@ -135,9 +167,25 @@ final class AndroidGattBridge implements AutoCloseable {
                 send(output, new JSONObject().put("value", connection.perform(operation, request)));
             }
         } catch (IOException | JSONException | SecurityException error) {
-            if (!(error instanceof java.io.EOFException)) {
+            if (!(error instanceof java.io.EOFException) && !peer.isClosed()) {
                 send(output, new JSONObject().put("error", "gatt_operation_failed"));
             }
+        } finally {
+            slots.release(address, peer);
+        }
+    }
+
+    private JSONArray openOneAtATime(Session connection, String address) throws IOException, JSONException {
+        try {
+            if (!opening.tryAcquire(20, TimeUnit.SECONDS)) throw new IOException("Bluetooth busy opening another link");
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IOException("GATT interrupted", error);
+        }
+        try {
+            return connection.open(adapter.getRemoteDevice(address));
+        } finally {
+            opening.release();
         }
     }
 
@@ -160,7 +208,10 @@ final class AndroidGattBridge implements AutoCloseable {
     @Override public synchronized void close() {
         closed = true;
         try { server.close(); } catch (IOException ignored) { }
-        try { if (active != null) active.close(); } catch (IOException ignored) { }
+        slots.closeAll();
+        for (var peer : peers) {
+            try { peer.close(); } catch (IOException ignored) { }
+        }
         try {
             if (Files.isRegularFile(endpoint) && new JSONObject(new String(Files.readAllBytes(endpoint), StandardCharsets.UTF_8))
                     .optString("key").equals(secret)) Files.deleteIfExists(endpoint);
