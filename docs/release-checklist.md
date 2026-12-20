@@ -920,3 +920,4 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 ## Hogar 0.4.13 · Interfono al mantener pulsado
 
 - Mantener pulsado el interfono abre una sola vez su tarjeta de opciones (actividad, abrir app Ring, acción rápida). No abre la llamada «Conectando» ni el menú genérico del mosaico.
+- La tarjeta del interfono (móvil, sin cámara) incluye «Mejorar voz · Sí/No», el mismo ajuste que en Ajustes del interfono.

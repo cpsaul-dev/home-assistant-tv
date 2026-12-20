@@ -71,6 +71,18 @@ final class RingPanel {
             add(panel.content, label(activity.getText(R.string.home_ring_waiting), false), HomeVisual.SECTION_GAP);
         }
 
+        if (activity.isPhoneClient() && ring.camera().isEmpty()) {
+            // Same switch as in the intercom settings: clearer voice in Hogar's own calls.
+            var prefs = RingWatch.settings(activity);
+            var voice = panel.action(prefs.getBoolean(RingCallActivity.VOICE, true)
+                    ? R.string.ring_voice_on : R.string.ring_voice_off, null);
+            voice.setOnClickListener(view -> {
+                boolean enabled = !prefs.getBoolean(RingCallActivity.VOICE, true);
+                prefs.edit().putBoolean(RingCallActivity.VOICE, enabled).apply();
+                voice.setText(enabled ? R.string.ring_voice_on : R.string.ring_voice_off);
+            });
+        }
+
         if (configureCard != null) {
             panel.action(R.string.card_quick_action, view -> {
                 dialog.dismiss();
