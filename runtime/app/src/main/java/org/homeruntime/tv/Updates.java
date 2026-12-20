@@ -25,7 +25,7 @@ final class Updates {
         int pending() {
             if (!admin) return 0;
             int count = casa == null ? 0 : 1;
-            for (var item : items) if (item.available() || item.installing()) count++;
+            count += items.size();
             return count;
         }
 
@@ -37,6 +37,16 @@ final class Updates {
     private Updates() { }
 
     static List<Item> items(JSONArray states) {
+        return items(states, java.util.Set.of());
+    }
+
+    /**
+     * Lists only entities that report a newer version (state "on"), as Home Assistant's own Updates
+     * page does. Some integrations (Matter among them) keep in_progress true whenever the device's
+     * own update client is not idle, even when nothing is being installed through Home Assistant, so
+     * "installing" is shown only with a real percentage or for an install Hogar started itself.
+     */
+    static List<Item> items(JSONArray states, java.util.Set<String> startedHere) {
         var items = new ArrayList<Item>();
         for (int i = 0; i < states.length(); i++) {
             var state = states.optJSONObject(i);
@@ -47,13 +57,17 @@ final class Updates {
             if ("unavailable".equals(value) || "unknown".equals(value)) continue;
             var attributes = state.optJSONObject("attributes");
             if (attributes == null) attributes = new JSONObject();
+            if (!"on".equals(value)) continue;
+            // Device firmware (Matter locks, bulbs…) is updated by the maker's app, not from here.
+            if (firmware(attributes)) continue;
             Object progress = attributes.opt("in_progress");
-            boolean installing = Boolean.TRUE.equals(progress) || progress instanceof Number;
+            boolean busy = Boolean.TRUE.equals(progress) || progress instanceof Number;
             int percent = -1;
             if (attributes.opt("update_percentage") instanceof Number number) percent = number.intValue();
             else if (progress instanceof Number number) percent = number.intValue();
-            boolean available = "on".equals(value);
-            if (!available && !installing) continue;
+            boolean installing = busy && (percent >= 0 || startedHere.contains(id));
+            if (!installing) percent = -1;
+            boolean available = true;
             String title = text(attributes, "title");
             if (title.isEmpty()) title = text(attributes, "friendly_name");
             if (title.isEmpty()) title = id.substring("update.".length()).replace('_', ' ');
@@ -64,6 +78,13 @@ final class Updates {
         }
         items.sort((a, b) -> a.core() != b.core() ? (a.core() ? -1 : 1) : a.title().compareToIgnoreCase(b.title()));
         return items;
+    }
+
+    /** Firmware entities, by device class or, for integrations that set none, by their name. */
+    static boolean firmware(JSONObject attributes) {
+        if ("firmware".equals(attributes.optString("device_class"))) return true;
+        String name = text(attributes, "friendly_name").toLowerCase(java.util.Locale.ROOT);
+        return name.endsWith(" firmware") || name.equals("firmware");
     }
 
     private static boolean isCore(String id, String title) {

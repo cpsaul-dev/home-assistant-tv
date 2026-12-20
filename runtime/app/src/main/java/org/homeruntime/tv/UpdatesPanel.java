@@ -46,6 +46,15 @@ final class UpdatesPanel {
     private NordicPanel panel;
     private Runnable back;
     private long restartStarted;
+    /** Installs started from Hogar, by entity, with when they started. */
+    private static final java.util.Map<String, Long> STARTED = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final long STARTED_WINDOW_MS = 30 * 60_000;
+
+    private static java.util.Set<String> startedHere() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        STARTED.values().removeIf(at -> now - at > STARTED_WINDOW_MS);
+        return java.util.Set.copyOf(STARTED.keySet());
+    }
 
     UpdatesPanel(Activity activity, ExecutorService worker, Supplier<HomeAssistant> assistant,
                  java.util.function.Consumer<Updates.Summary> loaded) {
@@ -58,7 +67,7 @@ final class UpdatesPanel {
     /** Reads everything the screen and the badge need. Blocking; call off the main thread. */
     static Updates.Summary load(Context context, HomeAssistant home) throws IOException, org.json.JSONException {
         if (home == null || !home.isAdministrator()) return Updates.Summary.NONE;
-        var items = Updates.items(home.updateStates());
+        var items = Updates.items(home.updateStates(), startedHere());
         String version = "";
         try { version = home.coreVersion(); } catch (IOException ignored) { }
         boolean restart = false;
@@ -317,9 +326,11 @@ final class UpdatesPanel {
             try {
                 var home = assistant.get();
                 if (home == null) throw new IOException("No connection");
+                STARTED.put(item.entityId(), android.os.SystemClock.elapsedRealtime());
                 home.installUpdate(item.entityId());
                 started = true;
             } catch (Exception failure) {
+                STARTED.remove(item.entityId());
                 started = false;
             }
             boolean ok = started;

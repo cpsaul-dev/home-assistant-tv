@@ -16,35 +16,40 @@ public class UpdatesTest {
         return new JSONObject().put("entity_id", id).put("state", state).put("attributes", attributes);
     }
 
-    @Test public void listsAvailableAndInstallingUpdatesOnly() throws Exception {
+    @Test public void listsOnlyAvailableIntegrationUpdates() throws Exception {
         var states = new JSONArray()
                 .put(update("update.dreame", "on", new JSONObject().put("title", "Dreame Vacuum")
                         .put("installed_version", "2.0.0b19").put("latest_version", "2.0.0b20")
                         .put("supported_features", 1 | 4)))
-                .put(update("update.bulb", "on", new JSONObject().put("friendly_name", "Bombilla salón")
-                        .put("in_progress", true).put("update_percentage", 45).put("supported_features", 5)))
+                // Matter lock: no newer version, but its OTA client is not idle.
+                .put(update("update.smart_lock_firmware", "off", new JSONObject().put("friendly_name", "Smart lock Firmware")
+                        .put("device_class", "firmware").put("in_progress", true).put("supported_features", 5)))
+                // Firmware with a newer version is left to the maker's app as well.
+                .put(update("update.bulb", "on", new JSONObject().put("friendly_name", "Bombilla salón Firmware")
+                        .put("supported_features", 5)))
                 .put(update("update.up_to_date", "off", new JSONObject()))
                 .put(update("update.gone", "unavailable", new JSONObject()))
                 .put(update("light.salon", "on", new JSONObject()))
                 .put(update("update.home_assistant_core_update", "on", new JSONObject().put("title", "Home Assistant Core")
                         .put("supported_features", 0).put("release_url", "https://example.org/notes")));
         var items = Updates.items(states);
-        assertEquals(3, items.size());
+        assertEquals(2, items.size());
         assertTrue(items.get(0).core());
         assertFalse(items.get(0).installable());
-        assertEquals("Bombilla salón", items.get(1).title());
-        assertTrue(items.get(1).installing());
-        assertEquals(45, items.get(1).percent());
-        assertEquals("Dreame Vacuum", items.get(2).title());
-        assertTrue(items.get(2).installable());
-        assertEquals("2.0.0b20", items.get(2).latest());
+        assertEquals("Dreame Vacuum", items.get(1).title());
+        assertTrue(items.get(1).installable());
+        assertFalse(items.get(1).installing());
+        assertEquals("2.0.0b20", items.get(1).latest());
     }
 
-    @Test public void oldNumericProgressCountsAsInstalling() throws Exception {
-        var items = Updates.items(new JSONArray().put(update("update.x", "off",
-                new JSONObject().put("in_progress", 30))));
-        assertTrue(items.get(0).installing());
-        assertEquals(30, items.get(0).percent());
+    @Test public void installingNeedsAPercentageOrAnInstallStartedHere() throws Exception {
+        var busy = new JSONArray().put(update("update.hacs_x", "on", new JSONObject().put("in_progress", true)
+                .put("supported_features", 1)));
+        assertFalse(Updates.items(busy).get(0).installing());
+        assertTrue(Updates.items(busy, java.util.Set.of("update.hacs_x")).get(0).installing());
+        var counted = new JSONArray().put(update("update.x", "on", new JSONObject().put("in_progress", 30)));
+        assertTrue(Updates.items(counted).get(0).installing());
+        assertEquals(30, Updates.items(counted).get(0).percent());
     }
 
     @Test public void pendingCountsOnlyForAdmins() {

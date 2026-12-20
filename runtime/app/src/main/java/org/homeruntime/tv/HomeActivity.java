@@ -3533,6 +3533,8 @@ public class HomeActivity extends ComponentActivity {
     }
 
     private void holdDashboardTile(View anchor, HomeAssistant.Device device, java.util.List<HomeAssistant.Device> group) {
+        // Holding the intercom shows its tile options; it must not start a call ("Conectando").
+        if (device.ring() != null) { showDashboardTileMenu(anchor, device, group); return; }
         if (doorTile(device)) { selectDevice(device); return; }
         if (supportsCardQuickActions(device)) {
             var action = CardQuickAction.read(settings,dashboardScope(),device);
