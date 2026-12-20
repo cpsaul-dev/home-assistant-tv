@@ -68,4 +68,5 @@
     <string name="backup_restored">Copia restaurada. Iniciando el servidor.</string>
     <string name="backup_restore_failed">No se ha cambiado nada: el archivo no es una copia válida de Casa Server.</string>
     <string name="backup_no_picker">Este dispositivo no tiene selector de archivos.</string>
+    <string name="designed_by">Diseñado por cpsaul-dev</string>
 </resources>

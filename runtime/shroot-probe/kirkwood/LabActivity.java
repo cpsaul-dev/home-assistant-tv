@@ -142,29 +142,31 @@ public final class LabActivity extends Activity {
         tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::saveDiagnostics);
         var alerts = horizontal ? tileRow(panel, true, 12) : primary;
         tile(alerts,horizontal,R.string.ntfy,NtfyRuntime.enabled(this) ? R.string.configured : R.string.not_configured,this::notifications);
-        privacyTile = tile(alerts, horizontal, R.string.sentry_privacy, reportStatus(), () -> reportPrivacy(false));
         tile(alerts, horizontal, R.string.backup, R.string.backup_hint, this::backupMenu);
         if (trustedHome() && getIntent().getBooleanExtra("pair_home", false)) {
             var link = tileRow(panel, horizontal, 12);
             tile(link, horizontal, R.string.link_home, R.string.link_home_hint, this::returnToHome);
         }
-        var footer = new TextView(this);
-        footer.setText(getString(R.string.about_version, versionName()));
-        footer.setGravity(Gravity.CENTER);
-        footer.setTextSize(13);
-        footer.setMinHeight(dp(48));
-        footer.setFocusable(true);
-        footer.setOnClickListener(view -> showAbout());
-        int[] focus = {android.R.attr.state_focused};
-        footer.setTextColor(new ColorStateList(new int[][]{focus, {}}, new int[]{Color.WHITE, INK}));
-        var footerBackground = new StateListDrawable();
-        footerBackground.addState(focus, rounded(ACCENT));
-        footer.setBackground(footerBackground);
+        // Privacy sits next to About: it is rarely changed, so it stays out of the tile grid.
+        var footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.HORIZONTAL);
+        footer.addView(footerButton(getString(R.string.sentry_privacy), () -> reportPrivacy(false)));
+        var about = footerButton(getString(R.string.about_version, versionName()), this::showAbout);
+        var aboutPosition = new LinearLayout.LayoutParams(-2, -2);
+        aboutPosition.leftMargin = dp(8);
+        footer.addView(about, aboutPosition);
         var footerPosition = new LinearLayout.LayoutParams(-2, -2);
-        footer.setPadding(dp(16), 0, dp(16), 0);
         footerPosition.gravity = Gravity.CENTER_HORIZONTAL;
         footerPosition.topMargin = dp(8);
         panel.addView(footer, footerPosition);
+        var credit = new TextView(this);
+        credit.setText(R.string.designed_by);
+        credit.setTextSize(11);
+        credit.setTextColor((INK & 0x00ffffff) | 0x99000000);
+        var creditPosition = new LinearLayout.LayoutParams(-2, -2);
+        creditPosition.gravity = Gravity.CENTER_HORIZONTAL;
+        creditPosition.topMargin = dp(4);
+        panel.addView(credit, creditPosition);
         setTileLabel(serverTile, R.string.server, R.string.checking, 0xffc28a24);
         setTileLabel(matterTile, R.string.matter_server, R.string.checking, 0xffc28a24);
         setContentView(scroll);
@@ -199,6 +201,23 @@ public final class LabActivity extends Activity {
 
     private static int remainingWidth(int width) {
         return Math.max(160, width - 32);
+    }
+
+    private TextView footerButton(CharSequence text, Runnable action) {
+        var button = new TextView(this);
+        button.setText(text);
+        button.setGravity(Gravity.CENTER);
+        button.setTextSize(13);
+        button.setMinHeight(dp(48));
+        button.setFocusable(true);
+        button.setOnClickListener(view -> action.run());
+        int[] focus = {android.R.attr.state_focused};
+        button.setTextColor(new ColorStateList(new int[][]{focus, {}}, new int[]{Color.WHITE, INK}));
+        var background = new StateListDrawable();
+        background.addState(focus, rounded(ACCENT));
+        button.setBackground(background);
+        button.setPadding(dp(16), 0, dp(16), 0);
+        return button;
     }
 
     private Button tile(LinearLayout row, boolean horizontal, int title, int detail, Runnable action) {
@@ -430,7 +449,6 @@ public final class LabActivity extends Activity {
     }
 
     private AlertDialog reportDialog;
-    private Button privacyTile;
 
     private int reportStatus() {
         if (!TechnicalReports.available()) return R.string.sentry_unavailable;
@@ -471,7 +489,6 @@ public final class LabActivity extends Activity {
     private void saveConsent(boolean enabled) {
         TechnicalReports.mirrorTo(new java.io.File(CoreLab.reportsDirectory(this), "state.json"));
         TechnicalReports.setEnabled(enabled);
-        setTileLabel(privacyTile, R.string.sentry_privacy, reportStatus());
     }
 
     private static final int RESTORE_REQUEST = 973;
