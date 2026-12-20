@@ -200,6 +200,40 @@ final class RobotVacuum {
                     && (order == null || order.length() == 0);
         }
 
+        /** Traffic light for a tank: 0 fine, 1 soon, 2 now, -1 unknown or switched off. */
+        int tankLevel(Tank tank) {
+            var entity = settings.get(tank.key);
+            if (entity == null && !attributes().has(tank.key)) return -1;
+            String value = entity == null ? attributes().optString(tank.key) : entity.optString("state");
+            return switch (statusKey(value)) {
+                case "ok", "normal", "installed", "sufficient" -> 0;
+                case "low", "low_detergent", "low_water", "water_shortage" -> 1;
+                case "empty", "full", "not_installed_or_full", "not_installed_or_empty", "not_installed" -> 2;
+                default -> {
+                    // Numeric levels: the waste tank is bad when high, the others when low.
+                    double level = entity == null ? attributes().optDouble(tank.key) : entity.optDouble("state");
+                    if (!Double.isFinite(level)) yield -1;
+                    double fill = tank == Tank.WASTE ? 100 - level : level;
+                    yield fill < 10 ? 2 : fill < 25 ? 1 : 0;
+                }
+            };
+        }
+
+        /** Cleaning progress the integration reports, as {percent, square metres, minutes}; -1 when unknown. */
+        double[] progress() {
+            var attributes = attributes();
+            return new double[]{
+                    reported(attributes, "cleaning_progress"),
+                    reported(attributes, "cleaned_area"),
+                    reported(attributes, "cleaning_time")};
+        }
+
+        private double reported(JSONObject attributes, String key) {
+            var sensor = settings.get(key);
+            double value = sensor != null ? sensor.optDouble("state") : attributes.optDouble(key);
+            return Double.isFinite(value) && value >= 0 ? value : -1;
+        }
+
         String tank(Context context, Tank tank, boolean compact) {
             var entity = settings.get(tank.key);
             if (entity == null && !attributes().has(tank.key)) return "—";
@@ -433,6 +467,16 @@ final class RobotVacuum {
             if (Math.abs(value - Double.parseDouble(stops.get(i))) < 1e-8) return i;
         }
         return -1;
+    }
+
+    /** Traffic light for a percentage: 0 fine, 1 soon, 2 now, -1 unknown. */
+    static int percentLevel(String value, int soon, int now) {
+        try {
+            double number = Double.parseDouble(value.replace("%", "").replace("\u00a0", "").trim());
+            return number < now ? 2 : number < soon ? 1 : 0;
+        } catch (NumberFormatException unknown) {
+            return -1;
+        }
     }
 
     private static String percent(double value) {

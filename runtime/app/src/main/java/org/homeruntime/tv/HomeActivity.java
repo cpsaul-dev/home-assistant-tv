@@ -3896,7 +3896,15 @@ public class HomeActivity extends ComponentActivity {
         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show();
     }
 
+    private String lastOpenedDevice;
+    private long lastOpenedAt;
+
     private void selectDevice(HomeAssistant.Device device) {
+        // A held press can reach here more than once (hold, key repeat, release): open one card only.
+        long now = android.os.SystemClock.uptimeMillis();
+        if (device.id().equals(lastOpenedDevice) && now - lastOpenedAt < 1_200) return;
+        lastOpenedDevice = device.id();
+        lastOpenedAt = now;
         if (device.ring() != null) {
             if (isPhoneClient() && device.ring().camera().isEmpty()) {
                 CardReturn.launchIntercom(this,new Intent(this,RingCallActivity.class).putExtra("source",device.id())
