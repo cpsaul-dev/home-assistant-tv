@@ -353,6 +353,7 @@ final class AutomationTriggerEditor {
                         .put("event_data", HomeAssistant.zoneTransitionData(transition))
                         .put("alias", activity.getString(label)));
                 dialog.dismiss();
+                activity.ensureHomeZoneReporting();
             } catch (JSONException invalid) {
                 throw new IllegalStateException(invalid);
             }

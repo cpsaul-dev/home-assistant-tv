@@ -190,7 +190,7 @@
     <string name="ha_invalid_url">Usa una URL HTTPS para conectarte a Home Assistant.</string>
     <string name="home_automations">Automatizaciones</string>
     <string name="home_automation_run">Ejecutar automatización</string>
-    <string name="home_location">Ubicación al abrir la puerta</string>
+    <string name="home_location">Comprobar que estás en casa</string>
     <string name="home_location_enable">Permitir ubicación</string>
     <string name="home_location_disable">Dejar de usar la ubicación</string>
     <string name="home_location_explanation">Al abrir una puerta, Hogar compara tu ubicación por red con la zona Casa. La ubicación precisa es opcional. Si hay dudas, tendrás que deslizar antes de identificarte.</string>
@@ -420,4 +420,15 @@
     <string name="step_numbered">%1$d. %2$s</string>
     <string name="settings_my_devices">Mis dispositivos</string>
     <string name="home_more_options">Más opciones</string>
+    <string name="settings_permissions">Permisos del móvil</string>
+    <string name="permissions_intro">Lo que este móvil puede contar a Home Assistant para lanzar automatizaciones.</string>
+    <string name="permission_row">%1$s · %2$s</string>
+    <string name="permission_on">Activo</string>
+    <string name="permission_off">Desactivado</string>
+    <string name="permission_zone_help">Usa la ubicación todo el tiempo. Lanza «Al llegar a casa» y «Al salir de casa» en tus automatizaciones.</string>
+    <string name="permission_location_help">Mira tu ubicación al abrir una puerta o leer una etiqueta NFC. Sin ella, tendrás que deslizar para confirmar.</string>
+    <string name="permission_motion">Actividad física</string>
+    <string name="permission_motion_help">Detecta pasos dentro de casa para avisarte al acercarte a la puerta.</string>
+    <string name="permission_bluetooth">Bluetooth cercano</string>
+    <string name="permission_bluetooth_help">Detecta cuándo estás cerca de la puerta y lanza los disparadores por Bluetooth.</string>
 </resources>
