@@ -75,6 +75,7 @@ final class PowerCard {
             new Swatch(R.string.power_violet, 275, 100), new Swatch(R.string.power_pink, 320, 70)
     };
     private static final int[] HUES = {0xffff0000, 0xffffff00, 0xff00ff00, 0xff00ffff, 0xff0000ff, 0xffff00ff, 0xffff0000};
+    private static final int[] BRIGHTS = {0xff4a4036, 0xffe6a438, 0xfffff1cf};
     private static final int[] WHITES = {0xffffa94d, 0xffffd8a8, 0xfffff4e8, 0xffe8f0ff, 0xffbfd7ff};
 
     static boolean supports(String id) { return id.matches("(?:light|switch)\\.[a-z0-9_]+"); }
@@ -99,6 +100,11 @@ final class PowerCard {
         final Setting setting;
         final IntFunction<String> describe;
         boolean adjusting;
+        /** The value last sent, shown until Home Assistant reports it, so the slider never jumps back. */
+        int pending = -1;
+        long pendingSince;
+        /** A value chosen while another command was running; sent as soon as that one ends. */
+        int queued = -1;
         private final Runnable commit = this::commit;
 
         InlineSlider(Setting setting, int label, int[] scale, IntFunction<String> describe) {
@@ -108,11 +114,10 @@ final class PowerCard {
             section = new LinearLayout(activity);
             section.setOrientation(LinearLayout.VERTICAL);
             int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
-            section.setPadding(inset, inset, inset, inset);
-            section.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
+            // Both sliders share one card, brightness first, with the same track and handle.
             var position = new LinearLayout.LayoutParams(-1, -2);
-            position.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
-            panel.content.addView(section, position);
+            if (lightControls.getChildCount() > 0) position.topMargin = inset;
+            lightControls.addView(section, position);
             section.setVisibility(View.GONE);
             var heading = new LinearLayout(activity);
             heading.setGravity(Gravity.CENTER_VERTICAL);
@@ -129,6 +134,10 @@ final class PowerCard {
             heading.addView(value);
             bar = new androidx.appcompat.widget.AppCompatSeekBar(activity) {
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    // Keep a sideways drag on the slider even if the finger drifts up or down in the card.
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN && getParent() != null) {
+                        getParent().requestDisallowInterceptTouchEvent(true);
+                    }
                     if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
                         adjusting = false;
                         ui.removeCallbacks(commit);
@@ -137,8 +146,7 @@ final class PowerCard {
                     return super.dispatchTouchEvent(event);
                 }
             };
-            if (scale == null) visuals.styleSlider(bar, HomeVisual.LIGHT_WARM, visuals.primary, inset);
-            else visuals.styleScaleSlider(bar, scale, visuals.primary, inset);
+            visuals.styleScaleSlider(bar, scale, visuals.primary, inset);
             bar.setContentDescription(activity.getText(label));
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onStartTrackingTouch(SeekBar seekBar) {
@@ -151,7 +159,8 @@ final class PowerCard {
                     value.setText(describe.apply(progress));
                     if (!adjusting) {
                         ui.removeCallbacks(commit);
-                        ui.postDelayed(commit, 260);
+                        // Remote keys: wait for a pause so a run of presses sends one command.
+                        ui.postDelayed(commit, 600);
                     }
                 }
 
@@ -166,6 +175,11 @@ final class PowerCard {
 
         void show(boolean visible, int min, int max, int step, int current, boolean known) {
             section.setVisibility(visible ? View.VISIBLE : View.GONE);
+            boolean any = false;
+            for (int i = 0; i < lightControls.getChildCount(); i++) {
+                any |= lightControls.getChildAt(i).getVisibility() == View.VISIBLE;
+            }
+            lightControls.setVisibility(any ? View.VISIBLE : View.GONE);
             if (!visible || adjusting) return;
             if (bar.getMin() != min || bar.getMax() != max) {
                 // Widen first so neither bound is clamped by the other.
@@ -174,19 +188,58 @@ final class PowerCard {
                 bar.setMin(min);
             }
             bar.setKeyProgressIncrement(step);
-            bar.setProgress(Math.max(min, Math.min(max, current)));
-            bar.setEnabled(observation != null && available(observation) && !busy);
-            value.setText(known ? describe.apply(bar.getProgress()) : "—");
+            if (pending >= 0 && (Math.abs(current - pending) <= tolerance()
+                    || android.os.SystemClock.elapsedRealtime() - pendingSince > 5_000)) {
+                pending = -1;
+            }
+            int shown = pending >= 0 ? pending : current;
+            bar.setProgress(Math.max(min, Math.min(max, shown)));
+            // Never disable while a command runs: on a TV that would move the focus off the slider.
+            bar.setEnabled(observation != null && available(observation));
+            value.setText(known || pending >= 0 ? describe.apply(bar.getProgress()) : "—");
         }
 
-        void cancel() { ui.removeCallbacks(commit); }
+        private int tolerance() {
+            // Home Assistant rounds brightness to 1/255 and white tones through mireds.
+            return setting == Setting.WHITE ? 60 : 1;
+        }
+
+        void sent(int chosen) {
+            pending = chosen;
+            pendingSince = android.os.SystemClock.elapsedRealtime();
+        }
+
+        /** Sends the value chosen during the last command, if any. Returns true when one was sent. */
+        boolean flush() {
+            if (queued < 0) return false;
+            int chosen = queued;
+            queued = -1;
+            send(chosen);
+            return true;
+        }
+
+        void cancel() {
+            ui.removeCallbacks(commit);
+            queued = -1;
+        }
 
         private void commit() {
             if (!dialog.isShowing() || !bar.isEnabled() || observation == null) return;
-            int chosen = bar.getProgress();
+            send(bar.getProgress());
+        }
+
+        private void send(int chosen) {
+            if (busy) {
+                queued = chosen;
+                return;
+            }
             boolean off = !"on".equals(observation.optString("state"));
+            int reported = pending >= 0 ? pending : current(setting, observation);
             // Moving a slider on a bulb that is off turns it on at that value.
-            if (off || chosen != current(setting, observation)) load(setting, chosen);
+            if (off || chosen != reported) {
+                sent(chosen);
+                load(setting, chosen);
+            }
         }
     }
 
@@ -202,12 +255,11 @@ final class PowerCard {
     private final TextView stateLabel;
     private final TextView message;
     private final EnumMap<Setting, Button> controls = new EnumMap<>(Setting.class);
-    private final String choiceKey;
     private final String model;
+    private LinearLayout lightControls;
     private InlineSlider brightness;
     private InlineSlider white;
     private LinearLayout presets;
-    private Button kindChoice;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String paintedState;
     private JSONObject observation;
@@ -261,7 +313,6 @@ final class PowerCard {
         this.connected = connected;
         this.quickHome = quickHome;
         light = device.id().startsWith("light.");
-        choiceKey = "light_kind_" + activity.dashboardScope() + "_" + device.id();
         model = light ? connection.deviceModel(device.id()) : "";
         dialog = new CardReturn(activity,device.id());
         panel = new NordicPanel(activity, light ? R.string.power_light
@@ -280,7 +331,17 @@ final class PowerCard {
         message.setVisibility(View.GONE);
         controls.put(Setting.POWER, panel.compactAction(panel.content, R.string.power_on, view -> choose(Setting.POWER)));
         if (light) {
-            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, null,
+            var visuals = HomeVisual.cream(activity);
+            lightControls = new LinearLayout(activity);
+            lightControls.setOrientation(LinearLayout.VERTICAL);
+            int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
+            lightControls.setPadding(inset, inset, inset, inset);
+            lightControls.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
+            var cardPosition = new LinearLayout.LayoutParams(-1, -2);
+            cardPosition.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
+            panel.content.addView(lightControls, cardPosition);
+            lightControls.setVisibility(View.GONE);
+            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, BRIGHTS,
                     value -> activity.getString(R.string.power_brightness_percent, value));
             white = new InlineSlider(Setting.WHITE, R.string.power_white, WHITES,
                     value -> activity.getString(R.string.light_tone_kelvin,
@@ -294,15 +355,16 @@ final class PowerCard {
                     if (target > 0) load(Setting.WHITE, target);
                 });
                 preset.setTag(kelvin);
+                // Small chips under the tone slider, so they do not outweigh the sliders.
+                preset.setTextSize(13);
+                preset.setMinHeight(HomeVisual.dp(activity, 34));
+                preset.setMinimumHeight(HomeVisual.dp(activity, 34));
+                preset.setPadding(HomeVisual.dp(activity, 6), 0, HomeVisual.dp(activity, 6), 0);
             }
             for (var setting : new Setting[]{Setting.HUE, Setting.EFFECT}) {
                 var button = panel.compactAction(panel.content, setting.label, view -> choose(setting));
                 button.setVisibility(View.GONE);
                 controls.put(setting, button);
-            }
-            if (!quickHome) {
-                kindChoice = panel.compactAction(panel.content, R.string.light_kind, view -> chooseKind());
-                kindChoice.setVisibility(View.GONE);
             }
         }
         if (automate != null) panel.compactAction(panel.content, R.string.automation_create, view -> {
@@ -352,13 +414,8 @@ final class PowerCard {
         });
     }
 
-    private LightKind.Choice choice() {
-        return LightKind.Choice.of(activity.getSharedPreferences("connection", android.content.Context.MODE_PRIVATE)
-                .getString(choiceKey, LightKind.Choice.AUTO.name()));
-    }
-
     private LightKind kind(JSONObject state) {
-        return light ? LightKind.of(Kettle.attributes(state), model, choice()) : LightKind.ON_OFF;
+        return light ? LightKind.of(Kettle.attributes(state), model) : LightKind.ON_OFF;
     }
 
     private static int current(Setting setting, JSONObject state) {
@@ -376,10 +433,6 @@ final class PowerCard {
         busy = true;
         commandGeneration++;
         ui.removeCallbacks(refresh);
-        if (setting != null) {
-            if (brightness != null) brightness.bar.setEnabled(false);
-            if (white != null) white.bar.setEnabled(false);
-        }
         if (observation == null) {
             NordicPanel.updateText(message, activity.getText(R.string.power_loading));
             if (message.getVisibility() != View.VISIBLE) {
@@ -418,6 +471,7 @@ final class PowerCard {
                     message.setVisibility(View.GONE);
                 }
                 panel.resizeCompactDialog(dialog);
+                if (brightness != null && brightness.flush() || white != null && white.flush()) return;
                 scheduleRefresh();
             });
         });
@@ -462,7 +516,7 @@ final class PowerCard {
                 var preset = presets.getChildAt(i);
                 int target = LightKind.preset(attributes, (Integer) preset.getTag());
                 preset.setVisibility(target > 0 ? View.VISIBLE : View.GONE);
-                preset.setEnabled(target > 0 && available(state) && !busy);
+                preset.setEnabled(target > 0 && available(state));
                 preset.setSelected(target > 0 && on && "color_temp".equals(attributes.optString("color_mode"))
                         && Math.abs(attributes.optInt("color_temp_kelvin") - target) <= 150);
             }
@@ -478,18 +532,6 @@ final class PowerCard {
                 ? activity.getString(Setting.EFFECT.label)
                 : activity.getString(R.string.power_label_detail, activity.getString(Setting.EFFECT.label),
                         attributes.optString("effect")));
-        if (kindChoice != null) {
-            // Only offer the choice where the bulb reports both, which is where a wrong guess can happen.
-            boolean ambiguous = Setting.WHITE.supported(state, true) && Setting.HUE.supported(state, true);
-            kindChoice.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
-            int detail = switch (choice()) {
-                case WHITE -> R.string.light_kind_white;
-                case COLOR -> R.string.light_kind_color;
-                case AUTO -> R.string.light_kind_auto;
-            };
-            kindChoice.setText(activity.getString(R.string.power_label_detail,
-                    activity.getString(R.string.light_kind), activity.getString(detail)));
-        }
     }
 
     private void choose(Setting setting) {
@@ -570,31 +612,6 @@ final class PowerCard {
         int size = HomeVisual.dp(activity, 12);
         dot.setSize(size, size);
         return dot;
-    }
-
-    private void chooseKind() {
-        var editor = new Dialog(activity);
-        var options = new NordicPanel(activity, R.string.light_kind, true, quickHome);
-        options.status().setText(R.string.light_kind_hint);
-        var preferences = activity.getSharedPreferences("connection", android.content.Context.MODE_PRIVATE);
-        var current = choice();
-        for (var option : LightKind.Choice.values()) {
-            int label = switch (option) {
-                case AUTO -> R.string.light_kind_auto;
-                case WHITE -> R.string.light_kind_white;
-                case COLOR -> R.string.light_kind_color;
-            };
-            var button = options.compactAction(options.content, label, view -> {
-                editor.dismiss();
-                if (option == LightKind.Choice.AUTO) preferences.edit().remove(choiceKey).apply();
-                else preferences.edit().putString(choiceKey, option.name()).apply();
-                render();
-                panel.resizeCompactDialog(dialog);
-            });
-            button.setSelected(option == current);
-        }
-        options.compactAction(options.content, R.string.setup_guide_back, view -> editor.dismiss());
-        options.showCompactDialog(editor);
     }
 
     private void apply(Dialog editor, Setting setting, Object value) {

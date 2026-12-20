@@ -13,35 +13,27 @@ public class LightKindTest {
     }
 
     @Test public void classifiesByReportedModes() throws Exception {
-        assertEquals(LightKind.ON_OFF, LightKind.of(light("['onoff']"), "", LightKind.Choice.AUTO));
-        assertEquals(LightKind.DIMMABLE, LightKind.of(light("['brightness']"), "", LightKind.Choice.AUTO));
-        assertEquals(LightKind.WHITE, LightKind.of(light("['color_temp']"), "", LightKind.Choice.AUTO));
-        assertEquals(LightKind.COLOR, LightKind.of(light("['hs']"), "", LightKind.Choice.AUTO));
-        assertEquals(LightKind.COLOR_AND_WHITE, LightKind.of(light("['color_temp','xy']"), "Hue color bulb", LightKind.Choice.AUTO));
+        assertEquals(LightKind.ON_OFF, LightKind.of(light("['onoff']"), ""));
+        assertEquals(LightKind.DIMMABLE, LightKind.of(light("['brightness']"), ""));
+        assertEquals(LightKind.WHITE, LightKind.of(light("['color_temp']"), ""));
+        assertEquals(LightKind.COLOR, LightKind.of(light("['hs']"), ""));
+        assertEquals(LightKind.COLOR_AND_WHITE, LightKind.of(light("['color_temp','xy']"), "Hue color bulb"));
     }
 
     @Test public void treatsIkeaWhiteSpectrumAsWhiteEvenWhenItReportsColour() throws Exception {
         var kajplats = light("['color_temp','xy']");
-        assertEquals(LightKind.WHITE, LightKind.of(kajplats, "KAJPLATS E27 WS globe 1055lm", LightKind.Choice.AUTO));
-        assertEquals(LightKind.COLOR_AND_WHITE, LightKind.of(kajplats, "KAJPLATS E27 CWS globe 1055lm", LightKind.Choice.AUTO));
+        assertEquals(LightKind.WHITE, LightKind.of(kajplats, "KAJPLATS E27 WS globe 1055lm"));
+        assertEquals(LightKind.COLOR_AND_WHITE, LightKind.of(kajplats, "KAJPLATS E27 CWS globe 1055lm"));
         assertTrue(LightKind.whiteOnlyModel("KAJPLATS GU10 WS 575lm"));
         assertFalse(LightKind.whiteOnlyModel("KAJPLATS E27 CWS"));
         assertFalse(LightKind.whiteOnlyModel("TRADFRI bulb WS"));
         assertFalse(LightKind.whiteOnlyModel(null));
     }
 
-    @Test public void choiceOverridesTheGuess() throws Exception {
-        var kajplats = light("['color_temp','xy']");
-        assertEquals(LightKind.COLOR_AND_WHITE, LightKind.of(kajplats, "KAJPLATS E27 WS", LightKind.Choice.COLOR));
-        assertEquals(LightKind.WHITE, LightKind.of(light("['color_temp','hs']"), "", LightKind.Choice.WHITE));
-        assertEquals(LightKind.DIMMABLE, LightKind.of(light("['hs']"), "", LightKind.Choice.WHITE));
-        assertEquals(LightKind.Choice.AUTO, LightKind.Choice.of("nonsense"));
-    }
-
     @Test public void ignoresATemperatureRangeThatIsMissing() throws Exception {
         var broken = new JSONObject("{supported_color_modes:['color_temp']}");
-        assertEquals(LightKind.DIMMABLE, LightKind.of(broken, "", LightKind.Choice.AUTO));
-        assertEquals(LightKind.ON_OFF, LightKind.of(null, "", LightKind.Choice.AUTO));
+        assertEquals(LightKind.DIMMABLE, LightKind.of(broken, ""));
+        assertEquals(LightKind.ON_OFF, LightKind.of(null, ""));
     }
 
     @Test public void presetsStayInsideTheBulbRange() throws Exception {

@@ -55,9 +55,4 @@
     <string name="light_tone_kelvin">%1$s · %2$d K</string>
     <string name="light_hue">Hue</string>
     <string name="light_hue_degrees">%1$d°</string>
-    <string name="light_kind">Light type</string>
-    <string name="light_kind_auto">Automatic</string>
-    <string name="light_kind_white">White only</string>
-    <string name="light_kind_color">Colour and white</string>
-    <string name="light_kind_hint">Some white bulbs report colours they cannot show. Choose White only to hide the colour controls.</string>
 </resources>

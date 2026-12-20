@@ -8,16 +8,6 @@ import org.json.JSONObject;
 enum LightKind {
     ON_OFF, DIMMABLE, WHITE, COLOR, COLOR_AND_WHITE;
 
-    /** A per-device choice that overrides what the bulb reports. */
-    enum Choice {
-        AUTO, WHITE, COLOR;
-
-        static Choice of(String value) {
-            for (var choice : values()) if (choice.name().equals(value)) return choice;
-            return AUTO;
-        }
-    }
-
     static final int WARM_KELVIN = 2700;
     static final int NEUTRAL_KELVIN = 4000;
     static final int COOL_KELVIN = 6500;
@@ -26,15 +16,13 @@ enum LightKind {
     boolean whites() { return this == WHITE || this == COLOR_AND_WHITE; }
     boolean colors() { return this == COLOR || this == COLOR_AND_WHITE; }
 
-    static LightKind of(JSONObject attributes, String model, Choice choice) {
+    static LightKind of(JSONObject attributes, String model) {
         var modes = attributes == null ? null : attributes.optJSONArray("supported_color_modes");
         boolean temperature = has(modes, "color_temp") && validRange(attributes);
         boolean color = has(modes, "hs", "xy", "rgb", "rgbw", "rgbww");
         boolean dimmable = temperature || color || has(modes, "brightness", "white", "color_temp");
-        if (choice == Choice.WHITE && temperature) return WHITE;
-        if (choice == Choice.WHITE) return dimmable ? DIMMABLE : ON_OFF;
         // Some white-only bulbs, such as IKEA KAJPLATS WS over Matter, report colour they cannot make.
-        if (choice == Choice.AUTO && color && temperature && whiteOnlyModel(model)) return WHITE;
+        if (color && temperature && whiteOnlyModel(model)) return WHITE;
         if (color && temperature) return COLOR_AND_WHITE;
         if (color) return COLOR;
         if (temperature) return WHITE;
