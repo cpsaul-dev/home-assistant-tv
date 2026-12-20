@@ -4255,6 +4255,13 @@ public class HomeActivity extends ComponentActivity {
                 supportsCardQuickActions(device) ? () -> showCardQuickSettings(device, R.string.card_quick_action) : null);
     }
 
+    /** Opens Hogar's own intercom call screen (listen, talk, open door). */
+    void openIntercomCall(HomeAssistant.Device device) {
+        CardReturn.launchIntercom(this,new Intent(this,RingCallActivity.class).putExtra("source",device.id())
+                .putExtra("label",device.label()).putExtra("battery",device.ring().battery())
+                .putExtra("scope",dashboardScope()));
+    }
+
     private void selectDevice(HomeAssistant.Device device) {
         // A held press can reach here more than once (hold, key repeat, release): open one card only.
         long now = android.os.SystemClock.uptimeMillis();
@@ -4263,9 +4270,7 @@ public class HomeActivity extends ComponentActivity {
         lastOpenedAt = now;
         if (device.ring() != null) {
             if (isPhoneClient() && device.ring().camera().isEmpty()) {
-                CardReturn.launchIntercom(this,new Intent(this,RingCallActivity.class).putExtra("source",device.id())
-                        .putExtra("label",device.label()).putExtra("battery",device.ring().battery())
-                        .putExtra("scope",dashboardScope()));
+                openIntercomCall(device);
                 return;
             }
             new RingPanel(this, device).show(this::openCamera,
