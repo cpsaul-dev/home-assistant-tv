@@ -348,7 +348,10 @@ public final class CoreLab extends Service {
                     new Thread(() -> alertsBus.start(this, command),"casa-ntfy").start();
                     coreArguments.addAll(List.of("--bind-create",alerts.getAbsolutePath(),"/casa-alerts",
                             "--env","CASA_NTFY=1"));
-                } catch (Exception failure) { ServerDiagnostics.record(root,"ntfy","install_error"); }
+                } catch (Exception | LinkageError failure) {
+                    // Notifications are optional: a failure here must never stop Home Assistant or Matter.
+                    ServerDiagnostics.record(root,"ntfy","install_error=" + failure.getClass().getSimpleName());
+                }
             }
             // DNS servers are inserted here before every launch, so a network that came up late is used.
             int dnsPosition = coreArguments.size();
@@ -714,7 +717,8 @@ public final class CoreLab extends Service {
         try {
             try (var source = getAssets().open("prepared-library.tar.gz");
                  var sink = unpack.getOutputStream()) {
-                source.transferTo(sink);
+                byte[] buffer = new byte[65536];
+                for (int read; (read = source.read(buffer)) != -1; ) sink.write(buffer, 0, read);
             }
             if (!unpack.waitFor(10, TimeUnit.MINUTES)) {
                 report(log, "unpack_timeout");

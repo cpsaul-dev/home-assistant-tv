@@ -936,6 +936,14 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Avisos: un aviso con foto, enlace y cuatro botones con `uri` llega por `channel: ntfy` (límite de ntfy subido a 32 KB).
 - Publicación: compilar con `HOMERUNTIME_RELEASE_*`, `CASA_RELEASE_CERT_SHA256=<huella de producción>` y `CASA_PREVIOUS_APK=<APK de la versión anterior>`. El script falla si la APK es depurable, si no está firmada con ese certificado o si le falta alguna pieza que tenía la anterior (por ejemplo `assets/cloudflared`). Guarda junto a la APK `*.inputs.sha256` con la huella de cada pieza.
 
+## Casa Server 0.2.27 · Arranque con los avisos activados
+
+- Con **Avisos** activados en Casa Server, el servidor arranca: `starting_core` no va seguido de `error=NoSuchMethodError`, Home Assistant responde y Matter queda «disponible» sin `matter_process_exit=143` cada minuto.
+- Si la instalación de los avisos falla, el diagnóstico anota `ntfy install_error=…` y Home Assistant y Matter arrancan igual.
+- Copia de seguridad: exportar y restaurar siguen funcionando (las cabeceras tar ya no usan `String.repeat`).
+- Firebase: elegir de nuevo el JSON de Firebase en Casa Server sigue funcionando.
+- `build-fixture.sh` falla (código 7) si el código vuelve a usar `Files.readString`, `writeString`, `readNBytes`, `transferTo` o `repeat`, que faltan en el Android del Streamer.
+
 ## Casa Server 0.2.28 y Hogar 0.4.16 · Alarma con Alarmo
 
 - Casa Server lleva Alarmo 1.10.20 (`runtime/shroot-probe/kirkwood/alarmo`, Apache 2.0) y lo copia a `custom_components/alarmo` al arrancar, con la marca `.managed-by-casa`. Una copia instalada a mano (sin marca) no se toca. Probar: instalar la APK, comprobar que aparece la carpeta y que una segunda arrancada no la reescribe; con otra versión en `manifest.json`, se sustituye entera.
