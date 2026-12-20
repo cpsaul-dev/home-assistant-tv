@@ -35,7 +35,8 @@ _queue = queue.Queue(maxsize=4)
 _seen = set()
 _sent = 0
 _last = 0.0
-_lock = threading.Lock()
+# Reentrant: Home Assistant can log (for example a blocking-call warning) while a report is being prepared.
+_lock = threading.RLock()
 _local = threading.local()
 _breadcrumbs = []
 _started = time.time()
@@ -199,9 +200,9 @@ def _limited(key):
     global _sent, _last
     now = time.monotonic()
     with _lock:
+        # No file reads here: this runs in the logging call, often inside Home Assistant's event loop.
+        # The worker checks state.json before sending and drops the report if reporting is off.
         if key in _seen or _sent >= MAX_PER_RUN or now - _last < MIN_INTERVAL:
-            return True
-        if _state() is None:
             return True
         _seen.add(key)
         _sent += 1
@@ -211,11 +212,6 @@ def _limited(key):
 
 def _tags(logger_name):
     tags = {"python": "%d.%d" % sys.version_info[:2]}
-    try:
-        from homeassistant.const import __version__ as ha_version
-        tags["home_assistant"] = ha_version
-    except Exception:  # pragma: no cover - only before Core is importable.
-        pass
     if logger_name and logger_name.startswith(IN_APP) and CODE.match(logger_name[:60]):
         tags["logger"] = logger_name[:60]
     domain = _integration(logger_name)
@@ -285,6 +281,9 @@ def _send(event):
     event_id = uuid.uuid4().hex
     event.update(event_id=event_id, timestamp=time.time(), release=state["release"], environment="production")
     event["tags"] = dict(state["tags"], **event.get("tags", {}))
+    ha_version = getattr(sys.modules.get("homeassistant.const"), "__version__", None)
+    if isinstance(ha_version, str) and CODE.match(ha_version):
+        event["tags"]["home_assistant"] = ha_version
     if state["contexts"]:
         event["contexts"] = state["contexts"]
     body = (json.dumps({"event_id": event_id}) + "\n" + json.dumps({"type": "event"}) + "\n"
@@ -321,8 +320,11 @@ _call_handlers = logging.Logger.callHandlers
 
 def _call_handlers_and_report(self, record):
     _call_handlers(self, record)
-    if record.levelno < logging.WARNING or getattr(_local, "busy", False):
+    # Never report while already reporting: a log line written by our own work (Home Assistant's
+    # blocking-call warning, for instance) would re-enter here. That deadlocked Home Assistant in 0.2.28.
+    if record.levelno < logging.WARNING or getattr(_local, "busy", False) or getattr(_local, "reporting", False):
         return
+    _local.reporting = True
     try:
         if record.levelno >= logging.ERROR and record.exc_info and record.exc_info[1] is not None:
             capture(record.exc_info[1], record.name)
@@ -331,6 +333,8 @@ def _call_handlers_and_report(self, record):
         breadcrumb(record)
     except Exception:
         pass
+    finally:
+        _local.reporting = False
 
 
 def _excepthook(kind, error, tb):

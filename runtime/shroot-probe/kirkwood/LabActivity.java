@@ -417,20 +417,17 @@ public final class LabActivity extends Activity {
     private void notifications() {
         worker.execute(() -> {
             boolean on = NtfyRuntime.enabled(this);
-            boolean live = on && NtfyRuntime.request(this,false);
+            // Home Assistant delivers the alerts itself, so they work whenever it is up.
+            boolean live = on && health();
             int clients = 0;
             try { clients = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(
                     new File(NtfyRuntime.directory(this),"clients").toPath()), StandardCharsets.UTF_8).trim()); }
-            catch (Exception unavailable) { /* Fresh server. */ }
+            catch (Exception unavailable) { /* No Hogar device has connected since the start. */ }
             String text = live ? getString(R.string.ntfy_live,clients)
                     : getString(on ? R.string.ntfy_down : R.string.ntfy_info);
             ui.post(() -> {
                 if (isDestroyed() || isFinishing()) return;
                 var actions = new java.util.ArrayList<MenuAction>();
-                if (live) actions.add(new MenuAction(R.string.ntfy_test, () -> worker.execute(() -> {
-                    boolean sent = NtfyRuntime.request(this,true);
-                    ui.post(() -> Toast.makeText(this,sent ? R.string.ntfy_sent : R.string.ntfy_down,Toast.LENGTH_SHORT).show());
-                })));
                 if (on) {
                     actions.add(new MenuAction(R.string.fcm_setup,this::chooseFirebase));
                     if (FcmBridge.configured(this)) actions.add(new MenuAction(R.string.fcm_remove, () -> {
