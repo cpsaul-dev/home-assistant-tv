@@ -884,3 +884,9 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - [ ] Arrastra el brillo y el tono de blanco de lado a lado y suelta. La bombilla cambia una sola vez, sin parpadeos, y el deslizador no vuelve atrás mientras Home Assistant confirma.
 - [ ] En TV, pulsa varias veces derecha sobre un deslizador. Se envía un único cambio tras la pausa y el foco no salta a otro botón.
 - [ ] Brillo y Tono de blanco van en bloques separados del mismo tamaño: icono, deslizador fino con tirador azul marino y valor (porcentaje o Cálida/Neutra/Fría). La pista del tono muestra el degradado de cálido a frío. No aparecen títulos, kelvin, preajustes ni «Tipo de luz».
+
+## Hogar 0.4.7 · Estado de la luz al encender y barras más largas
+
+- Al encender o apagar una luz Matter/Thread que tarda en informar, la tarjeta ya no muestra «Solicitud enviada a Home Assistant». Vuelve a leer el estado cada segundo (hasta 8 veces) y lo actualiza en cuanto llega, sin tener que pulsar de nuevo.
+- La relectura periódica de la tarjeta ya no depende de que la ventana tenga el foco.
+- Las barras de brillo y tono llegan más a la derecha: el relleno lateral es solo el radio del tirador y el valor ocupa 48 dp en los dos bloques.

@@ -146,8 +146,10 @@ final class PowerCard {
                     return super.dispatchTouchEvent(event);
                 }
             };
-            if (scale == null) visuals.styleSlider(bar, HomeVisual.LIGHT_WARM, visuals.primary, inset);
-            else visuals.styleScaleSlider(bar, scale, visuals.primary, inset);
+            // Only the handle's radius as padding, so the track reaches as far right as it can.
+            int edge = HomeVisual.dp(activity, 9);
+            if (scale == null) visuals.styleSlider(bar, HomeVisual.LIGHT_WARM, visuals.primary, edge);
+            else visuals.styleScaleSlider(bar, scale, visuals.primary, edge);
             bar.setContentDescription(activity.getText(label));
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onStartTrackingTouch(SeekBar seekBar) {
@@ -171,8 +173,13 @@ final class PowerCard {
                     commit.run();
                 }
             });
-            section.addView(bar, new LinearLayout.LayoutParams(0, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET), 1));
-            section.addView(value, new LinearLayout.LayoutParams(HomeVisual.dp(activity, 64), -2));
+            var barPosition = new LinearLayout.LayoutParams(0, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET), 1);
+            barPosition.setMarginStart(HomeVisual.dp(activity, 4));
+            section.addView(bar, barPosition);
+            // Same fixed width in both blocks so the two tracks stay the same length.
+            var valuePosition = new LinearLayout.LayoutParams(HomeVisual.dp(activity, 48), -2);
+            valuePosition.setMarginStart(HomeVisual.dp(activity, 4));
+            section.addView(value, valuePosition);
         }
 
         void show(boolean visible, int min, int max, int step, int current, boolean known) {
@@ -261,6 +268,8 @@ final class PowerCard {
     private boolean busy;
     private int commandGeneration;
     private final Runnable refresh = this::refreshIfVisible;
+    /** Quick rereads left after a power change that Home Assistant has not reported yet. */
+    private int confirmReads;
 
     private boolean adjusting() {
         return brightness != null && brightness.adjusting || white != null && white.adjusting;
@@ -269,7 +278,8 @@ final class PowerCard {
     private void refreshIfVisible() {
         var window = dialog.getWindow();
         if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
-        if (window == null || !window.getDecorView().hasWindowFocus() || busy || adjusting()) {
+        // No focus check: on a TV the focus can sit elsewhere while the card is still on screen.
+        if (window == null || busy || adjusting()) {
             scheduleRefresh();
             return;
         }
@@ -286,10 +296,16 @@ final class PowerCard {
                         && (observation == null || !observation.optString("state").equals(result.optString("state"))
                         || !Kettle.attributes(observation).toString().equals(Kettle.attributes(result).toString()))) {
                     observation = result;
+                    confirmReads = 0;
                     render();
                     panel.resizeCompactDialog(dialog);
                 }
-                scheduleRefresh();
+                if (confirmReads > 0) {
+                    confirmReads--;
+                    ui.postDelayed(refresh, 1_000);
+                } else {
+                    scheduleRefresh();
+                }
             });
         });
     }
@@ -430,18 +446,28 @@ final class PowerCard {
                 if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
                 if (result != null) observation = result;
                 render();
+                // Matter and Thread lights often report the new state a moment later: check again soon
+                // instead of showing a "request sent" notice.
                 boolean unconfirmedPower = setting == Setting.POWER && result != null
                         && available(result)
                         && !(Boolean.TRUE.equals(value) ? "on" : "off").equals(result.optString("state"));
-                if (requestFailed || unconfirmedPower) {
-                    message.setText(requestFailed ? R.string.power_error : R.string.kettle_sent);
+                if (requestFailed) {
+                    message.setText(R.string.power_error);
                     message.setVisibility(View.VISIBLE);
                 } else {
                     message.setVisibility(View.GONE);
                 }
                 panel.resizeCompactDialog(dialog);
                 if (brightness != null && brightness.flush() || white != null && white.flush()) return;
-                scheduleRefresh();
+                if (unconfirmedPower) {
+                    // Reread every second for a while until the new state shows up.
+                    confirmReads = 8;
+                    ui.removeCallbacks(refresh);
+                    ui.postDelayed(refresh, 1_000);
+                } else {
+                    confirmReads = 0;
+                    scheduleRefresh();
+                }
             });
         });
     }
