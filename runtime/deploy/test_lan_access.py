@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 import socket
 import tempfile
-import types
 import unittest
 from unittest.mock import patch
 
@@ -26,12 +25,8 @@ class LanAccessTest(unittest.TestCase):
         self.directory = Path(temporary.name)
         self.settings = self.directory / "configuration.yaml"
         self.settings.write_text(CONFIG)
-        module = types.ModuleType("homeassistant.components.onboarding.const")
-        module.STEPS = ("user", "core_config", "analytics", "integration")
-        modules = patch.dict("sys.modules", {module.__name__: module})
-        modules.start()
-        self.addCleanup(modules.stop)
-        self.steps = module.STEPS
+        # The helper must not import Home Assistant: it runs before every start.
+        self.steps = LAN_ACCESS.ONBOARDING_STEPS
 
     def change(self, address):
         return LAN_ACCESS.change_listener(self.directory, "18127", address)
