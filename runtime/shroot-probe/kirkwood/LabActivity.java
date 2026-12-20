@@ -159,6 +159,14 @@ public final class LabActivity extends Activity {
         footerPosition.gravity = Gravity.CENTER_HORIZONTAL;
         footerPosition.topMargin = dp(8);
         panel.addView(footer, footerPosition);
+        var credit = new TextView(this);
+        credit.setText(R.string.designed_by);
+        credit.setTextSize(11);
+        credit.setTextColor((INK & 0x00ffffff) | 0x99000000);
+        var creditPosition = new LinearLayout.LayoutParams(-2, -2);
+        creditPosition.gravity = Gravity.CENTER_HORIZONTAL;
+        creditPosition.topMargin = dp(4);
+        panel.addView(credit, creditPosition);
         setTileLabel(serverTile, R.string.server, R.string.checking, 0xffc28a24);
         setTileLabel(matterTile, R.string.matter_server, R.string.checking, 0xffc28a24);
         setContentView(scroll);
