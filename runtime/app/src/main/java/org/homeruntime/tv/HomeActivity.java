@@ -1068,6 +1068,8 @@ public class HomeActivity extends ComponentActivity {
                 option.open().run();
             });
             if (option.icon() != 0) panel.roomIcon(button, option.icon());
+            if (option.label() == R.string.home_settings && updatesSummary.attention())
+                UpdatesPanel.markButton(button, 0);
             if (first == null) first = button;
         }
         popup.showAsDropDown(anchor, 0, Math.round(8 * density), android.view.Gravity.END);
@@ -1216,10 +1218,15 @@ public class HomeActivity extends ComponentActivity {
         backAction = back;
         var panel = new NordicPanel(this, R.string.home_settings, true);
         Button focus = null;
+        var updates = updatesSummary;
+        if (updates.admin() && updates.attention()) {
+            focus = panel.action(R.string.updates_title, view -> showUpdates(back));
+            UpdatesPanel.markButton(focus, updates.pending());
+        }
         for (var group : SettingsGroup.values()) {
             if (!group.visible(isTvClient())) continue;
             var button = panel.action(group.title, view -> showSettingsGroup(group, back, 0));
-            if (focus == null || group == selected) focus = button;
+            if (focus == null || group == selected && !updates.attention()) focus = button;
             if (group == SettingsGroup.DEVICES && isPhoneClient())
                 panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         }
@@ -1229,9 +1236,56 @@ public class HomeActivity extends ComponentActivity {
             panel.action(R.string.tv_extras, v -> TvExtras.options(this));
         }
         panel.action(R.string.sentry_privacy, view -> showReportPrivacy(false));
+        if (updates.admin() && !updates.attention())
+            panel.action(R.string.updates_title, view -> showUpdates(back));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         if (focus != null) focus.requestFocus();
+        checkUpdates(false);
+    }
+
+    // Home Assistant updates (admins only): orange dot on the menu button and in Settings.
+    private static final long UPDATES_CHECK_MS = 15 * 60_000;
+    private final ExecutorService updatesWorker = Executors.newSingleThreadExecutor();
+    private volatile Updates.Summary updatesSummary = Updates.Summary.NONE;
+    private long updatesCheckedAt;
+    private boolean updatesChecking;
+
+    private void checkUpdates(boolean force) {
+        var home = assistant;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (home == null || updatesChecking || isQuickHome()
+                || !force && updatesCheckedAt != 0 && now - updatesCheckedAt < UPDATES_CHECK_MS) return;
+        updatesChecking = true;
+        updatesCheckedAt = now;
+        updatesWorker.execute(() -> {
+            Updates.Summary summary = null;
+            try {
+                summary = UpdatesPanel.load(this, home);
+            } catch (Exception unreadable) {
+                // Keep the last known state; try again on the next check.
+            }
+            var result = summary;
+            runOnUiThread(() -> {
+                updatesChecking = false;
+                if (result != null && !isDestroyed()) applyUpdates(result);
+            });
+        });
+    }
+
+    private void applyUpdates(Updates.Summary summary) {
+        updatesSummary = summary;
+        showUpdatesDot();
+    }
+
+    private void showUpdatesDot() {
+        if (devicePanel != null) UpdatesPanel.markDot(devicePanel.settingsGuideAnchor(), updatesSummary.attention());
+    }
+
+    private void showUpdates(Runnable exit) {
+        Runnable back = () -> showSettings(exit);
+        backAction = back;
+        new UpdatesPanel(this, updatesWorker, () -> assistant, this::applyUpdates).show(back);
     }
 
     private void showSettingsGroup(SettingsGroup group, Runnable exit, int selected) {
@@ -3280,6 +3334,8 @@ public class HomeActivity extends ComponentActivity {
         View focus = getCurrentFocus();
         Object focusedEntity = focus == null ? null : focus.getTag();
         var visibleDevices = visibleDashboardDevices(home.devices());
+        showUpdatesDot();
+        checkUpdates(false);
         if (isQuickHome()) {
             var selected = settings.getStringSet(quickSensorsKey(), java.util.Set.of());
             renderSensors(visibleSensors(home.sensors()).stream()
@@ -4692,6 +4748,7 @@ public class HomeActivity extends ComponentActivity {
         stopDashboardLights();
         refreshHandler.removeCallbacks(refreshVisibleHome);
         proximitySetup.stop();
+        updatesWorker.shutdownNow();
         if (nfcActions != null) nfcActions.close();
         closePairing();
         if (stopDiscovery != null) stopDiscovery.run();

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updates_title">Updates</string>
+    <string name="updates_checking">Checking for updates…</string>
+    <string name="updates_failed">Couldn\'t read the updates from Home Assistant.</string>
+    <string name="updates_retry">Try again</string>
+    <string name="updates_admin_only">Only Home Assistant administrators can manage updates.</string>
+    <string name="updates_core">Home Assistant</string>
+    <string name="updates_core_version">Version %1$s</string>
+    <string name="updates_core_with_casa">New Home Assistant versions arrive with Casa Server.</string>
+    <string name="updates_casa_available">Casa Server %1$s is available (you have %2$s).</string>
+    <string name="updates_integrations">Integrations and devices</string>
+    <string name="updates_none">Everything is up to date.</string>
+    <string name="updates_versions">%1$s → %2$s</string>
+    <string name="updates_installing">Installing…</string>
+    <string name="updates_installing_percent">Installing… %1$d %%</string>
+    <string name="updates_install">Update</string>
+    <string name="updates_notes">Notes</string>
+    <string name="updates_install_failed">Home Assistant didn\'t accept the update.</string>
+    <string name="updates_restart_needed">Home Assistant needs a restart to finish applying an update.</string>
+    <string name="updates_restart">Restart Home Assistant</string>
+    <string name="updates_restart_confirm_title">Restart now?</string>
+    <string name="updates_restart_confirm">The home won\'t respond for 1 to 2 minutes. Hogar will reconnect by itself.</string>
+    <string name="updates_restart_confirm_action">Restart</string>
+    <string name="updates_cancel">Cancel</string>
+    <string name="updates_restarting">Restarting Home Assistant. It will be back in 1 to 2 minutes.</string>
+    <string name="updates_restart_failed">Home Assistant didn\'t accept the restart.</string>
+    <string name="updates_restart_slow">Home Assistant is taking longer than usual to come back. Check Casa Server.</string>
+    <string name="updates_restarted">Home Assistant is back.</string>
+</resources>
