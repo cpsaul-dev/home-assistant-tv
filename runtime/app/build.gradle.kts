@@ -60,6 +60,7 @@ android {
 
     buildFeatures {
         aidl = true
+        buildConfig = true
     }
 
     buildTypes {
@@ -78,6 +79,13 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             if (releaseKeystore.isPresent) signingConfig = signingConfigs.getByName("production")
         }
+        // Google Play build of Hogar. Play does not allow an app to download and install other APKs,
+        // so this build removes REQUEST_INSTALL_PACKAGES and links to the Casa Server guide instead.
+        create("play") {
+            initWith(getByName("release"))
+            buildConfigField("boolean", "PLAY_STORE", "true")
+            matchingFallbacks += listOf("release")
+        }
     }
 
     defaultConfig {
@@ -86,6 +94,7 @@ android {
         targetSdk = 36
         versionCode = 117
         versionName = "0.4.4"
+        buildConfigField("boolean", "PLAY_STORE", "false")
     }
 }
 
