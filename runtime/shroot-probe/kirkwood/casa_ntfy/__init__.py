@@ -5,7 +5,6 @@ import aiohttp
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.http import HomeAssistantView, KEY_HASS_USER
-from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import async_register_admin_service
@@ -78,7 +77,7 @@ async def async_setup(hass, config):
             try:
                 await broker.publish(user, alert)
             except (OSError, aiohttp.ClientError, TimeoutError) as error:
-                raise HomeAssistantError("ntfy unavailable") from error
+                raise HomeAssistantError("Hogar alert rejected") from error
             return
         if channel == "fcm":
             try:
@@ -115,9 +114,4 @@ async def async_setup(hass, config):
         vol.Optional("sticky"): bool,
         vol.Required("message"): vol.All(str, vol.Length(min=1, max=500)),
     }))
-    task = hass.async_create_background_task(broker.run(), "Hogar ntfy")
-    @callback
-    def stop(event):
-        task.cancel()
-    hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop)
     return True

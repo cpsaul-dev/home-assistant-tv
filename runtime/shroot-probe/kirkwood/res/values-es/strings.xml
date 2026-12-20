@@ -46,8 +46,6 @@
     <string name="ntfy_info">ntfy · Recomendado. Recibe avisos con tu cuenta de Home Assistant. Activar reinicia el servidor.</string>
     <string name="ntfy_live">ntfy · Recomendado · Conexiones de Hogar: %1$d</string>
     <string name="ntfy_down">Sin conexión. Comprueba el arranque del servidor.</string>
-    <string name="ntfy_test">Enviar aviso de prueba</string>
-    <string name="ntfy_sent">Prueba publicada en ntfy</string>
     <string name="ntfy_on">Activar y reiniciar</string>
     <string name="ntfy_off">Desactivar y reiniciar</string>
     <string name="fcm_setup">Firebase Cloud Messaging · Para expertos</string>

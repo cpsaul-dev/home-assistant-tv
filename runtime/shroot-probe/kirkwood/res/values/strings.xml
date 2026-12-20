@@ -46,8 +46,6 @@
     <string name="ntfy_info">ntfy · Recommended. Receive alerts with your Home Assistant account. Enabling restarts the server.</string>
     <string name="ntfy_live">ntfy · Recommended · Home connections: %1$d</string>
     <string name="ntfy_down">Offline. Check server startup.</string>
-    <string name="ntfy_test">Send test notification</string>
-    <string name="ntfy_sent">Test published to ntfy</string>
     <string name="ntfy_on">Enable and restart</string>
     <string name="ntfy_off">Disable and restart</string>
     <string name="fcm_setup">Firebase Cloud Messaging · For experts</string>

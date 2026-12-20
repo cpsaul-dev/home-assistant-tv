@@ -352,8 +352,8 @@ public final class CoreLab extends Service {
                         String name=push.start();
                         coreArguments.addAll(List.of("--env","CASA_FCM="+name));
                     } catch (IOException error) { ServerDiagnostics.record(root,"fcm","bridge_error"); }
-                    var alertsBus = ntfy;
-                    new Thread(() -> alertsBus.start(this, command),"casa-ntfy").start();
+                    // Home Assistant delivers alerts to Hogar itself now: the old ntfy relay is not started.
+                    Files.deleteIfExists(new File(alerts,"bus.sock").toPath());
                     coreArguments.addAll(List.of("--bind-create",alerts.getAbsolutePath(),"/casa-alerts",
                             "--env","CASA_NTFY=1"));
                 } catch (Exception | LinkageError failure) {
