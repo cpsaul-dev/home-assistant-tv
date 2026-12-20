@@ -11,6 +11,8 @@
     <string name="setup_server_source">From GitHub Releases · casa-server.apk · 923 MiB. Home verifies the file before asking Android to install it. No root or Shizuku required.</string>
     <string name="setup_server_requires">For Google TV Streamer with Android 14 or newer, ARM64 kernel and 32-bit ARM app support. Allow 10 GiB for setup.</string>
     <string name="setup_server_elsewhere">Open Home on your Google TV Streamer and choose “No, I need to install one”. Set up Home Assistant and secure HTTPS access. Then return here and choose “Yes, connect to my server”.</string>
+    <string name="setup_server_play_title">Install Casa Server from GitHub</string>
+    <string name="setup_server_play">This version of Home comes from Google Play and cannot install other apps. Casa Server is published on GitHub. Choose “View project and guide on GitHub” to download it on your Google TV Streamer.</string>
     <string name="setup_server_unavailable">This device is incompatible with the installer. You can use a Google TV Streamer.</string>
     <string name="setup_server_space">Not enough space. Free up storage and try again.</string>
     <string name="setup_server_download">Download on this device</string>

@@ -66,7 +66,9 @@ public final class ServerSetupActivity extends ComponentActivity {
             panel.status().setText(R.string.setup_server_source);
             panel.action(R.string.server_project,v -> document(this,GUIDE,R.string.server_project));
             String arch = android.system.Os.uname().machine;
-            if (verified != null && verified.isFile()) {
+            if (BuildConfig.PLAY_STORE) {
+                panel.description(R.string.setup_server_play_title,R.string.setup_server_play);
+            } else if (verified != null && verified.isFile()) {
                 panel.status().setText(R.string.setup_server_verified);
                 panel.primaryAction(R.string.setup_server_install,v -> install());
             } else if (tv() && Build.VERSION.SDK_INT >= 34 && (arch.equals("aarch64") || arch.equals("armv8l"))
@@ -102,6 +104,7 @@ public final class ServerSetupActivity extends ComponentActivity {
     }
 
     private void startDownload() {
+        if (BuildConfig.PLAY_STORE) return;
         if (download != null) return;
 
         var panel = new NordicPanel(this,R.string.setup_server_title,true);
@@ -158,6 +161,7 @@ public final class ServerSetupActivity extends ComponentActivity {
     }
 
     private void install() {
+        if (BuildConfig.PLAY_STORE) return;
         try {
             if (!getPackageManager().canRequestPackageInstalls()) {
                 permission.launch(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getPackageName())));
