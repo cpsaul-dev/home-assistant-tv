@@ -1,0 +1,609 @@
+diff --git a/app/build.gradle b/app/build.gradle
+index 2752482..f5a2f0c 100644
+--- a/app/build.gradle
++++ b/app/build.gradle
+@@ -13,8 +13,8 @@ android {
+         applicationId providers.gradleProperty('launcherApplicationId').getOrElse('com.gathin.tvhome')
+         minSdk 26
+         targetSdk 34
+-        versionCode 20
+-        versionName '3.6.5'
++        versionCode 21
++        versionName '3.6.6'
+     }
+ 
+     buildTypes {
+diff --git a/app/src/main/java/com/gathin/tvhome/AppAdapter.java b/app/src/main/java/com/gathin/tvhome/AppAdapter.java
+index 7ab30bf..1040781 100644
+--- a/app/src/main/java/com/gathin/tvhome/AppAdapter.java
++++ b/app/src/main/java/com/gathin/tvhome/AppAdapter.java
+@@ -66,7 +66,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+     }
+ 
+     static final class Entry {
+-        static final int APP = 0, HOME_SETTINGS = 1, CARD = 2, EMPTY = 3;
++        static final int APP = 0, HOME_SETTINGS = 1, CARD = 2, EMPTY = 3, HOGAR = 4;
+ 
+         final int kind;
+         final String label;
+@@ -203,6 +203,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+     private final boolean animations;
+     private final boolean advancedEffects;
+     private final boolean showLibrary;
++    /** Casa edition: Home keeps only the favourites and the Hogar tile (Config.favouritesHome, HomeFavourites). */
++    private final boolean favouritesHome;
++    /** Whether the last reload() trimmed Home to the favourites (not while reordering), and how many it kept. */
++    private boolean trimmed;
++    private int favouriteCount;
++    /** The Hogar tile's intent at the last reload(), or null when Hogar is not installed. */
++    private Intent hogarIntent;
+     /** Packages with a leanback entry at the last reload(): their tiles launch with the leanback category. */
+     private Set<String> leanbackPackages = new HashSet<>();
+     private final boolean showHomeSettings;
+@@ -234,6 +241,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+         this.advancedEffects = cfg.animations && cfg.advancedEffects;
+         this.showHomeSettings = cfg.showHomeSettingsShortcut;
+         this.showLibrary = LibraryApps.showPill(cfg.appLibrary, cfg.libraryButton, cfg.showLibraryPill);
++        this.favouritesHome = cfg.favouritesHome;
+         this.reducedMotion = cfg.reducedMotion;
+         this.focusOvershoot = cfg.focusOvershoot;
+         this.rowsBelowDock = cfg.rowsBelowDock;
+@@ -335,7 +343,28 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+         }
+         docked = 0;
+         while (docked < fresh.size() && isDocked(fresh.get(docked))) docked++;
+-        emptySlots = dockRow && !reordering ? DockSlots.empty(docked, dockSize, fresh.size(), fillDock) : 0;
++        // Casa edition: only the favourites, then the Hogar tile. Reordering still sees every tile, so a saved order
++        // keeps the grid apps' places.
++        trimmed = favouritesHome && !reordering;
++        if (trimmed) {
++            hogarIntent = HomeFavourites.hogarIntent(pm);
++            List<String> packages = new ArrayList<>();
++            for (Entry e : fresh) packages.add(e.pkg);
++            List<Entry> favourites = new ArrayList<>();
++            for (int i : HomeFavourites.favouriteIndexes(packages, docked, hogarIntent != null)) favourites.add(fresh.get(i));
++            favouriteCount = favourites.size();
++            if (hogarIntent != null) {
++                // The launcher's own package, like the Default-home tile: no tile menu, never moved or saved.
++                favourites.add(new Entry(Entry.HOGAR, ctx.getString(R.string.hogar_tile),
++                        new ComponentName(ctx, "hogar-tile"), null, ctx.getDrawable(R.drawable.ic_home_settings), null, 0));
++            }
++            fresh = favourites;
++            docked = fresh.size();
++        } else {
++            hogarIntent = null;
++            favouriteCount = -1;
++        }
++        emptySlots = dockRow && !reordering && !trimmed ? DockSlots.empty(docked, dockSize, fresh.size(), fillDock) : 0;
+         for (int i = 0; i < emptySlots; i++) {
+             fresh.add(docked + i, new Entry(Entry.EMPTY, "", new ComponentName(ctx, "empty-dock-slot-" + i),
+                     null, null, null, 0));
+@@ -529,6 +558,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+     /** Opens the tile's activity by explicit component, with no extras: a card can name nothing else. */
+     @SuppressWarnings("deprecation")
+     private void launch(Entry e) {
++        if (e.kind == Entry.HOGAR) {
++            if (hogarIntent == null) return;
++            try {
++                ctx.startActivity(new Intent(hogarIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
++            } catch (ActivityNotFoundException | SecurityException ex) {
++                Toast.makeText(ctx, ctx.getString(R.string.cant_open, e.label), Toast.LENGTH_SHORT).show();
++            }
++            return;
++        }
+         if (e.kind == Entry.HOME_SETTINGS) {
+             ctx.startActivity(new Intent(ctx, HomeSettingsActivity.class)
+                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+@@ -565,12 +603,18 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+ 
+     @Override
+     public int getItemCount() {
+-        return items.size() + (showLibrary ? 1 : 0);
++        return items.size() + (libraryRow() ? 1 : 0);
+     }
+ 
+     int appCount() { return items.size(); }
+ 
+-    boolean isLibraryAt(int position) { return showLibrary && position == items.size(); }
++    boolean isLibraryAt(int position) { return libraryRow() && position == items.size(); }
++
++    /** The App library row after the last tile; not on a Home trimmed to the favourites. */
++    private boolean libraryRow() { return showLibrary && !trimmed; }
++
++    /** Favourites kept by the last reload() on a trimmed Home (the Hogar tile not counted), or -1 when not trimmed. */
++    int favouriteCount() { return trimmed ? favouriteCount : -1; }
+ 
+     @Override public int getItemViewType(int position) { return isLibraryAt(position) ? 1 : 0; }
+ 
+@@ -612,7 +656,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+     /** Tiles that can be moved: everything but the "Default home" tile, which always stays last. */
+     int movableCount() {
+         int n = items.size();
+-        return n > 0 && items.get(n - 1).kind == Entry.HOME_SETTINGS ? n - 1 : n;
++        return n > 0 && (items.get(n - 1).kind == Entry.HOME_SETTINGS || items.get(n - 1).kind == Entry.HOGAR) ? n - 1 : n;
+     }
+ 
+     /** Keys of the movable tiles in their current order, for Order (empty dock slots are not tiles). */
+@@ -653,7 +697,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+ 
+     /** Dock slots that hold an app: the whole dock unless some slots are empty. */
+     int dockFilled() {
+-        return emptySlots > 0 ? docked : dockSize;
++        return emptySlots > 0 || trimmed ? docked : dockSize;
+     }
+ 
+     /** A position focus can land on: an empty dock slot gives the last dock app. */
+diff --git a/app/src/main/java/com/gathin/tvhome/Config.java b/app/src/main/java/com/gathin/tvhome/Config.java
+index e9cfccd..044499c 100644
+--- a/app/src/main/java/com/gathin/tvhome/Config.java
++++ b/app/src/main/java/com/gathin/tvhome/Config.java
+@@ -116,6 +116,8 @@ final class Config {
+     final boolean dockTitle;
+     /** The dock as its own row: band, no names, parked low (config.xml dock_row). false: one plain grid. */
+     final boolean dockRow;
++    /** Casa edition: Home shows only the favourites and the Hogar tile, as one row (HomeFavourites). */
++    boolean favouritesHome;
+     /** Inputs, Wi-Fi and Settings folded into one gear button with a dropdown, like Google TV (config.xml top_menu). */
+     final boolean topMenu;
+     /** Direct launcher-settings header action; off by default (launcher_settings_button). */
+@@ -687,6 +689,14 @@ final class Config {
+         if (chosenRows >= 0 && chosenRows <= 3) rowsBelow = chosenRows;
+         animations = choices.getBoolean("animations", animations);
+         advancedEffects = choices.getBoolean("advanced_effects", advancedEffects);
++        // Casa edition: unless "Show all apps on Home" is on (or All apps is open), only the favourites stay, laid
++        // out as the single row, its band behind every tile including Hogar's.
++        boolean favouritesHome = HomeFavourites.active(choices.getBoolean(HomeFavourites.ALL_APPS_KEY, false),
++                HomeFavourites.showingAll, dockRow);
++        if (favouritesHome) {
++            singleRow = true;
++            dockBandAll = true;
++        }
+         File wallpaper = dir != null ? new File(dir, WALLPAPER_NAME) : null;
+         if (wallpaper != null && !(wallpaper.isFile() && wallpaper.length() > 0)) wallpaper = null;
+         // A theme can also switch the wallpaper off while the file is still there.
+@@ -722,7 +732,7 @@ final class Config {
+         Festival festival = json == null ? Festival.NONE : Festival.parse(festivalName(json),
+                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
+ 
+-        return new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
++        Config loaded = new Config(dock, fillDock, hidden, libraryApps, libraryExcludedApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
+                 packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),
+                 Math.max(0, rowsBelow), animations, advancedEffects, shamsi, greetingName, moduleCards, reducedMotion, bootToLiveTv,
+                 openOnStartChoice, dockTitle, dockRow, topMenu, launcherSettingsButton, reorderButton, showNetworkPill, showInputsPill,
+@@ -738,6 +748,8 @@ final class Config {
+                 dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly, inputsCecStateOnly,
+                 Math.max(0, Math.min(600, openOnStartNetworkWait)), openOnStartOnWake, iconOnlyVpn, clockFormat, backOpensClock, glowSnap,
+                 settingsKeyClearTask, settingsButtonPanel);
++        loaded.favouritesHome = favouritesHome;
++        return loaded;
+     }
+ 
+     /**
+diff --git a/app/src/main/java/com/gathin/tvhome/HomeFavourites.java b/app/src/main/java/com/gathin/tvhome/HomeFavourites.java
+new file mode 100644
+index 0000000..520dcb4
+--- /dev/null
++++ b/app/src/main/java/com/gathin/tvhome/HomeFavourites.java
+@@ -0,0 +1,57 @@
++package com.gathin.tvhome;
++
++import android.content.Intent;
++import android.content.pm.PackageManager;
++
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Casa edition: Home shows only the favourites (the dock), as one row, ending in a fixed Hogar tile. The full grid
++ * comes back with the "Show all apps on Home" setting, or for a while from the gear's "All apps" row, until Back
++ * or until Home is left.
++ */
++final class HomeFavourites {
++    private HomeFavourites() { }
++
++    /** Launcher setting: true brings the full grid back under the favourites. Off by default. */
++    static final String ALL_APPS_KEY = "home_all_apps";
++    static final String HOGAR_PACKAGE = "org.homeruntime.tv";
++    /** The Hogar tile's actions, in order: the quick home panel, else the app's home screen. */
++    static final String[] HOGAR_ACTIONS = {"org.homeruntime.tv.OPEN_QUICK_HOME", "org.homeruntime.tv.OPEN_HOME"};
++
++    /** "All apps" from the gear: the full grid until Back or until Home stops. Process memory only. */
++    static boolean showingAll;
++
++    /** Whether Home is trimmed to the favourites. Needs the dock row: without it there is no dock to keep. */
++    static boolean active(boolean allAppsSetting, boolean showingAll, boolean dockRow) {
++        return dockRow && !allAppsSetting && !showingAll;
++    }
++
++    /**
++     * Positions of the tiles to keep: the first {@code docked} (the favourites), in order. With the Hogar tile shown,
++     * a favourite that is the Hogar app itself is left out, so Hogar does not appear twice.
++     */
++    static List<Integer> favouriteIndexes(List<String> packages, int docked, boolean hogarTile) {
++        List<Integer> keep = new ArrayList<>();
++        for (int i = 0; i < Math.min(docked, packages.size()); i++) {
++            if (hogarTile && HOGAR_PACKAGE.equals(packages.get(i))) continue;
++            keep.add(i);
++        }
++        return keep;
++    }
++
++    /** The hint under the row ("Add apps from Settings → All apps") while there is no favourite. */
++    static boolean showHint(boolean active, int favourites) {
++        return active && favourites == 0;
++    }
++
++    /** The Hogar tile's intent, or null when neither action resolves (then the tile is not shown). */
++    static Intent hogarIntent(PackageManager pm) {
++        for (String action : HOGAR_ACTIONS) {
++            Intent intent = new Intent(action).setPackage(HOGAR_PACKAGE);
++            if (pm.resolveActivity(intent, 0) != null) return intent;
++        }
++        return null;
++    }
++}
+diff --git a/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java b/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
+index 522e678..e8de179 100644
+--- a/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java
+@@ -180,6 +180,15 @@ public final class LauncherSettingsActivity extends Activity {
+             editor.apply();
+             skyOption.setText(on?R.string.hogar_static:R.string.hogar_sky);
+         });
++        // Casa edition: Home shows only the favourites and Hogar unless this is on (HomeFavourites).
++        TextView allAppsChoice = findViewById(R.id.homeAllAppsChoice);
++        showAllAppsState(allAppsChoice);
++        allAppsChoice.setOnClickListener(v -> {
++            choices.edit().putBoolean(HomeFavourites.ALL_APPS_KEY,
++                    !choices.getBoolean(HomeFavourites.ALL_APPS_KEY, false)).apply();
++            changed();
++            showAllAppsState(allAppsChoice);
++        });
+         bindCasaEntry(R.id.casaChoice, "org.homeruntime.tv", "org.homeruntime.tv.OPEN_QUICK_HOME",
+                 "org.homeruntime.tv.OPEN_HOME");
+         String serverAction = "org.homeruntime.tv.OPEN_SERVER_SETTINGS";
+@@ -193,6 +202,11 @@ public final class LauncherSettingsActivity extends Activity {
+         else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+     }
+ 
++    private void showAllAppsState(TextView row) {
++        row.setText(getString(R.string.home_all_apps_state,
++                getString(choices.getBoolean(HomeFavourites.ALL_APPS_KEY, false) ? R.string.on : R.string.off)));
++    }
++
+     private void reverseRow(TextView[] views) {
+         LinearLayout row = (LinearLayout) views[0].getParent();
+         row.removeAllViews();
+diff --git a/app/src/main/java/com/gathin/tvhome/MainActivity.java b/app/src/main/java/com/gathin/tvhome/MainActivity.java
+index 55e4447..c9803b9 100644
+--- a/app/src/main/java/com/gathin/tvhome/MainActivity.java
++++ b/app/src/main/java/com/gathin/tvhome/MainActivity.java
+@@ -276,6 +276,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     /** Festive skin from the theme (see Festival); applied while it is active today. */
+     private Festival festival = Festival.NONE;
+     private boolean festive;
++    /** Casa edition: Home trimmed to the favourites and Hogar (Config.favouritesHome), and the All apps state it was built with. */
++    private boolean favouritesHome, builtShowingAll;
++    private TextView favouritesHint;
+     /** The network pill's festive light: the diya, or the jack-o'-lantern for Halloween. */
+     private FestiveLamp lamp;
+     private BellDrawable bell;
+@@ -494,6 +497,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         reducedMotion = cfg.reducedMotion;
+         dockRow = cfg.dockRow;
+         singleRow = cfg.singleRow;
++        favouritesHome = cfg.favouritesHome;
++        builtShowingAll = HomeFavourites.showingAll;
+         focusOvershoot = cfg.focusOvershoot;
+         festival = cfg.festival;
+         festive = festival.active(LocalDate.now());
+@@ -628,6 +633,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         libraryExcludedApps = new HashSet<>(cfg.libraryExcludedApps);
+ 
+         grid = findViewById(R.id.grid);
++        favouritesHint = findViewById(R.id.favouritesHint);
+         rtlAppGrid = getResources().getBoolean(R.bool.rtl_app_grid);
+         // Mirror only the app grid; the header and other locales keep their own layouts.
+         // single_row: one span laid out sideways, so the same adapter, glass and dock band serve a scrolling row.
+@@ -845,15 +851,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+ 
+         btnInputs = findViewById(R.id.btnInputs);
+         View btnSettings = findViewById(R.id.btnSettings);
+-        View btnCasa = findViewById(R.id.btnCasa);
+-        Intent casa = new Intent("org.homeruntime.tv.OPEN_QUICK_HOME").setPackage("org.homeruntime.tv");
+-        if (casa.resolveActivity(getPackageManager()) == null) {
+-            casa.setAction("org.homeruntime.tv.OPEN_HOME");
+-        }
+-        if (casa.resolveActivity(getPackageManager()) != null) {
+-            btnCasa.setVisibility(View.VISIBLE);
+-            btnCasa.setOnClickListener(v -> open(casa));
+-        }
+ 
+         btnInputs.setOnClickListener(v -> showInputs());
+         btnWifi.setOnClickListener(v -> openNetworkPill());
+@@ -955,7 +952,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         btnWifi.setOnKeyListener(pillKeys);
+         btnVpn.setOnKeyListener(pillKeys);
+         btnSettings.setOnKeyListener(pillKeys);
+-        btnCasa.setOnKeyListener(pillKeys);
+         btnReorder.setOnKeyListener(pillKeys);
+         btnLibraryTop.setOnKeyListener(pillKeys);
+         for (View button : topAppButtons) button.setOnKeyListener(pillKeys);
+@@ -1127,6 +1123,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+             recreate();
+             return;
+         }
++        // All apps was closed while Home was away (it closes on leaving Home): back to the favourites.
++        if (builtShowingAll != HomeFavourites.showingAll) {
++            recreate();
++            return;
++        }
+         // Something changed in Launcher settings: rebuild with it, however the settings were left. Only Back
+         // delivered their RESULT_OK; Home (the remote's button) clears them off this task and the result comes
+         // back cancelled, so a new wallpaper or layout waited for the next process start.
+@@ -1299,6 +1300,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps,
+                 () -> Cards.load(Cards.storeFile(this)), leanback), none) : none;
+         adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
++        if (favouritesHint != null) favouritesHint.setVisibility(
++                HomeFavourites.showHint(favouritesHome, adapter.favouriteCount()) ? View.VISIBLE : View.GONE);
+         lastFocusedKey = returnKey;
+         lastFocused = returnSlot;
+         packageSequence = currentPackageSequence(packageSequence);
+@@ -1368,6 +1371,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     @Override
+     protected void onStop() {
+         super.onStop();
++        // Leaving Home closes All apps; recreate() (which also stops this activity) keeps it.
++        if (HomeFavourites.showingAll && !isChangingConfigurations()) HomeFavourites.showingAll = false;
+         started = false;
+         unregisterReceiver(timeReceiver);
+         clockRefresh.stop();
+@@ -1838,6 +1843,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+     @Override
+     @SuppressWarnings("deprecation")
+     public void onBackPressed() {
++        // All apps open: Back returns to the favourites.
++        if (HomeFavourites.showingAll) {
++            HomeFavourites.showingAll = false;
++            recreate();
++            return;
++        }
+         // Home screen: Back goes nowhere, unless back_opens_clock is on.
+         if (backOpensClock) startActivity(new Intent(this, ClockActivity.class));
+     }
+@@ -3756,6 +3767,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+ 
+     // ---- launcher settings and module cards -------------------------------------------------------
+ 
++    /**
++     * Casa edition: All apps, from the gear. Home comes back with the full grid, where the tile menu adds an app to
++     * the favourites or takes one out, as before; Back, or leaving Home, returns to the favourites.
++     */
++    private void showAllApps() {
++        if (openPopup != null) openPopup.dismiss();
++        HomeFavourites.showingAll = true;
++        recreate();
++    }
++
+     /** top_menu: the gear's dropdown, standing in for the Inputs, Wi-Fi and Settings pills. */
+     private void showTopMenu() {
+         View anchor = findViewById(R.id.btnSettings);
+@@ -3768,6 +3789,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+         View wifiRow = addInputRow(rows, popup, R.drawable.ic_wifi, getString(R.string.wifi), -1,
+                 () -> root.post(this::showWifiMenu));
+         showWifiStatus(wifiRow);
++        if (favouritesHome) addInputRow(rows, popup, R.drawable.ic_apps_pill, getString(R.string.all_apps), -1,
++                () -> root.post(this::showAllApps));
+         if (launcherSettingsButton) {
+             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,
+                     () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
+@@ -3821,8 +3844,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
+                 if (vendor != null) open(vendor);
+             });
+         }
++        if (favouritesHome) addSettingsMenuRow(rows, popup, R.string.all_apps, this::showAllApps);
+         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
+-        if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
++        // A Home trimmed to the favourites has no grid apps to choose from: All apps brings them back first.
++        if (dockRow && !favouritesHome) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
+         if (!topMenu) addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);
+         // A launcher may not restart the TV itself; the Home key helper can open the system power menu instead.
+         if (HomeKeyService.canOpenPowerMenu()) addSettingsMenuRow(rows, popup, R.string.power_menu, HomeKeyService::openPowerMenu);
+diff --git a/app/src/main/res/layout-iw/activity_main.xml b/app/src/main/res/layout-iw/activity_main.xml
+index 9867958..de059c0 100644
+--- a/app/src/main/res/layout-iw/activity_main.xml
++++ b/app/src/main/res/layout-iw/activity_main.xml
+@@ -355,13 +355,6 @@
+                     android:drawableStart="@drawable/ic_settings"
+                     android:nextFocusDown="@+id/grid" />
+ 
+-                <TextView
+-                    android:id="@+id/btnCasa"
+-                    style="@style/TopButtonIcon"
+-                    android:visibility="gone"
+-                    android:contentDescription="@string/casa_open"
+-                    android:drawableStart="@drawable/ic_home_settings_pill"
+-                    android:nextFocusDown="@+id/grid" />
+ 
+                 <TextView
+                     android:id="@+id/btnLibraryTop"
+@@ -425,6 +418,22 @@
+                 android:overScrollMode="never"
+                 android:scrollbars="none"
+                 android:descendantFocusability="afterDescendants" />
++
++            <!-- Casa edition: under the favourites row while it holds only the Hogar tile. -->
++            <TextView
++                android:id="@+id/favouritesHint"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="bottom|right"
++                android:layout_marginStart="22dp"
++                android:layout_marginEnd="22dp"
++                android:layout_marginBottom="18dp"
++                android:text="@string/favourites_hint"
++                android:textColor="#B3FFFFFF"
++                android:textSize="15sp"
++                android:fontFamily="@string/font_regular"
++                android:focusable="false"
++                android:visibility="gone" />
+         </FrameLayout>
+     </LinearLayout>
+ 
+diff --git a/app/src/main/res/layout/activity_launcher_settings.xml b/app/src/main/res/layout/activity_launcher_settings.xml
+index 779366f..a1cd8d7 100644
+--- a/app/src/main/res/layout/activity_launcher_settings.xml
++++ b/app/src/main/res/layout/activity_launcher_settings.xml
+@@ -166,6 +166,7 @@
+ 
+         <TextView android:id="@+id/hogarRemote" style="@style/SettingsRow" android:text="@string/hogar_remote" />
+         <TextView android:id="@+id/hogarSky" style="@style/SettingsRow" android:text="@string/hogar_sky" />
++        <TextView android:id="@+id/homeAllAppsChoice" style="@style/SettingsRow" />
+         <TextView
+             android:id="@+id/casaChoice"
+             style="@style/SettingsRow"
+diff --git a/app/src/main/res/layout/activity_main.xml b/app/src/main/res/layout/activity_main.xml
+index ef07fb9..84dfea9 100644
+--- a/app/src/main/res/layout/activity_main.xml
++++ b/app/src/main/res/layout/activity_main.xml
+@@ -376,13 +376,6 @@
+                     android:drawableStart="@drawable/ic_apps_pill"
+                     android:nextFocusDown="@+id/grid" />
+ 
+-                <TextView
+-                    android:id="@+id/btnCasa"
+-                    style="@style/TopButtonIcon"
+-                    android:visibility="gone"
+-                    android:contentDescription="@string/casa_open"
+-                    android:drawableStart="@drawable/ic_home_settings_pill"
+-                    android:nextFocusDown="@+id/grid" />
+ 
+                 <TextView
+                     android:id="@+id/btnSettings"
+@@ -413,6 +406,22 @@
+                 android:overScrollMode="never"
+                 android:scrollbars="none"
+                 android:descendantFocusability="afterDescendants" />
++
++            <!-- Casa edition: under the favourites row while it holds only the Hogar tile. -->
++            <TextView
++                android:id="@+id/favouritesHint"
++                android:layout_width="wrap_content"
++                android:layout_height="wrap_content"
++                android:layout_gravity="bottom|left"
++                android:layout_marginStart="22dp"
++                android:layout_marginEnd="22dp"
++                android:layout_marginBottom="18dp"
++                android:text="@string/favourites_hint"
++                android:textColor="#B3FFFFFF"
++                android:textSize="15sp"
++                android:fontFamily="@string/font_regular"
++                android:focusable="false"
++                android:visibility="gone" />
+         </FrameLayout>
+     </LinearLayout>
+ 
+diff --git a/app/src/main/res/values-es/strings.xml b/app/src/main/res/values-es/strings.xml
+index a761a34..8aa6242 100644
+--- a/app/src/main/res/values-es/strings.xml
++++ b/app/src/main/res/values-es/strings.xml
+@@ -156,4 +156,7 @@
+     <string name="clock_format_24">24 horas</string>
+     <string name="casa_open">Abrir Casa</string>
+     <string name="casa_server_settings">Ajustes del servidor de Casa</string>
++    <string name="all_apps">Todas las apps</string>
++    <string name="home_all_apps_state">Mostrar todas las apps en inicio: %1$s</string>
++    <string name="favourites_hint">Añade apps desde Ajustes → Todas las apps</string>
+ </resources>
+diff --git a/app/src/main/res/values-iw/strings.xml b/app/src/main/res/values-iw/strings.xml
+index 2479861..42a43e8 100644
+--- a/app/src/main/res/values-iw/strings.xml
++++ b/app/src/main/res/values-iw/strings.xml
+@@ -152,4 +152,7 @@
+     <string name="clock_format_system">מערכת</string>
+     <string name="clock_format_12">12 שעות</string>
+     <string name="clock_format_24">24 שעות</string>
++    <string name="all_apps">כל האפליקציות</string>
++    <string name="home_all_apps_state">הצגת כל האפליקציות במסך הבית: %1$s</string>
++    <string name="favourites_hint">אפשר להוסיף אפליקציות מהגדרות ← כל האפליקציות</string>
+ </resources>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 70f7af7..b80b9fa 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -166,4 +166,8 @@
+     <string name="clock_format_24">24-hour</string>
+     <string name="casa_open">Open Casa</string>
+     <string name="casa_server_settings">Casa server settings</string>
++    <string name="hogar_tile" translatable="false">Hogar</string>
++    <string name="all_apps">All apps</string>
++    <string name="home_all_apps_state">Show all apps on Home: %1$s</string>
++    <string name="favourites_hint">Add apps from Settings → All apps</string>
+ </resources>
+diff --git a/app/src/test/java/com/gathin/tvhome/HomeFavouritesTest.java b/app/src/test/java/com/gathin/tvhome/HomeFavouritesTest.java
+new file mode 100644
+index 0000000..9e88459
+--- /dev/null
++++ b/app/src/test/java/com/gathin/tvhome/HomeFavouritesTest.java
+@@ -0,0 +1,60 @@
++package com.gathin.tvhome;
++
++import static org.junit.Assert.assertArrayEquals;
++import static org.junit.Assert.assertEquals;
++import static org.junit.Assert.assertFalse;
++import static org.junit.Assert.assertTrue;
++
++import org.junit.Test;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.List;
++
++public class HomeFavouritesTest {
++    private static final List<String> TILES = Arrays.asList(
++            "com.amazon.amazonvideo.livingroom", "com.pop.tv", "com.netflix.ninja", "com.spotify.tv.android");
++
++    @Test public void activeOnlyWithDockRowAndNeitherSwitch() {
++        assertTrue(HomeFavourites.active(false, false, true));
++        assertFalse(HomeFavourites.active(true, false, true));
++        assertFalse(HomeFavourites.active(false, true, true));
++        assertFalse(HomeFavourites.active(false, false, false));
++    }
++
++    @Test public void keepsOnlyTheDockedFavouritesInOrder() {
++        assertEquals(Arrays.asList(0, 1), HomeFavourites.favouriteIndexes(TILES, 2, true));
++    }
++
++    @Test public void noFavouritesKeepsNothing() {
++        assertEquals(Collections.emptyList(), HomeFavourites.favouriteIndexes(TILES, 0, true));
++        assertEquals(Collections.emptyList(), HomeFavourites.favouriteIndexes(Collections.emptyList(), 0, true));
++    }
++
++    @Test public void aFullDockKeepsEveryFavourite() {
++        assertEquals(Arrays.asList(0, 1, 2, 3), HomeFavourites.favouriteIndexes(TILES, 4, true));
++        // A dock count past the list (a stale saved order) stops at the list's end.
++        assertEquals(Arrays.asList(0, 1, 2, 3), HomeFavourites.favouriteIndexes(TILES, 9, true));
++    }
++
++    @Test public void hogarAsAFavouriteIsLeftOutWhileItsTileShows() {
++        List<String> tiles = Arrays.asList("com.pop.tv", HomeFavourites.HOGAR_PACKAGE, "com.netflix.ninja");
++        assertEquals(Arrays.asList(0, 2), HomeFavourites.favouriteIndexes(tiles, 3, true));
++    }
++
++    @Test public void hogarAsAFavouriteStaysWhenItsTileIsMissing() {
++        List<String> tiles = Arrays.asList("com.pop.tv", HomeFavourites.HOGAR_PACKAGE);
++        assertEquals(Arrays.asList(0, 1), HomeFavourites.favouriteIndexes(tiles, 2, false));
++    }
++
++    @Test public void hintOnlyWithoutFavourites() {
++        assertTrue(HomeFavourites.showHint(true, 0));
++        assertFalse(HomeFavourites.showHint(true, 1));
++        assertFalse(HomeFavourites.showHint(false, 0));
++    }
++
++    @Test public void quickHomeIsTriedBeforeHome() {
++        assertArrayEquals(new String[]{"org.homeruntime.tv.OPEN_QUICK_HOME", "org.homeruntime.tv.OPEN_HOME"},
++                HomeFavourites.HOGAR_ACTIONS);
++    }
++}
