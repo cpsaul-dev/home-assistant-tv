@@ -30,7 +30,12 @@ final class RingInstall {
                     Files.copy(input, stage.resolve(file));
                 }
             }
-            Files.write(next, (current + "\n# Casa Server: Ring Intercom audio\n" + DOMAIN + ":\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            try (var channel = java.nio.channels.FileChannel.open(next, StandardOpenOption.WRITE)) {
+                var buffer = java.nio.ByteBuffer.wrap((current + "\n# Casa Server: Ring Intercom audio\n" + DOMAIN + ":\n")
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                while (buffer.hasRemaining()) channel.write(buffer);
+                channel.force(true);
+            }
             if (!current.equals(new String(Files.readAllBytes(yaml), java.nio.charset.StandardCharsets.UTF_8))) throw new IOException("Configuration changed");
             Files.copy(yaml, backup);
             Files.move(stage, component, StandardCopyOption.ATOMIC_MOVE);

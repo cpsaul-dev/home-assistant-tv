@@ -51,23 +51,19 @@ final class NtfyRuntime {
         if (!Files.exists(marker)) Files.createFile(marker);
         for (String file : new String[]{"manifest.json","__init__.py","broker.py","doorbell.py","push.py","services.yaml"}) {
             try (var source = assets.open("casa_ntfy/"+file)) {
-                replace(component.resolve(file),source);
+                DurableFiles.replace(component.resolve(file),source.readAllBytes());
             }
         }
         if (!declared) {
             Path backup = config.resolve(".casa-before-ntfy.yaml");
             if (!Files.exists(backup)) Files.copy(yaml, backup);
             if (!current.equals(Files.readString(yaml))) throw new IOException("Configuration changed");
-            replace(yaml,new ByteArrayInputStream((current+"\n# Casa Server notifications\ncasa_ntfy:\n").getBytes(StandardCharsets.UTF_8)));
+            DurableFiles.replace(yaml,(current+"\n# Casa Server notifications\ncasa_ntfy:\n").getBytes(StandardCharsets.UTF_8));
         }
     }
 
     private static void replace(Path dest,InputStream input) throws IOException {
-        Path tmp = Files.createTempFile(dest.getParent(),".new-", ".tmp");
-        try {
-            Files.copy(input,tmp,StandardCopyOption.REPLACE_EXISTING);
-            Files.move(tmp,dest,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
-        } finally { Files.deleteIfExists(tmp); }
+        DurableFiles.replace(dest,input);
     }
 
     void start(Context context, List<String> core) {
@@ -83,17 +79,24 @@ final class NtfyRuntime {
             var args = new ArrayList<>(core);
             args.addAll(List.of("exec","corelab","--network","host","--bind-create",dir.getAbsolutePath(),
                     "/casa-alerts","--","/casa-alerts/ntfy","serve","--config","/casa-alerts/ntfy.yml"));
-            for (int delay=2; !closed; delay=Math.min(60,delay*2)) {
+            int failures = 0;
+            while (!closed) {
                 Files.deleteIfExists(new File(dir,"bus.sock").toPath());
+                long began = android.os.SystemClock.elapsedRealtime();
                 synchronized (this) {
                     if (closed) return;
-                    process = new ProcessBuilder(args).directory(context.getFilesDir())
-                            .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start();
+                    process = ChildProcesses.track(new ProcessBuilder(args).directory(context.getFilesDir())
+                            .redirectErrorStream(true).redirectOutput(new File("/dev/null")).start());
                 }
                 int exit = process.waitFor();
                 if (closed) return;
                 ServerDiagnostics.record(context.getFilesDir(),"ntfy","exit="+exit);
-                Thread.sleep(delay*1000L);
+                failures = RetryPolicy.afterRun(failures, android.os.SystemClock.elapsedRealtime() - began);
+                if (!RetryPolicy.mayRetry(failures, RetryPolicy.MAX_FAILURES)) {
+                    ServerDiagnostics.record(context.getFilesDir(),"ntfy","retries_exhausted");
+                    return;
+                }
+                Thread.sleep(RetryPolicy.delayMs(failures, 2_000, 60_000));
             }
         } catch (InterruptedException stopped) { Thread.currentThread().interrupt(); }
         catch (Exception error) { ServerDiagnostics.record(context.getFilesDir(),"ntfy","startup_error"); }

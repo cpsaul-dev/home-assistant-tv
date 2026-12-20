@@ -22,7 +22,12 @@ final class CloudflareRuntime {
         if (child != null) child.destroy();
     }
 
-    void start(Context context, File files, List<String> core) throws IOException, InterruptedException {
+    synchronized boolean isClosed() {
+        return closed;
+    }
+
+    /** Runs the connector once. Returns false when it is not configured, so there is nothing to retry. */
+    boolean start(Context context, File files, List<String> core) throws IOException, InterruptedException {
         File cache = context.getCacheDir();
         File[] startupFiles = cache.listFiles((directory, name) -> name.startsWith("cloudflare-startup-token-"));
         if (startupFiles != null) {
@@ -32,7 +37,12 @@ final class CloudflareRuntime {
                 }
             }
         }
-        if (!CloudflareTokenStore.exists(files) || !Arrays.asList(context.getAssets().list("")).contains(ASSET)) return;
+        if (!CloudflareTokenStore.exists(files)) return false;
+        if (!Arrays.asList(context.getAssets().list("")).contains(ASSET)) {
+            // A token without the connector means this build lost the tunnel: say so instead of failing silently.
+            ServerDiagnostics.record(files, "cloudflare", "connector_missing_error");
+            return false;
+        }
         var tools = new File(files, "cloudflare");
         Files.createDirectories(tools.toPath());
         var binary = new File(tools, "cloudflared");
@@ -43,7 +53,7 @@ final class CloudflareRuntime {
         var resolvers = CoreLab.androidDns(context);
         if (resolvers.isEmpty()) {
             ServerDiagnostics.record(files, "cloudflare", "connector_dns_unavailable");
-            return;
+            return true;
         }
         var command = new java.util.ArrayList<>(core);
         command.addAll(List.of("exec", "corelab", "--network", "host"));
@@ -54,12 +64,13 @@ final class CloudflareRuntime {
         try {
             byte[] value = CloudflareTokenStore.load(files);
             try {
-                if (value.length == 0) return;
+                if (value.length == 0) return false;
                 Files.write(token.toPath(), value);
             } finally {
                 Arrays.fill(value, (byte) 0);
             }
             runConnector(files, tools, token, command);
+            return true;
         } finally {
             Files.deleteIfExists(token.toPath());
         }
@@ -76,8 +87,8 @@ final class CloudflareRuntime {
         Process process;
         synchronized (this) {
             if (closed) return;
-            process = new ProcessBuilder(command).directory(files)
-                    .redirectErrorStream(true).start();
+            process = ChildProcesses.track(new ProcessBuilder(command).directory(files)
+                    .redirectErrorStream(true).start());
             child = process;
         }
         String cause = "unclassified";

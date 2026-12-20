@@ -56,4 +56,16 @@
     <string name="fcm_account">Choose service account</string>
     <string name="fcm_remove">Remove Firebase and registrations</string>
     <string name="fcm_error">Check the file picker, project and both JSON files.</string>
+    <string name="backup">Backup</string>
+    <string name="backup_hint">Export or restore</string>
+    <string name="backup_help">Saves the Home Assistant configuration and the Matter network to a file. The server stops while the copy is made. The file holds your passwords and keys: keep it somewhere safe, away from this device.</string>
+    <string name="backup_export">Export backup</string>
+    <string name="backup_restore">Restore backup</string>
+    <string name="backup_working">Making the backup. The server starts again when it is done.</string>
+    <string name="backup_restoring">Restoring the backup.</string>
+    <string name="backup_saved">Backup saved (%1$d files).</string>
+    <string name="backup_failed">The backup could not be made.</string>
+    <string name="backup_restored">Backup restored. Starting the server.</string>
+    <string name="backup_restore_failed">Nothing was changed: the file is not a valid Casa Server backup.</string>
+    <string name="backup_no_picker">This device has no file picker.</string>
 </resources>

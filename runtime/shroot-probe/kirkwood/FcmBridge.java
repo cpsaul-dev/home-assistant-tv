@@ -22,7 +22,8 @@ final class FcmBridge {
     static final int PHONES_PER_USER = 8;
     static final int PHONES_TOTAL = 256;
     private static final long SEND_DEADLINE_MS = 10_000;
-    private final java.util.concurrent.ExecutorService requests = java.util.concurrent.Executors.newFixedThreadPool(2);
+    // Room for a registration while sends are in flight (each send waits at most SEND_DEADLINE_MS).
+    private final java.util.concurrent.ExecutorService requests = java.util.concurrent.Executors.newFixedThreadPool(4);
     private final java.util.concurrent.ExecutorService deliveries = java.util.concurrent.Executors.newFixedThreadPool(4);
     private static volatile PushSender cachedSender;
     private static volatile String cachedAccount = "";
@@ -74,7 +75,7 @@ final class FcmBridge {
             while (true) {
                 LocalSocket peer;
                 try { peer=server.accept(); } catch (IOException stopped) { return; }
-                // Each request runs on its own worker, so a registration never waits behind a send.
+                // Requests run on a small pool, so a registration does not wait behind a slow send.
                 try {
                     requests.execute(() -> serve(peer));
                 } catch (java.util.concurrent.RejectedExecutionException closed) {

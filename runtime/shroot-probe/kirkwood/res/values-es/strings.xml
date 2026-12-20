@@ -56,4 +56,16 @@
     <string name="fcm_account">Elegir cuenta de servicio</string>
     <string name="fcm_remove">Eliminar Firebase y sus registros</string>
     <string name="fcm_error">Comprueba el selector de archivos, el proyecto y los dos archivos JSON.</string>
+    <string name="backup">Copia de seguridad</string>
+    <string name="backup_hint">Exportar o restaurar</string>
+    <string name="backup_help">Guarda en un archivo la configuración de Home Assistant y la red Matter. El servidor se detiene mientras se hace la copia. El archivo contiene tus contraseñas y claves: guárdalo en un sitio seguro, fuera de este dispositivo.</string>
+    <string name="backup_export">Exportar copia</string>
+    <string name="backup_restore">Restaurar copia</string>
+    <string name="backup_working">Haciendo la copia. El servidor vuelve a arrancar al terminar.</string>
+    <string name="backup_restoring">Restaurando la copia.</string>
+    <string name="backup_saved">Copia guardada (%1$d archivos).</string>
+    <string name="backup_failed">No se pudo hacer la copia.</string>
+    <string name="backup_restored">Copia restaurada. Iniciando el servidor.</string>
+    <string name="backup_restore_failed">No se ha cambiado nada: el archivo no es una copia válida de Casa Server.</string>
+    <string name="backup_no_picker">Este dispositivo no tiene selector de archivos.</string>
 </resources>

@@ -92,8 +92,8 @@ public final class CoreLab extends Service {
     private volatile MatterRuntime matter;
     private volatile BleAdvertisements bluetooth;
     private volatile CloudflareRuntime cloudflare;
-    private FcmBridge push;
-    private final NtfyRuntime ntfy = new NtfyRuntime();
+    private volatile FcmBridge push;
+    private volatile NtfyRuntime ntfy;
     private volatile boolean stopping;
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -114,7 +114,7 @@ public final class CoreLab extends Service {
                 getSharedPreferences(SETTINGS, MODE_PRIVATE).edit().putBoolean(KEEP_RUNNING, true).apply();
             }
             new Thread(() -> {
-                try { testCore(continuous); }
+                try { supervise(continuous); }
                 finally { stopSelf(); }
             }, "casa-core-uid-lab").start();
         }
@@ -127,7 +127,8 @@ public final class CoreLab extends Service {
 
     @Override public void onDestroy() {
         stopping = true;
-        ntfy.close();
+        var alerts = ntfy;
+        if (alerts != null) alerts.close();
         coreStartingUntil = 0;
         matterStartingUntil = 0;
         var scan = bluetooth;
@@ -141,8 +142,39 @@ public final class CoreLab extends Service {
         super.onDestroy();
     }
 
-    private void testCore(boolean continuous) {
+    /**
+     * Starts the server and, after a startup failure, tries again a limited number of times.
+     * Each attempt first waits for the previous children to exit, so two servers never share data.
+     */
+    private void supervise(boolean continuous) {
         File root = getFilesDir();
+        try {
+            for (int attempt = 1; !stopping; attempt++) {
+                if (!ChildProcesses.stopAll(CORE_SHUTDOWN_GRACE_MS)) {
+                    ServerDiagnostics.record(root, "core", "previous_children_killed");
+                }
+                if (stopping) return;
+                boolean retry = testCore(continuous);
+                if (!continuous || stopping || !retry) return;
+                if (!RetryPolicy.mayRetry(attempt, RetryPolicy.MAX_SERVICE_ATTEMPTS)) {
+                    ServerDiagnostics.record(root, "core", "service_retries_exhausted");
+                    return;
+                }
+                long wait = RetryPolicy.delayMs(attempt, 60_000, RetryPolicy.SERVICE_MAX_MS);
+                ServerDiagnostics.record(root, "core", "service_retry=" + attempt);
+                for (long slept = 0; slept < wait && !stopping; slept += 500) Thread.sleep(500);
+                markStarting();
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** One start attempt. Returns true when it failed in a way that another attempt may fix. */
+    private boolean testCore(boolean continuous) {
+        File root = getFilesDir();
+        ntfy = new NtfyRuntime();
+        LogFiles.trim(new File(root, "lab-matter.log"));
         File log = new File(root, "lab.log");
         String nativeDir = getApplicationInfo().nativeLibraryDir;
         CoreNetworkInterfaces coreNetwork = null;
@@ -159,35 +191,35 @@ public final class CoreLab extends Service {
             } else {
                 List<String> assets = Arrays.asList(getAssets().list(""));
                 if (assets.contains("prepared-library.tar.gz")) {
-                    if (!unpackPreparedLibrary(root, log)) return;
+                    if (!unpackPreparedLibrary(root, log)) return true;
                 } else if (assets.contains("portable-backup.tar.zst") || assets.contains("core.tar.gz")) {
                     boolean portable = assets.contains("portable-backup.tar.zst");
-                    if (!importArchive(command, root, log, portable)) return;
+                    if (!importArchive(command, root, log, portable)) return true;
                 } else {
                     report(log, "library_missing");
-                    return;
+                    return false;
                 }
             }
-            if (!startupCheck(continuous, root, () -> check(command, List.of("path", "corelab"), root, log, "library_lookup"))) return;
-            if (!startupCheck(continuous, root, () -> check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check"))) return;
+            if (!startupCheck(continuous, root, () -> check(command, List.of("path", "corelab"), root, log, "library_lookup"))) return true;
+            if (!startupCheck(continuous, root, () -> check(command, List.of("exec", "corelab", "--", "/bin/true"), root, log, "guest_check"))) return true;
             if (!startupCheck(continuous, root, () -> check(command, List.of("exec", "corelab", "--", "/usr/local/bin/python3", "--version"),
-                    root, log, "python_check"))) return;
+                    root, log, "python_check"))) return true;
             var config = configDirectory(root, selectedLayout);
             Files.createDirectories(config.toPath());
             var configuration = new File(config, "configuration.yaml").toPath();
-            if (Files.notExists(configuration)) Files.write(configuration,
+            if (Files.notExists(configuration)) DurableFiles.replace(configuration,
                     ("homeassistant:\n  name: Casa\nhttp:\n  server_host: 127.0.0.1\n"
                     + "  server_port: 39127\nonboarding:\napi:\nconfig:\nfrontend:\n")
-                    .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE_NEW);
+                    .getBytes(StandardCharsets.UTF_8));
             if (continuous && new File(config, ".storage/http").isFile()) {
                 if (getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)
                         && localAddress().isEmpty()) {
                     report(log, "waiting_for_lan");
                     for (int i = 0; i < 60 && !stopping && localAddress().isEmpty(); i++) Thread.sleep(500);
-                    if (stopping) return;
+                    if (stopping) return false;
                     if (localAddress().isEmpty()) report(log, "starting_loopback_only");
                 }
-                if (!startupCheck(true, root, () -> applyLanSetting(command, root, config, log))) return;
+                if (!startupCheck(true, root, () -> applyLanSetting(command, root, config, log))) return true;
             }
             if (continuous && !stopping) {
                 try { RingInstall.prepare(getAssets(), config.toPath()); }
@@ -203,8 +235,8 @@ public final class CoreLab extends Service {
                     var matterLog = new File(root, "lab-matter.log");
                     int failures = 0;
                     try {
-                        // Keep Matter alive: wait for a late network after a power cut and restart after a crash.
-                        while (!stopping && MatterRuntime.available(this, root)) {
+                        // Wait for a late network after a power cut and restart after a crash, a limited number of times.
+                        while (!stopping && !runtime.isClosed() && MatterRuntime.available(this, root)) {
                             long began = android.os.SystemClock.elapsedRealtime();
                             try {
                                 runtime.start(root, nativeDir, matterLog);
@@ -215,11 +247,15 @@ public final class CoreLab extends Service {
                             } finally {
                                 matterStartingUntil = 0;
                             }
-                            if (stopping) break;
-                            if (android.os.SystemClock.elapsedRealtime() - began >= RetryPolicy.HEALTHY_RUN_MS) failures = 0;
-                            long wait = RetryPolicy.delayMs(++failures, 5_000, RetryPolicy.MATTER_MAX_MS);
+                            if (stopping || runtime.isClosed()) break;
+                            failures = RetryPolicy.afterRun(failures, android.os.SystemClock.elapsedRealtime() - began);
+                            if (!RetryPolicy.mayRetry(failures, RetryPolicy.MAX_FAILURES)) {
+                                ServerDiagnostics.record(root, "matter", "matter_retries_exhausted");
+                                break;
+                            }
+                            long wait = RetryPolicy.delayMs(failures, 5_000, RetryPolicy.MATTER_MAX_MS);
                             ServerDiagnostics.record(root, "matter", "matter_retry=" + failures);
-                            for (long slept = 0; slept < wait && !stopping; slept += 500) Thread.sleep(500);
+                            for (long slept = 0; slept < wait && !stopping && !runtime.isClosed(); slept += 500) Thread.sleep(500);
                         }
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
@@ -234,12 +270,31 @@ public final class CoreLab extends Service {
                 cloudflare = connector;
                 if (stopping) connector.close();
                 new Thread(() -> {
+                    int failures = 0;
                     try {
-                        connector.start(this, root, command);
-                    } catch (IOException | RuntimeException error) {
-                        String event = "connector_error=" + error.getClass().getSimpleName();
-                        android.util.Log.w("CasaCloudflare", event);
-                        ServerDiagnostics.record(root, "cloudflare", event);
+                        // A router that is late after a power cut leaves no DNS at first: try again, a limited number of times.
+                        while (!stopping && !connector.isClosed()) {
+                            long began = android.os.SystemClock.elapsedRealtime();
+                            boolean configured = true;
+                            try {
+                                configured = connector.start(this, root, command);
+                            } catch (IOException | RuntimeException error) {
+                                String event = "connector_error=" + error.getClass().getSimpleName();
+                                android.util.Log.w("CasaCloudflare", event);
+                                ServerDiagnostics.record(root, "cloudflare", event);
+                            }
+                            if (!configured || stopping || connector.isClosed()) break;
+                            failures = RetryPolicy.afterRun(failures, android.os.SystemClock.elapsedRealtime() - began);
+                            if (!RetryPolicy.mayRetry(failures, RetryPolicy.MAX_FAILURES)) {
+                                ServerDiagnostics.record(root, "cloudflare", "connector_retries_exhausted");
+                                break;
+                            }
+                            long wait = RetryPolicy.delayMs(failures, 5_000, RetryPolicy.TUNNEL_MAX_MS);
+                            ServerDiagnostics.record(root, "cloudflare", "connector_retry=" + failures);
+                            for (long slept = 0; slept < wait && !stopping && !connector.isClosed(); slept += 500) {
+                                Thread.sleep(500);
+                            }
+                        }
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         connector.close();
@@ -263,7 +318,7 @@ public final class CoreLab extends Service {
                 }
             }
             if (matterWorker != null && hasMatterLibrary) awaitMatter(matterWorker, log);
-            if (stopping) return;
+            if (stopping) return false;
             report(log, "starting_core");
             String bootstrap;
             try (var source = getAssets().open("loopback-homeassistant.py")) {
@@ -285,7 +340,8 @@ public final class CoreLab extends Service {
                         String name=push.start();
                         coreArguments.addAll(List.of("--env","CASA_FCM="+name));
                     } catch (IOException error) { ServerDiagnostics.record(root,"fcm","bridge_error"); }
-                    new Thread(() -> ntfy.start(this, command),"casa-ntfy").start();
+                    var alertsBus = ntfy;
+                    new Thread(() -> alertsBus.start(this, command),"casa-ntfy").start();
                     coreArguments.addAll(List.of("--bind-create",alerts.getAbsolutePath(),"/casa-alerts",
                             "--env","CASA_NTFY=1"));
                 } catch (Exception failure) { ServerDiagnostics.record(root,"ntfy","install_error"); }
@@ -349,21 +405,38 @@ public final class CoreLab extends Service {
                     Thread.sleep(1000);
                     continue;
                 }
-                // Never give up in continuous mode: a fault right after a power cut must not leave Core down.
-                long wait = RetryPolicy.delayMs(++consecutiveFailures, 2_000, RetryPolicy.CORE_MAX_MS);
+                // Cover a fault right after a power cut, then give up instead of retrying forever.
+                if (!RetryPolicy.mayRetry(++consecutiveFailures, RetryPolicy.MAX_FAILURES)) {
+                    report(log, "core_retries_exhausted");
+                    break;
+                }
+                long wait = RetryPolicy.delayMs(consecutiveFailures, 2_000, RetryPolicy.CORE_MAX_MS);
                 report(log, "core_retry=" + consecutiveFailures);
                 for (long slept = 0; slept < wait && !stopping; slept += 500) Thread.sleep(500);
             }
+            return false;
         } catch (Exception | LinkageError error) {
             try { report(log, "error=" + error.getClass().getSimpleName()); }
             catch (IOException ignored) { }
+            return true;
         } finally {
+            // Stop everything this attempt started, so a later attempt starts from a clean state.
             var child = coreProcess;
             coreProcess = null;
             if (child != null && child.isAlive()) child.destroy();
-            if (push!=null) push.close();
-            ntfy.close();
+            var alerts = push;
+            push = null;
+            if (alerts != null) alerts.close();
+            var bus = ntfy;
+            if (bus != null) bus.close();
             if (coreNetwork != null) coreNetwork.close();
+            var runtime = matter;
+            if (runtime != null) runtime.close();
+            var connector = cloudflare;
+            if (connector != null) connector.close();
+            var scan = bluetooth;
+            bluetooth = null;
+            if (scan != null) scan.stop();
         }
     }
 
@@ -397,6 +470,11 @@ public final class CoreLab extends Service {
                 return new CoreResult(0, healthy, false);
             }
             long now = android.os.SystemClock.elapsedRealtime();
+            if (now - logsTrimmedAt >= 600_000) {
+                logsTrimmedAt = now;
+                LogFiles.trim(log);
+                LogFiles.trim(new File(root, "lab-matter.log"));
+            }
             if (lastSeen != 0 && now - lanCheckedAt >= 30_000 && now - lanRestartAt >= 3_600_000) {
                 lanCheckedAt = now;
                 if (lanPending()) {
@@ -492,13 +570,7 @@ public final class CoreLab extends Service {
             updated = current.substring(0, current.length() - MANAGED_BLUETOOTH.length());
         }
         if (updated.equals(current)) return;
-        var replacement = Files.createTempFile(configuration.getParent(), ".casa-ble-", ".yaml");
-        try {
-            Files.write(replacement, updated.getBytes(StandardCharsets.UTF_8));
-            Files.move(replacement, configuration, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(replacement);
-        }
+        DurableFiles.replace(configuration, updated.getBytes(StandardCharsets.UTF_8));
     }
 
     private void installBluetoothComponent(File config) throws IOException {
@@ -506,7 +578,7 @@ public final class CoreLab extends Service {
         Files.createDirectories(folder);
         for (String file : List.of("manifest.json", "__init__.py", "gatt.py")) {
             try (var source = getAssets().open("casa_ble/" + file)) {
-                Files.copy(source, folder.resolve(file), StandardCopyOption.REPLACE_EXISTING);
+                DurableFiles.replace(folder.resolve(file), source.readAllBytes());
             }
         }
     }
@@ -521,6 +593,11 @@ public final class CoreLab extends Service {
 
     private static File libraryDirectory(File root, String layout) {
         return new File(root, layout.equals("default") ? "library" : "core-next-library");
+    }
+
+    /** Folder name of the active Home Assistant configuration under the app files. */
+    static String configDirectoryName(File root) throws IOException {
+        return configDirectory(root, layout(root)).getName();
     }
 
     private static File configDirectory(File root, String layout) {
@@ -557,6 +634,7 @@ public final class CoreLab extends Service {
     }
 
     private volatile String lanApplied = "";
+    private long logsTrimmedAt;
     private long lanCheckedAt;
     private long lanRestartAt = -3_600_000;
 
@@ -671,15 +749,18 @@ public final class CoreLab extends Service {
             throws IOException {
         var command = new ArrayList<>(base);
         command.addAll(args);
-        return new ProcessBuilder(command).directory(root)
-                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start();
+        return ChildProcesses.track(new ProcessBuilder(command).directory(root)
+                .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.appendTo(log)).start());
     }
 
     private static void report(File log, String message) throws IOException {
         android.util.Log.i("CasaRuntime", message);
         if (!message.startsWith("app_uid=")) ServerDiagnostics.record(log.getParentFile(), "core", message);
+        // A full disk must not stop the supervisor: losing a log line is better than losing Core.
         try (var out = new FileOutputStream(log, true)) {
             out.write((message + "\n").getBytes(StandardCharsets.UTF_8));
+        } catch (IOException ignored) {
+            android.util.Log.w("CasaRuntime", "runtime_log_unavailable");
         }
     }
 }
