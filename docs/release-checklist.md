@@ -916,3 +916,11 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 
 - Robot: el botón de opciones dice «Opciones» seguido del resumen, en una sola línea y cortado con «…» si no cabe. En la fila de herramientas del móvil, «Localizar» en vez de «Localizar robot».
 - Interfono: mantener pulsado su mosaico muestra el menú del mosaico (renombrar, favorito…) y ya no abre la pantalla de llamada «Conectando».
+
+## Hogar 0.4.13 · Interfono al mantener pulsado
+
+- Mantener pulsado el interfono abre una sola vez su tarjeta de opciones (actividad, abrir app Ring, acción rápida). No abre la llamada «Conectando» ni el menú genérico del mosaico.
+- La tarjeta del interfono (móvil, sin cámara) incluye «Mejorar voz · Sí/No», el mismo ajuste que en Ajustes del interfono.
+- En modo edición, la barra inferior es compacta: texto de ayuda y botón dorado «✓ Listo» que se distingue del resto (sustituye a «Terminar edición»).
+- Categorías propias: en modo edición, «＋ Nueva» crea una categoría con nombre y dispositivos; tocar una categoría propia permite renombrarla, cambiar sus dispositivos o eliminarla (doble toque). Las categorías de serie se editan/ocultan desde su editor.
+- Ajustes › «Permisos del móvil»: muestra pasos, ubicación y notificaciones con su estado y abre el permiso del sistema; los disparadores de automatizaciones piden el permiso que falta.
