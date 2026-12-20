@@ -11,7 +11,7 @@ from homeassistant.components import bluetooth
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.helpers.event import async_track_time_interval
 
-from .gatt import client_for
+from .gatt import SLOTS, client_for
 
 
 class CasaScanner(BaseHaRemoteScanner):
@@ -60,7 +60,7 @@ async def async_setup(hass, config):
     stop_passive = passive.async_setup()
     unregister_passive = bluetooth.async_register_scanner(hass, passive)
     stop_active = active.async_setup()
-    unregister_active = bluetooth.async_register_scanner(hass, active, connection_slots=1)
+    unregister_active = bluetooth.async_register_scanner(hass, active, connection_slots=SLOTS)
     path = Path(hass.config.path(".casa-ble-advertisements.json"))
     previous = None
 
