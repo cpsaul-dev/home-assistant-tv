@@ -236,8 +236,8 @@
     <string name="automation_save">Guardar automatización</string>
     <string name="automation_check_fields">Revisa el nombre, el disparador, la condición y el destino.</string>
 
-    <string name="automation_json_hint">Edita la configuración de Home Assistant en JSON.</string>
-    <string name="automation_invalid_json">Introduce un objeto JSON válido.</string>
+    <string name="automation_json_hint">Edita la configuración en YAML, como en Home Assistant. También acepta JSON.</string>
+    <string name="automation_invalid_json">Revisa el formato: pega la automatización en YAML o JSON.</string>
     <string name="automation_saving">Guardando…</string>
     <string name="automation_no_entities">No hay entidades compatibles.</string>
     <string name="home_open_casa_server">Abrir Casa Server</string>
