@@ -905,3 +905,4 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Robot: barra de progreso con m² y minutos mientras limpia, solo si la integración lo informa (cleaning_progress, cleaned_area, cleaning_time).
 - Robot (móvil): orden mapa, zona de limpieza, opciones (con resumen de lo elegido), Iniciar/Pausar y una sola fila Programar · A la base · Localizar. El botón Mapa solo aparece si no hay vista previa del mapa.
 - Interfono y demás tarjetas: mantener pulsado ya no abre varias tarjetas seguidas (se ignora una segunda apertura del mismo dispositivo en 1,2 s).
+- Actualizaciones: con una cuenta administradora aparece el puntito en ⋯ y «Actualizaciones» en Ajustes; con una cuenta no administradora no aparece nada.
