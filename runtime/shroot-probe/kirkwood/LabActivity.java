@@ -82,6 +82,7 @@ public final class LabActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         TechnicalReports.init(this);
+        TechnicalReports.setAttachments((failure, files) -> ServerDiagnostics.attach(this, failure, files));
         showControls();
         // Only Hogar, signed with the same key, may open the Home Assistant panel directly.
         String camera = trustedHome() ? getIntent().getStringExtra("open_camera") : null;
@@ -610,6 +611,29 @@ public final class LabActivity extends Activity {
     }
 
     private void saveDiagnostics() {
+        if (!TechnicalReports.available()) {
+            exportDiagnostics();
+            return;
+        }
+        showMenu(R.string.diagnostics, getText(R.string.diagnostics_help), null,
+                new MenuAction(R.string.diagnostics_save_hint, this::exportDiagnostics),
+                new MenuAction(R.string.diagnostics_send, this::sendDiagnostics),
+                new MenuAction(android.R.string.cancel, null));
+    }
+
+    /** Sends the report and filtered log lines to Sentry now, because the user asked for it. */
+    private void sendDiagnostics() {
+        worker.execute(() -> {
+            String code = TechnicalReports.sendDiagnostic();
+            ui.post(() -> {
+                if (isDestroyed()) return;
+                if (code != null) Toast.makeText(this, getString(R.string.diagnostics_sent, code), Toast.LENGTH_LONG).show();
+                else Toast.makeText(this, R.string.diagnostics_send_failed, Toast.LENGTH_LONG).show();
+            });
+        });
+    }
+
+    private void exportDiagnostics() {
         worker.execute(() -> {
             try {
                 String name = ServerDiagnostics.export(this);

@@ -6,6 +6,7 @@ paths outside the Python packages, host names or request data. Casa Server write
 the user allows reporting, and it is read again before every report, so turning reporting off in
 Casa Server stops it at once without restarting Home Assistant.
 """
+import asyncio
 import json
 import logging
 import os
@@ -38,6 +39,66 @@ _lock = threading.Lock()
 _local = threading.local()
 _breadcrumbs = []
 _started = time.time()
+_last_attach = 0.0
+_attached = 0
+ATTACH_INTERVAL = 30 * 60
+MAX_ATTACH_PER_RUN = 5
+LOOP_BLOCKED_AFTER = 30
+CONFIG = Path("/config")
+
+_SECRETS = [
+    (re.compile(r"(?i)\b(?:https?|wss?|rtsps?|mqtts?)://\S+"), "<url>"),
+    (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "<email>"),
+    (re.compile(r"(?i)\b(bearer|token|password|passwd|secret|api_key|apikey|access_token|refresh_token|authorization)(\W{1,3})(?:(?:bearer|basic)\s+)?\S+"), r"\1\2<secret>"),
+    (re.compile(r"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"), "<token>"),
+    (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b"), "<ip>"),
+    (re.compile(r"(?i)(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?:%\w+)?(?![\w:])"), "<ip>"),
+    (re.compile(r"\b(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\b"), "<id>"),
+]
+_ENTITY = re.compile(
+    r"(?<![\w.])(alarm_control_panel|binary_sensor|button|calendar|camera|climate|cover|device_tracker|event|fan|"
+    r"humidifier|image|input_boolean|input_button|input_datetime|input_number|input_select|input_text|lawn_mower|"
+    r"light|lock|media_player|number|person|remote|scene|script|select|sensor|siren|switch|text|todo|update|vacuum|"
+    r"valve|water_heater|weather|zone|automation)\.[a-z0-9_]+")
+
+
+def scrub(text):
+    """Same rules as Casa Server: no addresses, URLs, e-mails, tokens, long IDs or entity IDs."""
+    for pattern, label in _SECRETS:
+        text = pattern.sub(label, text)
+    return _ENTITY.sub(r"\1.<entity>", text)
+
+
+def _tail(path, lines=300):
+    try:
+        with open(path, "rb") as source:
+            source.seek(0, os.SEEK_END)
+            size = source.tell()
+            source.seek(max(0, size - 256 * 1024))
+            data = source.read().decode("utf-8", "replace").split("\n")
+        if size > 256 * 1024:
+            data = data[1:]
+        return "\n".join(data[-lines:])
+    except OSError:
+        return None
+
+
+def _attachments():
+    """Filtered log tails for one failure every 30 minutes, five per run at most."""
+    global _last_attach, _attached
+    now = time.monotonic()
+    with _lock:
+        if _attached >= MAX_ATTACH_PER_RUN or (_last_attach and now - _last_attach < ATTACH_INTERVAL):
+            return []
+        _attached += 1
+        _last_attach = now
+    files = []
+    for name, path in (("home-assistant.log", CONFIG / "home-assistant.log"),
+                       ("home-assistant.previous.log", CONFIG / "home-assistant.log.1")):
+        text = _tail(path)
+        if text:
+            files.append((name, scrub(text)[-384 * 1024:]))
+    return files
 
 
 def _state():
@@ -163,7 +224,9 @@ def _tags(logger_name):
     return tags
 
 
-def _enqueue(event):
+def _enqueue(event, attach=True):
+    if attach:
+        event["_attachments"] = True
     with _lock:
         event["breadcrumbs"] = {"values": list(_breadcrumbs)}
     event["extra"] = {"core_minutes": int((time.time() - _started) / 60)}
@@ -218,6 +281,7 @@ def _send(event):
     state = _state()
     if state is None:
         return
+    files = _attachments() if event.pop("_attachments", False) else []
     event_id = uuid.uuid4().hex
     event.update(event_id=event_id, timestamp=time.time(), release=state["release"], environment="production")
     event["tags"] = dict(state["tags"], **event.get("tags", {}))
@@ -225,6 +289,10 @@ def _send(event):
         event["contexts"] = state["contexts"]
     body = (json.dumps({"event_id": event_id}) + "\n" + json.dumps({"type": "event"}) + "\n"
             + json.dumps(event) + "\n").encode("utf-8")
+    for name, text in files:
+        data = text.encode("utf-8")
+        body += (json.dumps({"type": "attachment", "length": len(data), "filename": name,
+                             "content_type": "text/plain"}) + "\n").encode("utf-8") + data + b"\n"
     request = urllib.request.Request(state["url"], data=body, method="POST", headers={
         "Content-Type": "application/x-sentry-envelope",
         "User-Agent": "Casa/1",
@@ -235,7 +303,7 @@ def _send(event):
         def redirect_request(self, *args, **kwargs):
             return None
 
-    urllib.request.build_opener(NoRedirect).open(request, timeout=5).close()
+    urllib.request.build_opener(NoRedirect).open(request, timeout=20 if files else 5).close()
 
 
 def _worker():
@@ -279,12 +347,101 @@ _previous_excepthook = sys.excepthook
 _previous_thread_excepthook = threading.excepthook
 
 
+_loop = None
+_run_forever = asyncio.BaseEventLoop.run_forever
+
+
+def _run_forever_watched(self):
+    global _loop
+    if threading.current_thread() is threading.main_thread():
+        _loop = self
+    return _run_forever(self)
+
+
+def _thread_frames(frame):
+    frames = []
+    while frame is not None and len(frames) < MAX_FRAMES:
+        module = frame.f_globals.get("__name__")
+        entry = {"function": frame.f_code.co_name, "filename": _filename(frame.f_code.co_filename),
+                 "lineno": frame.f_lineno}
+        if isinstance(module, str):
+            entry["module"] = module
+            entry["in_app"] = module.startswith(IN_APP)
+        frames.append(entry)
+        frame = frame.f_back
+    return list(reversed(frames))  # Caller first.
+
+
+def _loop_blocked(seconds):
+    """Home Assistant's event loop stopped answering: send where every thread is (code frames only)."""
+    if _limited(("LOOP_BLOCKED",)):
+        return
+    current = sys._current_frames()
+    main = threading.main_thread()
+    names = {t.ident: t.name for t in threading.enumerate()}
+    threads = []
+    for ident, frame in current.items():
+        name = names.get(ident, "")
+        threads.append({
+            "id": ident,
+            "name": name if CODE.match(name or "") else "thread",
+            "crashed": ident == main.ident,
+            "current": ident == main.ident,
+            "stacktrace": {"frames": _thread_frames(frame)},
+        })
+    main_frames = _thread_frames(current.get(main.ident))
+    _enqueue({
+        "level": "error",
+        "platform": "python",
+        "fingerprint": ["HOME_ASSISTANT_LOOP_BLOCKED"] + [
+            f.get("module", "") + "." + f["function"] for f in main_frames[-3:]],
+        "tags": dict(_tags(None), component="core", blocked_seconds=str(int(seconds))),
+        "exception": {"values": [{
+            "type": "HomeAssistantLoopBlocked",
+            "mechanism": {"type": "watchdog", "handled": False},
+            "stacktrace": {"frames": main_frames},
+        }]},
+        "threads": {"values": threads[:40]},
+    })
+
+
+def _watch_loop():
+    _local.busy = True
+    answered = [time.monotonic()]
+    reported = False
+
+    def pong():
+        answered[0] = time.monotonic()
+
+    while True:
+        time.sleep(5)
+        loop = _loop
+        if loop is None or loop.is_closed() or not loop.is_running():
+            answered[0] = time.monotonic()
+            continue
+        try:
+            loop.call_soon_threadsafe(pong)
+        except RuntimeError:
+            continue
+        blocked = time.monotonic() - answered[0]
+        if blocked >= LOOP_BLOCKED_AFTER and not reported:
+            reported = True
+            try:
+                _loop_blocked(blocked)
+            except Exception:
+                pass
+        elif blocked < 10:
+            reported = False
+
+
 def install():
     # Wrapping callHandlers instead of adding a root handler leaves Home Assistant's own logging setup untouched.
     logging.Logger.callHandlers = _call_handlers_and_report
     sys.excepthook = _excepthook
     threading.excepthook = _thread_excepthook
+    asyncio.BaseEventLoop.run_forever = _run_forever_watched
     threading.Thread(target=_worker, name="casa-reports", daemon=True).start()
+    threading.Thread(target=_watch_loop, name="casa-loop-watch", daemon=True).start()
 
 
 install()

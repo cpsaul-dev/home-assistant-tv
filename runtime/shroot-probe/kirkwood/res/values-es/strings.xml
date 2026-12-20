@@ -67,4 +67,8 @@
     <string name="backup_restore_failed">No se ha cambiado nada: el archivo no es una copia válida de Casa Server.</string>
     <string name="backup_no_picker">Este dispositivo no tiene selector de archivos.</string>
     <string name="designed_by">Diseñado por cpsaul-dev</string>
+    <string name="diagnostics_help">Guarda el informe en Descargas o envíalo a Sentry con las últimas líneas del registro de Home Assistant. Se quitan IPs, direcciones, correos y claves; pueden quedar nombres de dispositivos.</string>
+    <string name="diagnostics_send">Enviar a Sentry</string>
+    <string name="diagnostics_sent">Enviado a Sentry. Código: %1$s</string>
+    <string name="diagnostics_send_failed">No se pudo enviar. Revisa la conexión.</string>
 </resources>
