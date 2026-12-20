@@ -1817,6 +1817,72 @@ final class NordicPanel {
         return true;
     }
 
+    /** A rounded card with a small heading, for rows of switches in settings. */
+    LinearLayout settingsCard(int heading) {
+        var visual = HomeVisual.cream(activity);
+        var card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(visual.shape(visual.surface, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
+        card.setPaddingRelative(dp(16), dp(12), dp(12), dp(6));
+        if (heading != 0) {
+            var title = new TextView(activity);
+            title.setText(heading);
+            title.setTextSize(14);
+            title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+            title.setTextColor(visual.muted);
+            if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            card.addView(title);
+        }
+        add(content, card);
+        return card;
+    }
+
+    /** One row with a title, a detail line and a switch. Returns the detail line to update later. */
+    TextView switchRow(LinearLayout card, int label, boolean checked,
+                       android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        var visual = HomeVisual.cream(activity);
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        var title = new TextView(activity);
+        title.setText(label);
+        title.setTextSize(16);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        var detail = new TextView(activity);
+        detail.setTextSize(13);
+        detail.setTextColor(visual.muted);
+        detail.setVisibility(View.GONE);
+        detail.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable value) {
+                detail.setVisibility(value.length() == 0 ? View.GONE : View.VISIBLE);
+            }
+        });
+        text.addView(detail);
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        var theme = new ContextThemeWrapper(activity, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        var toggle = new com.google.android.material.materialswitch.MaterialSwitch(theme);
+        toggle.setChecked(checked);
+        toggle.setContentDescription(activity.getString(label));
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        toggle.setThumbTintList(new ColorStateList(states, new int[]{visual.onPrimary, visual.muted}));
+        toggle.setTrackTintList(new ColorStateList(states, new int[]{visual.primary, visual.tonal}));
+        toggle.setOnCheckedChangeListener(listener);
+        row.addView(toggle, new LinearLayout.LayoutParams(-2, dp(HomeVisual.TOUCH_TARGET)));
+        row.setOnClickListener(view -> toggle.toggle());
+        if (card.getChildCount() > 1) {
+            var divider = new View(activity);
+            divider.setBackgroundColor(visual.border);
+            card.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
+        }
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return detail;
+    }
+
     private void add(LinearLayout parent, View view) {
         parent.addView(view, sectionContentPlacement());
     }

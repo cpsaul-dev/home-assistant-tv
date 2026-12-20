@@ -1064,6 +1064,76 @@ final class HomeAssistant {
         return hook;
     }
 
+    /** Sends one mobile_app webhook command. The ID is part of the path only, never logged. */
+    JSONObject mobileWebhook(String hook, JSONObject command) throws Exception {
+        if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
+        if (!hook.matches("[A-Za-z0-9_-]{16,256}")) throw new IOException("Invalid registration");
+        String answer;
+        try {
+            answer = request("/api/webhook/" + hook, command.toString(), 65536).strip();
+        } catch (HttpStatus status) {
+            if (status.code == 410) throw new PhoneSensors.Gone();
+            throw status;
+        }
+        return answer.startsWith("{") ? new JSONObject(answer) : new JSONObject();
+    }
+
+    record Person(String id, String name, String userId, java.util.List<String> trackers) {}
+
+    /** People stored in Home Assistant (Settings, People). Editing them needs an administrator. */
+    java.util.List<Person> people() throws IOException, org.json.JSONException {
+        var result = registryRequest(new JSONObject().put("type", "person/list")).getJSONObject("result");
+        var stored = result.optJSONArray("storage");
+        var people = new java.util.ArrayList<Person>();
+        for (int i = 0; stored != null && i < stored.length(); i++) {
+            var item = stored.getJSONObject(i);
+            var trackers = new java.util.ArrayList<String>();
+            var list = item.optJSONArray("device_trackers");
+            for (int j = 0; list != null && j < list.length(); j++) trackers.add(list.getString(j));
+            people.add(new Person(item.getString("id"), item.optString("name", ""),
+                    item.isNull("user_id") ? "" : item.optString("user_id", ""), trackers));
+        }
+        return people;
+    }
+
+    /** The device_tracker that Home Assistant made for this phone's mobile_app registration. */
+    String phoneTracker(String deviceId) throws IOException, org.json.JSONException {
+        var devices = registryList("config/device_registry/list");
+        String owner = "";
+        for (int i = 0; i < devices.length() && owner.isEmpty(); i++) {
+            var device = devices.getJSONObject(i);
+            var identifiers = device.optJSONArray("identifiers");
+            for (int j = 0; identifiers != null && j < identifiers.length(); j++) {
+                var pair = identifiers.optJSONArray(j);
+                if (pair != null && "mobile_app".equals(pair.optString(0)) && deviceId.equals(pair.optString(1))) {
+                    owner = device.getString("id");
+                    break;
+                }
+            }
+        }
+        if (owner.isEmpty()) return "";
+        var entities = registryList("config/entity_registry/list");
+        for (int i = 0; i < entities.length(); i++) {
+            var entity = entities.getJSONObject(i);
+            String id = entity.optString("entity_id");
+            if (owner.equals(entity.optString("device_id")) && id.startsWith("device_tracker.")) return id;
+        }
+        return "";
+    }
+
+    /** Makes {@code tracker} decide whether {@code person} is home, and removes it from anyone else. */
+    void assignTracker(String personId, String tracker) throws IOException, org.json.JSONException {
+        if (!tracker.matches("device_tracker\\.[a-z0-9_]+")) throw new IllegalArgumentException("Invalid tracker");
+        for (var person : people()) {
+            boolean target = person.id().equals(personId);
+            var trackers = new java.util.ArrayList<>(person.trackers());
+            boolean changed = target ? !trackers.contains(tracker) && trackers.add(tracker) : trackers.remove(tracker);
+            if (!changed) continue;
+            registryRequest(new JSONObject().put("type", "person/update").put("person_id", person.id())
+                    .put("name", person.name()).put("device_trackers", new JSONArray(trackers)));
+        }
+    }
+
     JSONObject pushConfig() throws Exception {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         return new JSONObject(request("/api/casa_ntfy",null,4096));
@@ -1451,6 +1521,18 @@ final class HomeAssistant {
     private static String automationPath(String id) {
         if (!id.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException("Invalid automation ID");
         return "/api/config/automation/config/" + id;
+    }
+
+    record User(String id, String name, boolean admin) {}
+
+    /** The signed-in Home Assistant user. */
+    User currentUser() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        var user = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "auth/current_user")).optJSONObject("result");
+        if (user == null) throw new IOException("No user");
+        return new User(user.optString("id", ""), user.optString("name", ""), user.optBoolean("is_admin", false));
     }
 
     /** True when the signed-in Home Assistant user is an administrator. */

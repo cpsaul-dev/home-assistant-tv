@@ -1342,6 +1342,7 @@ public class HomeActivity extends ComponentActivity {
                 if (isPhoneClient()) {
                     items.put(R.string.push_title, ignored -> checkNotifications(false));
                     items.put(R.string.battery_alerts_title, this::showBatteryAlerts);
+                    items.put(R.string.phone_data_title, this::showPhoneData);
                 }
                 items.put(R.string.ventilation_reminders, this::showVentilation);
             }
@@ -4555,6 +4556,253 @@ public class HomeActivity extends ComponentActivity {
         }
         if (!isPhoneClient()) panel.navigationAction(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    private Runnable activityPermissionResult;
+    private final androidx.activity.result.ActivityResultLauncher<String> activityPermission =
+            registerForActivityResult(new androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+                    granted -> {
+                        var result = activityPermissionResult;
+                        activityPermissionResult = null;
+                        if (result != null) result.run();
+                    });
+
+    /** Companion-style phone data and presence, each behind its own switch. */
+    private void showPhoneData(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showPhoneData(back);
+        var panel = new NordicPanel(this, R.string.phone_data_title, true);
+        panel.status().setText(R.string.phone_data_intro);
+
+        var presence = panel.settingsCard(R.string.phone_presence_section);
+        boolean presenceOn = HomePresence.enabled(this) && HomePresence.permitted(this);
+        var presenceDetail = panel.switchRow(presence, R.string.phone_presence_home, presenceOn, (toggle, checked) -> {
+            if (!checked) {
+                HomePresence.disable(this);
+                self.run();
+                return;
+            }
+            if (!HomePresence.permitted(this)) {
+                toggle.setChecked(false);
+                showPresencePermission(self);
+                return;
+            }
+            toggle.setEnabled(false);
+            var context = getApplicationContext();
+            worker.execute(() -> {
+                boolean done;
+                try {
+                    HomePresence.enable(context);
+                    var location = HomePresence.current(context);
+                    if (location != null) {
+                        var preferences = PhoneSensors.settings(context);
+                        var distance = new float[1];
+                        android.location.Location.distanceBetween(location.getLatitude(), location.getLongitude(),
+                                Double.longBitsToDouble(preferences.getLong("zone_lat", 0)),
+                                Double.longBitsToDouble(preferences.getLong("zone_lon", 0)), distance);
+                        HomePresence.report(context, distance[0] <= preferences.getFloat("zone_radius", 0), location);
+                    }
+                    linkOwnPerson(context);
+                    done = true;
+                } catch (Exception unavailable) {
+                    HomePresence.disable(context);
+                    done = false;
+                }
+                boolean enabled = done;
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (enabled) self.run();
+                    else {
+                        toggle.setChecked(false);
+                        toggle.setEnabled(true);
+                        android.widget.Toast.makeText(this, R.string.phone_presence_failed, android.widget.Toast.LENGTH_LONG).show();
+                    }
+                });
+            });
+        });
+        presenceDetail.setText(presenceText());
+        if (HomePresence.enabled(this) && !HomePresence.permitted(this)) {
+            panel.status().setText(R.string.phone_presence_permission);
+            panel.primaryAction(R.string.phone_presence_allow, view -> openAppPermissions());
+        }
+        if (presenceOn) {
+            var person = panel.action(R.string.phone_person_choose, view -> showPresencePerson(self));
+            var saved = PhoneSensors.settings(this).getString("person_name", "");
+            if (!saved.isEmpty()) person.setText(getString(R.string.phone_person, saved));
+        }
+
+        var data = panel.settingsCard(R.string.phone_sensors_section);
+        var details = new java.util.HashMap<String, TextView>();
+        int[] labels = {R.string.phone_battery, R.string.phone_wifi, R.string.phone_alarm, R.string.phone_dnd, R.string.phone_steps};
+        for (int i = 0; i < PhoneSensors.GROUPS.size(); i++) {
+            String group = PhoneSensors.GROUPS.get(i);
+            boolean on = PhoneSensors.enabled(this, group) && PhoneSensors.permitted(this, group);
+            var detail = panel.switchRow(data, labels[i], on, (toggle, checked) -> {
+                if (checked && !PhoneSensors.permitted(this, group) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    toggle.setChecked(false);
+                    activityPermissionResult = () -> {
+                        if (isDestroyed()) return;
+                        if (PhoneSensors.permitted(this, group)) PhoneSensors.setEnabled(this, group, true);
+                        self.run();
+                    };
+                    activityPermission.launch(android.Manifest.permission.ACTIVITY_RECOGNITION);
+                    return;
+                }
+                PhoneSensors.setEnabled(this, group, checked);
+                if (checked) refreshPhoneDetails(details);
+                else details.get(group).setText("");
+            });
+            if (PhoneSensors.enabled(this, group) && !PhoneSensors.permitted(this, group)) {
+                detail.setText(R.string.phone_steps_permission);
+            }
+            details.put(group, detail);
+        }
+        refreshPhoneDetails(details);
+
+        long sent = PhoneSensors.lastSent(this);
+        panel.status().setText(sent == 0 ? getString(R.string.phone_never_sent) : getString(R.string.phone_last_sent,
+                android.text.format.DateUtils.getRelativeTimeSpanString(sent, System.currentTimeMillis(),
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS)));
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private CharSequence presenceText() {
+        String state = HomePresence.state(this);
+        if (!HomePresence.enabled(this)) return getString(R.string.phone_presence_detail);
+        if (!HomePresence.permitted(this)) return getString(R.string.phone_presence_needs_location);
+        if (state.isEmpty()) return getString(R.string.phone_presence_detail);
+        String time = android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(HomePresence.since(this)));
+        return getString("home".equals(state) ? R.string.phone_presence_in : R.string.phone_presence_out, time);
+    }
+
+    private void refreshPhoneDetails(java.util.Map<String, TextView> details) {
+        var context = getApplicationContext();
+        worker.execute(() -> {
+            var readings = PhoneSensors.read(context);
+            var text = new java.util.HashMap<String, String>();
+            for (String group : PhoneSensors.GROUPS) {
+                if (PhoneSensors.enabled(context, group) && PhoneSensors.permitted(context, group)) {
+                    text.put(group, PhoneSensors.summary(context, group, readings));
+                }
+            }
+            runOnUiThread(() -> {
+                if (isDestroyed()) return;
+                text.forEach((group, value) -> {
+                    var view = details.get(group);
+                    if (view != null && view.isAttachedToWindow()) view.setText(value);
+                });
+            });
+        });
+    }
+
+    private void showPresencePermission(Runnable back) {
+        var dialog = new android.app.Dialog(this);
+        var panel = new NordicPanel(this, R.string.phone_presence_home, true);
+        panel.status().setText(R.string.phone_presence_permission);
+        panel.primaryAction(R.string.phone_presence_allow, view -> {
+            dialog.dismiss();
+            openAppPermissions();
+        });
+        panel.action(R.string.close, view -> dialog.dismiss());
+        panel.showCompactDialog(dialog);
+    }
+
+    /** Links this phone to the signed-in user's person when that user is an administrator. Worker thread. */
+    private static void linkOwnPerson(android.content.Context context) {
+        try {
+            var connection = RingWatch.settings(context);
+            var home = HomeConnection.open(connection);
+            var user = home.currentUser();
+            if (!user.admin()) return;
+            String tracker = home.phoneTracker(FirebaseAlerts.device(connection));
+            if (tracker.isEmpty()) return;
+            for (var person : home.people()) {
+                if (person.trackers().contains(tracker)) {
+                    PhoneSensors.settings(context).edit().putString("person_name", person.name()).apply();
+                    return;
+                }
+            }
+            for (var person : home.people()) {
+                if (!person.userId().isEmpty() && person.userId().equals(user.id())) {
+                    home.assignTracker(person.id(), tracker);
+                    PhoneSensors.settings(context).edit().putString("person_name", person.name()).apply();
+                    return;
+                }
+            }
+        } catch (Exception optional) {
+            // The person can still be chosen by hand from the presence settings.
+            Diagnostics.record(context, "presence_link_error");
+        }
+    }
+
+    private void showPresencePerson(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.phone_person_title, true);
+        var status = panel.status();
+        status.setText(R.string.checking);
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+        var context = getApplicationContext();
+        worker.execute(() -> {
+            String message = null;
+            java.util.List<HomeAssistant.Person> people = java.util.List.of();
+            String tracker = "";
+            HomeAssistant home = null;
+            try {
+                home = HomeConnection.open(RingWatch.settings(context));
+                if (!home.currentUser().admin()) message = getString(R.string.phone_person_admin);
+                else {
+                    tracker = home.phoneTracker(FirebaseAlerts.device(RingWatch.settings(context)));
+                    if (tracker.isEmpty()) message = getString(R.string.phone_person_missing);
+                    else people = home.people();
+                }
+            } catch (Exception unavailable) {
+                message = getString(R.string.phone_presence_failed);
+            }
+            var found = people;
+            var text = message;
+            var target = tracker;
+            var connection = home;
+            runOnUiThread(() -> {
+                if (isDestroyed() || backAction != back) return;
+                if (text != null) {
+                    status.setText(text);
+                    return;
+                }
+                var choose = new NordicPanel(this, R.string.phone_person_title, true);
+                choose.status().setText(R.string.phone_person_help);
+                for (var person : found) {
+                    var button = choose.action(R.string.phone_person_choose, view -> {
+                        view.setEnabled(false);
+                        worker.execute(() -> {
+                            boolean saved;
+                            try {
+                                connection.assignTracker(person.id(), target);
+                                PhoneSensors.settings(context).edit().putString("person_name", person.name()).apply();
+                                saved = true;
+                            } catch (Exception failed) {
+                                saved = false;
+                            }
+                            boolean ok = saved;
+                            runOnUiThread(() -> {
+                                if (isDestroyed()) return;
+                                if (ok) back.run();
+                                else {
+                                    view.setEnabled(true);
+                                    android.widget.Toast.makeText(this, R.string.phone_presence_failed,
+                                            android.widget.Toast.LENGTH_LONG).show();
+                                }
+                            });
+                        });
+                    });
+                    button.setText(person.trackers().contains(target)
+                            ? getString(R.string.phone_person_current, person.name()) : person.name());
+                }
+                choose.action(R.string.setup_guide_back, view -> back.run());
+                choose.show();
+            });
+        });
     }
 
     private void showVentilation(Runnable back) {
