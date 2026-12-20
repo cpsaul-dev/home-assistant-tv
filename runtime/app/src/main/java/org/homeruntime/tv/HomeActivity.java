@@ -234,11 +234,25 @@ public class HomeActivity extends ComponentActivity {
             cachedDashboard = DashboardCache.decode(saved.getString("dashboard"));
             cachedHomeName = saved.getString("dashboard_name", "");
         }
-        if (cachedDashboard == null && scope.equals(settings.getString("dashboard_cache_scope", ""))) {
-            cachedDashboard = DashboardCache.decode(settings.getString("dashboard_cache", ""));
-            cachedHomeName = settings.getString("dashboard_cache_name", "");
+        var store = HomeStore.of(this);
+        migrateDashboardCache(store, scope);
+        if (cachedDashboard == null) {
+            var entry = store.load(scope);
+            if (entry != null) {
+                cachedDashboard = DashboardCache.decode(entry.dashboard);
+                cachedHomeName = entry.name;
+            }
         }
         if (cachedDashboard != null) cachedDashboardScope = scope;
+    }
+
+    /** Moves the old 100 KB cache out of the preferences file into the home store, once. */
+    private void migrateDashboardCache(HomeStore store, String scope) {
+        if (!settings.contains("dashboard_cache")) return;
+        if (scope.equals(settings.getString("dashboard_cache_scope", ""))) {
+            store.save(scope, settings.getString("dashboard_cache", ""), settings.getString("dashboard_cache_name", ""));
+        }
+        settings.edit().remove("dashboard_cache").remove("dashboard_cache_scope").remove("dashboard_cache_name").apply();
     }
 
     @Override protected void onSaveInstanceState(Bundle out) {
@@ -2999,13 +3013,9 @@ public class HomeActivity extends ComponentActivity {
                     }
                     String scope = dashboardScope();
                     if (!scope.equals(cachedDashboardScope) || !updated.equals(cachedDashboard)) {
-                        String cache = DashboardCache.encode(updated);
-                        if (!cache.isEmpty() && cache.length() <= 100_000) {
-                            var editor = settings.edit().putString("dashboard_cache_scope", scope)
-                                    .putString("dashboard_cache", cache);
-                            if (!scope.equals(cachedDashboardScope)) editor.remove("dashboard_cache_name");
-                            editor.apply();
-                        }
+                        // Whole-home snapshot on disk, rewritten (never appended) and capped in HomeStore.
+                        HomeStore.of(this).saveLater(scope, DashboardCache.encode(updated),
+                                scope.equals(cachedDashboardScope) ? cachedHomeName : "");
                     }
                     cachedDashboard = updated;
                     cachedDashboardScope = scope;
@@ -3020,10 +3030,11 @@ public class HomeActivity extends ComponentActivity {
                 }
                 if (!name.isEmpty()) {
                     if (!name.contentEquals(devicePanel.heading.getText())) devicePanel.heading.setText(name);
-                    if (!name.equals(cachedHomeName) || !name.equals(settings.getString("dashboard_cache_name", ""))) {
-                        settings.edit().putString("dashboard_cache_name", name).apply();
-                    }
+                    boolean renamed = !name.equals(cachedHomeName);
                     cachedHomeName = name;
+                    if (renamed && cachedDashboard != null && dashboardScope().equals(cachedDashboardScope)) {
+                        HomeStore.of(this).saveLater(cachedDashboardScope, DashboardCache.encode(cachedDashboard), name);
+                    }
                     lastHomeNameReadMs = now;
                 }
                 if (homeConnectionLabel != null) {

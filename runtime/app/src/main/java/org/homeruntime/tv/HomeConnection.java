@@ -16,6 +16,10 @@ final class HomeConnection {
     }
 
     static HomeAssistant open(SharedPreferences settings) throws Exception {
+        return connect(settings).shareStates(scope(settings));
+    }
+
+    private static HomeAssistant connect(SharedPreferences settings) throws Exception {
         String address = settings.getString("url", "");
         String token = new TokenStore(settings).read();
         boolean allowHttp = settings.getBoolean("http", false);
