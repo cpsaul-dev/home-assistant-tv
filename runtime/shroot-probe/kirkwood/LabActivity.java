@@ -565,6 +565,7 @@ public final class LabActivity extends Activity {
                 }
             } catch (IOException | InterruptedException | RuntimeException error) {
                 files = -1;
+                ServerDiagnostics.record(getFilesDir(), "android", "backup_export_failed=" + error.getClass().getSimpleName());
                 if (chosen == null && target != null) {
                     try { getContentResolver().delete(target, null, null); } catch (RuntimeException ignored) { }
                 }
@@ -597,6 +598,7 @@ public final class LabActivity extends Activity {
                 ServerBackup.activate(root, staged, CoreLab.configDirectoryName(root));
                 restored = true;
             } catch (IOException | InterruptedException | RuntimeException error) {
+                ServerDiagnostics.record(getFilesDir(), "android", "backup_restore_failed=" + error.getClass().getSimpleName());
                 ServerBackup.discardStaging(getFilesDir());
             }
             boolean done = restored;

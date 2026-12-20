@@ -98,6 +98,7 @@ public final class CoreLab extends Service {
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         TechnicalReports.init(this);
+        TechnicalReports.setTags(this::reportTags);
         var manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Casa Core Lab",
                 NotificationManager.IMPORTANCE_LOW));
@@ -173,6 +174,13 @@ public final class CoreLab extends Service {
     /** One start attempt. Returns true when it failed in a way that another attempt may fix. */
     private boolean testCore(boolean continuous) {
         File root = getFilesDir();
+        TechnicalReports.traceStart("casa.boot");
+        try {
+            // Home Assistant, Matter and backups all fail in odd ways on a nearly full disk.
+            if (new android.os.StatFs(root.getAbsolutePath()).getAvailableBytes() < 1L << 30) {
+                ServerDiagnostics.record(root, "android", "disk_low");
+            }
+        } catch (RuntimeException unknown) { /* Not reported. */ }
         ntfy = new NtfyRuntime();
         LogFiles.trim(new File(root, "lab-matter.log"));
         File log = new File(root, "lab.log");
@@ -425,6 +433,7 @@ public final class CoreLab extends Service {
                 // Cover a fault right after a power cut, then give up instead of retrying forever.
                 if (!RetryPolicy.mayRetry(++consecutiveFailures, RetryPolicy.MAX_FAILURES)) {
                     report(log, "core_retries_exhausted");
+                    TechnicalReports.traceFinish("internal_error");
                     break;
                 }
                 long wait = RetryPolicy.delayMs(consecutiveFailures, 2_000, RetryPolicy.CORE_MAX_MS);
@@ -519,7 +528,11 @@ public final class CoreLab extends Service {
                 }
             }
             if (port != 0 && corePortOpen(port)) {
-                if (firstSeen == 0) firstSeen = now;
+                if (firstSeen == 0) {
+                    firstSeen = now;
+                    report(log, "core_port_open");
+                    TechnicalReports.traceFinish("ok");
+                }
                 healthy |= now - firstSeen >= 60_000;
                 lastSeen = now;
                 coreStartingUntil = 0;
@@ -598,6 +611,17 @@ public final class CoreLab extends Service {
                 DurableFiles.replace(folder.resolve(file), source.readAllBytes());
             }
         }
+    }
+
+    /** Current state of each part, as short codes for error reports. */
+    private void reportTags(java.util.Map<String, String> tags) {
+        var core = coreProcess;
+        tags.put("core", core != null && core.isAlive() ? "up" : "down");
+        tags.put("matter", matter != null ? "on" : "off");
+        tags.put("tunnel", cloudflare != null ? "on" : "off");
+        tags.put("bluetooth", bluetooth != null ? "on" : "off");
+        tags.put("push", push != null ? "fcm" : ntfy != null && NtfyRuntime.enabled(this) ? "ntfy" : "none");
+        tags.put("mode", continuous ? "server" : "test");
     }
 
     static File reportsDirectory(android.content.Context context) {

@@ -75,8 +75,8 @@ fi
 cp -R "$project/alarmo" assets/alarmo
 rm -f assets/alarmo/README.casa.md
 while IFS= read -r -d '' file; do files+=("$file"); done < <(find assets/alarmo -type f -print0 | sort -z)
-cp "$project/matter-android-network.cjs" assets/
-files+=(assets/matter-android-network.cjs)
+cp "$project/matter-android-network.cjs" "$project/matter-reports.cjs" assets/
+files+=(assets/matter-android-network.cjs assets/matter-reports.cjs)
 sh "$project/fetch-ntfy.sh" "${CASA_NTFY_CACHE:-$scratch/cache}"
 cp "${CASA_NTFY_CACHE:-$scratch/cache}"/ntfy{,-LICENSE} "$project/ntfy.yml" assets/
 mkdir assets/casa_ntfy

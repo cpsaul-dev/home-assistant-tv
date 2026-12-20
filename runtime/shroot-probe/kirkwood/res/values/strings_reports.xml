@@ -1,7 +1,7 @@
 <resources>
     <string name="sentry_privacy">Privacy</string>
     <string name="sentry_title">Share technical errors?</string>
-    <string name="sentry_help">With your permission, if Casa Server or Home Assistant fails, Sentry receives the error type and where in the code it happened, a random ID per report, severity, app version and platform, and Android API level to help us fix problems. The connection reveals your IP address. We do not send error text, logs or household data. You can change this in Privacy.</string>
+    <string name="sentry_help">With your permission, if Casa Server or Home Assistant fails, Sentry receives the error type and where in the code it happened, a random ID per report, severity, app version and platform, and Android API level to help us fix problems. Each report also includes the device model, free memory and storage (rounded), network type, the app\'s last steps as fixed codes and start-up times. The connection reveals your IP address. We do not send error text, logs or household data. You can change this in Privacy.</string>
     <string name="sentry_share">Share</string>
     <string name="sentry_later">Not now</string>
     <string name="sentry_off">Stop sharing errors</string>
