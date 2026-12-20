@@ -52,8 +52,19 @@ public final class TechnicalReports {
     /** App-specific state tags, for example "core" to "up". Values are filtered by {@link #code}. */
     public interface Tags { void fill(Map<String,String> tags); }
 
+    /**
+     * Log files to attach to a failure, by file name. Each text passes {@link #scrub} before it
+     * leaves the device. Called on the sender thread, never on the main thread.
+     */
+    public interface Attachments { void collect(String failure, Map<String,String> files); }
+
     private static volatile TechnicalReports current;
     private static volatile Tags appTags;
+    private static volatile Attachments appAttachments;
+    /** Logs go with at most one failure every 30 minutes and five a day. */
+    static final long ATTACH_INTERVAL_MS = 30 * 60_000L;
+    static final int MAX_ATTACH_PER_DAY = 5, MAX_ATTACHMENT_BYTES = 768 * 1024;
+    private long lastAttach;
     private static final ExecutorService sender=new ThreadPoolExecutor(1,1,20,TimeUnit.SECONDS,
             new ArrayBlockingQueue<>(8),new ThreadPoolExecutor.DiscardPolicy());
     /** Reports kept on disk while offline or after a crash. Older ones are dropped. */
@@ -71,7 +82,8 @@ public final class TechnicalReports {
     private final File pending, sessionFile;
     // A changed project or disclosure requires a fresh decision, independent of app updates.
     // v2: crash reports include the exception type and stack frames.
-    private static final String NOTICE = "consent_v2_";
+    // v3: failures in Casa Server include filtered log lines.
+    private static final String NOTICE = "consent_v3_";
     private final String choice;
     private volatile File mirror;
     private final long processStart=System.currentTimeMillis();
@@ -136,6 +148,89 @@ public final class TechnicalReports {
     }
 
     public static void setTags(Tags tags) { appTags=tags; }
+
+    public static void setAttachments(Attachments attachments) { appAttachments=attachments; }
+
+    private static final java.util.regex.Pattern[] SECRETS={
+        java.util.regex.Pattern.compile("(?i)\\b(?:https?|wss?|rtsps?|mqtts?)://\\S+"),
+        java.util.regex.Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"),
+        java.util.regex.Pattern.compile("(?i)\\b(bearer|token|password|passwd|secret|api_key|apikey|access_token|refresh_token|authorization)(\\W{1,3})(?:(?:bearer|basic)\\s+)?\\S+"),
+        java.util.regex.Pattern.compile("\\beyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"),
+        java.util.regex.Pattern.compile("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b"),
+        java.util.regex.Pattern.compile("(?i)(?<![\\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?:%\\w+)?(?![\\w:])"),
+        java.util.regex.Pattern.compile("\\b(?=[A-Za-z0-9_-]*\\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}\\b"),
+    };
+    private static final String[] SECRET_LABELS={"<url>","<email>","$1$2<secret>","<token>","<ip>","<ip>","<id>"};
+    private static final java.util.regex.Pattern ENTITY=java.util.regex.Pattern.compile(
+        "(?<![\\w.])(alarm_control_panel|binary_sensor|button|calendar|camera|climate|cover|device_tracker|event|fan|humidifier|image|input_boolean|input_button|input_datetime|input_number|input_select|input_text|lawn_mower|light|lock|media_player|number|person|remote|scene|script|select|sensor|siren|switch|text|todo|update|vacuum|valve|water_heater|weather|zone|automation)\\.[a-z0-9_]+");
+
+    /**
+     * Removes what a log line can reveal about a home: addresses, URLs, e-mails, tokens, long IDs and
+     * entity IDs (kept as "light.&lt;entity&gt;"). Free names chosen by the user can remain.
+     */
+    public static String scrub(String text) {
+        if (text==null) return "";
+        String out=text;
+        for (int i=0; i<SECRETS.length; i++) out=SECRETS[i].matcher(out).replaceAll(SECRET_LABELS[i]);
+        return ENTITY.matcher(out).replaceAll("$1.<entity>");
+    }
+
+    /** The last lines of a text file, read from its end so large logs stay cheap. */
+    public static String tail(File file,int lines) {
+        if (file==null || !file.isFile()) return null;
+        try (var in=new java.io.RandomAccessFile(file,"r")) {
+            long size=in.length(), start=Math.max(0,size-256*1024);
+            byte[] data=new byte[(int)(size-start)];
+            in.seek(start);
+            in.readFully(data);
+            String[] all=new String(data,StandardCharsets.UTF_8).split("\n");
+            int from=Math.max(start>0 ? 1 : 0,all.length-lines);
+            var b=new StringBuilder();
+            for (int i=from; i<all.length; i++) b.append(all[i]).append('\n');
+            return b.toString();
+        } catch (Exception unreadable) { return null; }
+    }
+
+    /**
+     * Sends a diagnostic report now, with the logs, because the user pressed the button. Returns a short
+     * code the user can quote, or null when nothing could be sent.
+     */
+    public static String sendDiagnostic() {
+        var t=current;
+        if (t==null) return null;
+        try {
+            var event=t.event("info").put("message","DIAGNOSTIC_REPORT");
+            event.getJSONObject("tags").put("trigger","manual");
+            var files=t.attachments("DIAGNOSTIC_REPORT");
+            return t.send(event,"event",files)==SENT ? event.getString("event_id").substring(0,8) : null;
+        } catch (Exception failed) { return null; }
+    }
+
+    private Map<String,String> attachments(String failure) {
+        var provider=appAttachments;
+        var files=new java.util.LinkedHashMap<String,String>();
+        if (provider==null) return files;
+        try { provider.collect(failure,files); } catch (RuntimeException ignored) { /* Send without logs. */ }
+        int budget=MAX_ATTACHMENT_BYTES;
+        var clean=new java.util.LinkedHashMap<String,String>();
+        for (var e : files.entrySet()) {
+            if (e.getValue()==null || code(e.getKey())==null) continue;
+            String text=scrub(e.getValue());
+            if (text.length()>budget) text=text.substring(text.length()-budget);
+            budget-=text.length();
+            clean.put(e.getKey(),text);
+            if (budget<=0) break;
+        }
+        return clean;
+    }
+
+    private synchronized boolean mayAttach() {
+        long now=SystemClock.elapsedRealtime();
+        if (appAttachments==null || (lastAttach!=0 && now-lastAttach<ATTACH_INTERVAL_MS)) return false;
+        if (!allow("attach_",MAX_ATTACH_PER_DAY)) return false;
+        lastAttach=now;
+        return true;
+    }
 
     /** Keeps only short identifiers such as "core_exit=1" or "HomeActivity"; anything else is dropped. */
     static String code(String value) {
@@ -215,7 +310,7 @@ public final class TechnicalReports {
             if (s!=null) tags.put("step",s);
             event.put("fingerprint",new JSONArray().put(code.name()).put(c==null?"":c));
             t.countError();
-            sender.execute(() -> t.deliver(event,true));
+            sender.execute(() -> t.deliver(event,true,code==Failure.TEST ? null : code.name()));
         } catch (Exception ignored) { /* Nothing to report. */ }
     }
 
@@ -251,7 +346,7 @@ public final class TechnicalReports {
             String c=code(component);
             if (c!=null) event.getJSONObject("tags").put("component",c);
             t.countError();
-            sender.execute(() -> t.deliver(event,true));
+            sender.execute(() -> t.deliver(event,true,"MATTER_CRASH"));
         } catch (Exception ignored) { /* Dropped. */ }
     }
 
@@ -558,10 +653,14 @@ public final class TechnicalReports {
         }
     }
 
-    private void deliver(JSONObject event,boolean keepIfOffline) {
+    private void deliver(JSONObject event,boolean keepIfOffline) { deliver(event,keepIfOffline,null); }
+
+    private void deliver(JSONObject event,boolean keepIfOffline,String failure) {
         if (!enabled()) return;
         if (!allow("day_",MAX_PER_DAY)) return;
-        int result=send(event,"event");
+        // Logs are read now, while they still show what led to the failure. Stored reports go without them.
+        var files=failure!=null && mayAttach() ? attachments(failure) : null;
+        int result=send(event,"event",files);
         if (result==OFFLINE && keepIfOffline) store(event);
         else if (result==SENT) flush();
     }
@@ -578,13 +677,22 @@ public final class TechnicalReports {
         return true;
     }
 
-    private int send(JSONObject item,String type) {
+    private int send(JSONObject item,String type) { return enabled() ? send(item,type,null) : REJECTED; }
+
+    private int send(JSONObject item,String type,Map<String,String> files) {
         HttpsURLConnection conn=null;
         try {
-            if (!enabled()) return REJECTED;
             var header=new JSONObject().put("sent_at",Instant.now().toString());
             if (item.has("event_id")) header.put("event_id",item.getString("event_id"));
-            String envelope=header+"\n"+new JSONObject().put("type",type)+"\n"+item+"\n";
+            var body=new java.io.ByteArrayOutputStream();
+            body.write((header+"\n"+new JSONObject().put("type",type)+"\n"+item+"\n").getBytes(StandardCharsets.UTF_8));
+            if (files!=null) for (var e : files.entrySet()) {
+                byte[] data=e.getValue().getBytes(StandardCharsets.UTF_8);
+                body.write((new JSONObject().put("type","attachment").put("length",data.length)
+                        .put("filename",e.getKey()).put("content_type","text/plain")+"\n").getBytes(StandardCharsets.UTF_8));
+                body.write(data);
+                body.write('\n');
+            }
             conn=(HttpsURLConnection)endpoint.toURL().openConnection();
             conn.setInstanceFollowRedirects(false);
             conn.setConnectTimeout(5000);
@@ -593,7 +701,9 @@ public final class TechnicalReports {
             conn.setRequestProperty("Content-Type","application/x-sentry-envelope");
             conn.setRequestProperty("User-Agent","Casa/1");
             conn.setRequestProperty("X-Sentry-Auth","Sentry sentry_version=7, sentry_key="+key);
-            try (var out=conn.getOutputStream()) { out.write(envelope.getBytes(StandardCharsets.UTF_8)); }
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(files!=null && !files.isEmpty() ? 20000 : 5000);
+            try (var out=conn.getOutputStream()) { body.writeTo(out); }
             int code=conn.getResponseCode();
             return code>=200 && code<300 ? SENT : code==429 || code>=500 ? OFFLINE : REJECTED;
         } catch (java.io.IOException offline) { return OFFLINE; }

@@ -52,6 +52,25 @@ final class ServerDiagnostics {
         }
     }
 
+    /**
+     * Log tails attached to a Sentry failure report (scrubbed by TechnicalReports before sending):
+     * Casa Server's own step journal and runtime logs, and Home Assistant's current and previous log.
+     */
+    static void attach(Context context, String failure, java.util.Map<String, String> files) {
+        File root = context.getFilesDir();
+        files.put("casa-diagnostics.log", TechnicalReports.tail(new File(root, LOG), 300));
+        files.put("casa-runtime.log", TechnicalReports.tail(new File(root, "lab.log"), 200));
+        files.put("matter-server.log", TechnicalReports.tail(new File(root, "lab-matter.log"), 200));
+        try {
+            File config = new File(root, CoreLab.configDirectoryName(root));
+            files.put("home-assistant.log", TechnicalReports.tail(new File(config, "home-assistant.log"), 300));
+            // Home Assistant rotates its log on restart: the previous run is often the one that failed.
+            files.put("home-assistant.previous.log", TechnicalReports.tail(new File(config, "home-assistant.log.1"), 300));
+        } catch (IOException noConfiguration) {
+            // A server without a library has no Home Assistant log yet.
+        }
+    }
+
     static synchronized String export(Context context) throws IOException {
         var name = "casa-diagnostics-" + Instant.now().toString().replace(':', '-') + ".log";
         var values = new ContentValues();

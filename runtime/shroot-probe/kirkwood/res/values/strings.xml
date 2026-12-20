@@ -69,4 +69,8 @@
     <string name="backup_restore_failed">Nothing was changed: the file is not a valid Casa Server backup.</string>
     <string name="backup_no_picker">This device has no file picker.</string>
     <string name="designed_by">Designed by cpsaul-dev</string>
+    <string name="diagnostics_help">Save the report to Downloads or send it to Sentry with the last lines of the Home Assistant log. IPs, addresses, e-mails and keys are removed; device names may remain.</string>
+    <string name="diagnostics_send">Send to Sentry</string>
+    <string name="diagnostics_sent">Sent to Sentry. Code: %1$s</string>
+    <string name="diagnostics_send_failed">Could not send. Check the connection.</string>
 </resources>
