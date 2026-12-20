@@ -75,6 +75,8 @@ final class PowerCard {
             new Swatch(R.string.power_violet, 275, 100), new Swatch(R.string.power_pink, 320, 70)
     };
     private static final int[] HUES = {0xffff0000, 0xffffff00, 0xff00ff00, 0xff00ffff, 0xff0000ff, 0xffff00ff, 0xffff0000};
+    /** Brightness reads from dim to bright on the bar itself, like the white tone reads from warm to cool. */
+    private static final int[] BRIGHTS = {0xff5a4a33, 0xffa8742a, 0xffe6a438, 0xffffd27a, 0xfffff3c9};
     private static final int[] WHITES = {0xffffa94d, 0xffffd8a8, 0xfffff4e8, 0xffe8f0ff, 0xffbfd7ff};
 
     static boolean supports(String id) { return id.matches("(?:light|switch)\\.[a-z0-9_]+"); }
@@ -196,8 +198,9 @@ final class PowerCard {
                     || android.os.SystemClock.elapsedRealtime() - pendingSince > 5_000)) {
                 pending = -1;
             }
-            int shown = pending >= 0 ? pending : current;
-            bar.setProgress(Math.max(min, Math.min(max, shown)));
+            int shown = Math.max(min, Math.min(max, pending >= 0 ? pending : current));
+            // Glide to a value that changed elsewhere instead of jumping to it.
+            bar.setProgress(shown, section.isShown() && bar.getProgress() != shown);
             // Never disable while a command runs: on a TV that would move the focus off the slider.
             bar.setEnabled(observation != null && available(observation));
             value.setText(known || pending >= 0 ? describe.apply(bar.getProgress()) : "—");
@@ -211,8 +214,14 @@ final class PowerCard {
         void dimmed(boolean off) {
             // Still movable: moving it turns the light on at that value.
             float alpha = off ? 0.45f : 1f;
-            bar.setAlpha(alpha);
-            value.setAlpha(alpha);
+            if (bar.getAlpha() == alpha) return;
+            if (section.isShown()) {
+                bar.animate().alpha(alpha).setDuration(180).start();
+                value.animate().alpha(alpha).setDuration(180).start();
+            } else {
+                bar.setAlpha(alpha);
+                value.setAlpha(alpha);
+            }
         }
 
         void sent(int chosen) {
@@ -351,7 +360,7 @@ final class PowerCard {
         message.setVisibility(View.GONE);
         controls.put(Setting.POWER, panel.compactAction(panel.content, R.string.power_on, view -> choose(Setting.POWER)));
         if (light) {
-            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, R.drawable.ic_weather_sun, null,
+            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, R.drawable.ic_weather_sun, BRIGHTS,
                     value -> activity.getString(R.string.power_brightness_percent, value));
             white = new InlineSlider(Setting.WHITE, R.string.power_white, R.drawable.ic_sensor_temperature, WHITES,
                     value -> activity.getString(LightKind.toneLabel(value)));
@@ -487,7 +496,7 @@ final class PowerCard {
         var attributes = Kettle.attributes(state);
         var kind = kind(state);
         boolean on = "on".equals(state.optString("state"));
-        stateLabel.setText(HomeActivity.deviceState(state.optString("state")));
+        NordicPanel.fadeText(stateLabel, activity.getText(HomeActivity.deviceState(state.optString("state"))));
         String powerState = state.optString("state");
         if (light && !powerState.equals(paintedState)) {
             paintedState = powerState;
@@ -528,13 +537,16 @@ final class PowerCard {
         white.show(whites, min, Math.max(min + 1, max), 100,
                 !on && lastTone != null ? lastTone : current(Setting.WHITE, state),
                 on && attributes.optInt("color_temp_kelvin") > 0 || !on && lastTone != null);
+        // Once a button has appeared it stays, only greyed out, so the card never changes size
+        // when Home Assistant leaves out attributes while the light is off.
         var color = controls.get(Setting.HUE);
-        color.setVisibility(kind.colors() && Setting.HUE.supported(state, true) ? View.VISIBLE : View.GONE);
-        color.setEnabled(available(state));
+        boolean colors = kind.colors() && Setting.HUE.supported(state, true);
+        if (colors) color.setVisibility(View.VISIBLE);
+        color.setEnabled(colors && available(state));
         var effect = controls.get(Setting.EFFECT);
         boolean effects = kind.colors() && Setting.EFFECT.supported(state, true);
-        effect.setVisibility(effects ? View.VISIBLE : View.GONE);
-        effect.setEnabled(available(state));
+        if (effects) effect.setVisibility(View.VISIBLE);
+        effect.setEnabled(effects && available(state));
         effect.setText(attributes.isNull("effect") || attributes.optString("effect").isBlank()
                 ? activity.getString(Setting.EFFECT.label)
                 : activity.getString(R.string.power_label_detail, activity.getString(Setting.EFFECT.label),

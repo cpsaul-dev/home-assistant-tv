@@ -917,7 +917,7 @@ final class NordicPanel {
         }
         var description = (LinearLayout) tile.getChildAt(1);
         updateText((TextView) description.getChildAt(0), device.label());
-        updateText((TextView) description.getChildAt(1), detail);
+        fadeText((TextView) description.getChildAt(1), detail);
         if (menu != null) bindTileDrag(tile, device, HomeAssistant.Device.class, menu, moved, dragEnabled);
     }
 
@@ -1227,6 +1227,28 @@ final class NordicPanel {
         if (!android.text.TextUtils.equals(view.getText(), text)) view.setText(text);
     }
 
+    /** Swaps a live value with a short fade, so a state change reads as an update rather than a redraw. */
+    static void fadeText(TextView view, CharSequence text) {
+        // Compare with the value already on its way in, if a fade is running.
+        CharSequence shown = view.getTag(R.id.home_tile_fade_text) instanceof CharSequence pending ? pending : view.getText();
+        if (android.text.TextUtils.equals(shown, text)) return;
+        if (!view.isAttachedToWindow() || !view.isShown() || view.getText().length() == 0
+                || !android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            view.animate().cancel();
+            view.setTag(R.id.home_tile_fade_text, null);
+            view.setAlpha(1f);
+            updateText(view, text);
+            return;
+        }
+        view.setTag(R.id.home_tile_fade_text, text);
+        view.animate().cancel();
+        view.animate().alpha(0f).setDuration(90).withEndAction(() -> {
+            view.setTag(R.id.home_tile_fade_text, null);
+            view.setText(text);
+            view.animate().alpha(1f).setDuration(140).start();
+        }).start();
+    }
+
     private boolean isTelevision() {
         int mode = activity.getResources().getConfiguration().uiMode;
         return (mode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
@@ -1325,6 +1347,9 @@ final class NordicPanel {
         int resting = unavailable ? (quickHome ? 0xff414c60 : 0xffd5deeb)
                 : (quickHome ? 0x18ffffff : HomeVisual.LIGHT_CONTROL_SURFACE);
         background.addState(new int[0], shape(resting));
+        // A light switching on or off blends into its new colour instead of flashing.
+        background.setEnterFadeDuration(160);
+        background.setExitFadeDuration(160);
         return new RippleDrawable(ColorStateList.valueOf(0x33416191), background, null);
     }
 

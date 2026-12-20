@@ -895,3 +895,13 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 
 - Con la luz apagada, las barras de brillo y tono muestran, atenuadas, los últimos valores que Home Assistant dio mientras estaba encendida (se recuerdan mientras la app sigue abierta). Antes saltaban al centro con «—».
 - Siguen pudiéndose mover: al hacerlo, la luz se enciende con ese valor.
+
+## Hogar 0.4.9 · Robot, luz de solo brillo y animaciones
+
+- Luz: la barra de brillo va de tenue a intensa en la propia barra (como el tono de cálida a fría).
+- Luz: los botones de color y efecto, una vez visibles, ya no desaparecen al apagar; se atenúan. La tarjeta no cambia de tamaño.
+- Animaciones: las barras se deslizan al nuevo valor, el estado y el atenuado cambian con un fundido corto, y en los mosaicos solo cambia con fundido el texto que cambió; el fondo de encendido/apagado se funde.
+- Robot: indicadores discretos (icono pequeño y punto de semáforo verde/ámbar/rojo; la batería muestra su %). Al tocar uno se ve el detalle.
+- Robot: barra de progreso con m² y minutos mientras limpia, solo si la integración lo informa (cleaning_progress, cleaned_area, cleaning_time).
+- Robot (móvil): orden mapa, zona de limpieza, opciones (con resumen de lo elegido), Iniciar/Pausar y una sola fila Programar · A la base · Localizar. El botón Mapa solo aparece si no hay vista previa del mapa.
+- Interfono y demás tarjetas: mantener pulsado ya no abre varias tarjetas seguidas (se ignora una segunda apertura del mismo dispositivo en 1,2 s).
