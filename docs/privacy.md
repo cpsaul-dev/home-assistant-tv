@@ -10,9 +10,9 @@ This notice explains how I process personal data as the controller for Home and 
 
 I use **Sentry** to detect faults, identify affected versions, prioritise fixes and check whether an issue recurs after an update. For example, I can see that pairing failed without receiving the device setup code.
 
-**What I receive.** Each report contains a random event ID, a predefined error code, the app version, platform, Android API level and error severity. Sentry records the time of receipt and receives your IP address when the connection is established. A new ID is generated for each report and does not permanently identify your phone.
+**What I receive.** Each report contains a random event ID, a predefined error code or, if the app or Home Assistant fails, the exception type and stack trace (class or module, function, file and line of code), the app version (and Home Assistant version in Casa Server), platform, Android API level and error severity. Without a connection, up to 10 reports are kept on the device and sent later; at most 20 are sent per day. Sentry records the time of receipt and receives your IP address when the connection is established. A new ID is generated for each report and does not permanently identify your phone.
 
-**What is excluded.** Automatic reports do not attach the local log or include credentials, server addresses, device names or states, automations, location, biometric data, images or audio. I do not use these reports for advertising, tracking habits or profiling.
+**What is excluded.** Automatic reports do not attach the local log or include error text, variables, credentials, server addresses, device names or states, automations, location, biometric data, images or audio. I do not use these reports for advertising, tracking habits or profiling.
 
 **Your choice.** The legal basis is your consent (GDPR Art. 6(1)(a)). If a build includes a Sentry destination, each app asks on its first normal launch. Only **Share** turns reporting on. **Not now** or dismissing the prompt leaves it off. You can continue without sharing and will not be asked at every launch. Builds without a configured destination do not send reports.
 
