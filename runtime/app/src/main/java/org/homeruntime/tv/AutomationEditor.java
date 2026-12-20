@@ -279,6 +279,10 @@ final class AutomationEditor {
                 }
             });
         }
+        if (activity.isPhoneClient()) {
+            // Location reporting feeds the «arrive / leave home» triggers, so it is set up here.
+            panel.action(R.string.zone_alert_settings, view -> activity.showHomeZoneAlerts(this::showCached));
+        }
         finish(back);
         scheduleListRefresh(listAnchor);
         if (activity.isTvClient()) {

@@ -944,8 +944,7 @@ public class HomeActivity extends ComponentActivity {
                 new HeaderOption(R.string.home_protocol_zigbee, R.drawable.ic_protocol_zigbee, pairing::showZigbee),
                 new HeaderOption(R.string.home_protocol_matter, R.drawable.ic_protocol_matter, pairing::checkMatter),
                 new HeaderOption(R.string.home_protocol_bluetooth, R.drawable.ic_protocol_bluetooth, pairing::showBluetooth),
-                new HeaderOption(R.string.light_group_create, 0, this::showLightGroupForm),
-                new HeaderOption(R.string.pairing_registry, 0, () -> showDeviceRegistry(this::showHome))));
+                new HeaderOption(R.string.light_group_create, 0, this::showLightGroupForm)));
     }
 
     private void showLightGroupForm() {
@@ -1219,25 +1218,19 @@ public class HomeActivity extends ComponentActivity {
         var panel = new NordicPanel(this, R.string.home_settings, true);
         Button focus = null;
         var updates = updatesSummary;
-        if (updates.admin() && updates.attention()) {
-            focus = panel.action(R.string.updates_title, view -> showUpdates(back));
-            UpdatesPanel.markButton(focus, updates.pending());
+        // Updates always sit first so the position never moves; the dot marks pending ones.
+        if (updates.admin()) {
+            var button = panel.action(R.string.updates_title, view -> showUpdates(back));
+            if (updates.attention()) {
+                UpdatesPanel.markButton(button, updates.pending());
+                focus = button;
+            }
         }
         for (var group : SettingsGroup.values()) {
             if (!group.visible(isTvClient())) continue;
             var button = panel.action(group.title, view -> showSettingsGroup(group, back, 0));
             if (focus == null || group == selected && !updates.attention()) focus = button;
-            if (group == SettingsGroup.DEVICES && isPhoneClient())
-                panel.action(R.string.home_integrations, view -> showIntegrations(() -> showSettings(back)));
         }
-        if (isTvClient()) {
-            panel.action(R.string.quick_sensors, v -> chooseQuickSensors());
-            panel.action(R.string.tv_actions, v -> chooseQuickActions());
-            panel.action(R.string.tv_extras, v -> TvExtras.options(this));
-        }
-        panel.action(R.string.sentry_privacy, view -> showReportPrivacy(false));
-        if (updates.admin() && !updates.attention())
-            panel.action(R.string.updates_title, view -> showUpdates(back));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
         if (focus != null) focus.requestFocus();
@@ -1297,35 +1290,32 @@ public class HomeActivity extends ComponentActivity {
         var items = new java.util.LinkedHashMap<Integer, java.util.function.Consumer<Runnable>>();
         switch (group) {
             case DASHBOARD -> {
-                if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
                 items.put(R.string.home_background, this::showBackgrounds);
+                items.put(R.string.home_rooms_edit, next -> showRoomList(next, null));
                 items.put(R.string.home_edit_categories, this::showCategorySettings);
                 items.put(R.string.home_hidden_tiles, this::showHiddenTiles);
+                if (isTvClient()) {
+                    items.put(R.string.quick_sensors, ignored -> chooseQuickSensors());
+                    items.put(R.string.tv_actions, ignored -> chooseQuickActions());
+                    items.put(R.string.tv_extras, ignored -> TvExtras.options(this));
+                }
             }
             case DEVICES -> {
-                items.put(R.string.devices_section, this::showDeviceRegistry);
-                if (!isPhoneClient()) items.put(R.string.home_integrations, this::showIntegrations);
+                items.put(R.string.settings_my_devices, this::showDeviceRegistry);
+                items.put(R.string.home_integrations, this::showIntegrations);
                 items.put(R.string.network_setup, ignored -> networkSetup());
             }
             case ALERTS -> {
+                // Only app-wide alerts live here. Lock and location options belong to the lock
+                // card and to automations, where they are used.
                 if (isPhoneClient()) {
                     items.put(R.string.push_title, ignored -> checkNotifications(false));
-                    items.put(R.string.zone_alert_settings, this::showHomeZoneAlerts);
-                    if (DoorProximity.supported(this)) {
-                        var binding = DoorProximity.binding(this);
-                        if (binding != null && binding.scope().equals(dashboardScope())) {
-                            var lock = new HomeAssistant.Device(binding.id(), binding.label(), "", null, false);
-                            items.put(R.string.door_proximity_title,
-                                    next -> proximitySetup.show(lock, binding.scope(), next));
-                        }
-                        items.put(R.string.door_motion_permission_title, this::showDoorMotionPermission);
-                    }
                     items.put(R.string.battery_alerts_title, this::showBatteryAlerts);
                 }
-                items.put(R.string.home_location, this::showHomeLocation);
                 items.put(R.string.ventilation_reminders, this::showVentilation);
             }
             case SERVER -> {
+                if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
                 items.put(R.string.configure, next -> {
                     configureLocal();
                     backAction = next;
@@ -1349,6 +1339,7 @@ public class HomeActivity extends ComponentActivity {
                     showHome();
                 });
                 items.put(R.string.diagnostic, ignored -> showClientDiagnostics());
+                items.put(R.string.sentry_privacy, ignored -> showReportPrivacy(false));
                 items.put(R.string.about, this::showAbout);
             }
         }
@@ -1431,11 +1422,8 @@ public class HomeActivity extends ComponentActivity {
             // The installed package normally provides its version through PackageManager.
         }
         panel.status().setText(R.string.casa_credits);
-        if (TechnicalReports.available())
-            panel.action(R.string.sentry_privacy, v -> showReportPrivacy(false));
-        else
-            panel.action(R.string.home_privacy, view -> ServerSetupActivity.document(this,
-                    getString(R.string.home_privacy_url), R.string.home_privacy));
+        panel.action(R.string.home_privacy, view -> ServerSetupActivity.document(this,
+                getString(R.string.home_privacy_url), R.string.home_privacy));
         panel.action(R.string.third_party_notices, view -> showInformation(
                 getText(R.string.third_party_notices), getText(R.string.third_party_summary)));
         var close = panel.action(R.string.setup_guide_back, view -> back.run());
@@ -2632,10 +2620,6 @@ public class HomeActivity extends ComponentActivity {
         var dialog = new android.app.Dialog(this);
         var panel = new NordicPanel(this, R.string.network_setup, true);
         TextView results = panel.status();
-        panel.action(R.string.configure, view -> {
-            dialog.dismiss();
-            configure();
-        });
         panel.action(R.string.close, view -> dialog.dismiss());
         panel.showDialog(dialog);
 
@@ -4060,6 +4044,10 @@ public class HomeActivity extends ComponentActivity {
                 panel.compactAction(choices, R.string.door_proximity_title, view ->
                         proximitySetup.show(device, scope, () -> showCardQuickSettings(device, title)));
             }
+            if (canOpen && !isTvClient()) {
+                panel.compactAction(choices, R.string.home_location, view ->
+                        showHomeLocation(() -> showCardQuickSettings(device, title)));
+            }
         };
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -4280,18 +4268,22 @@ public class HomeActivity extends ComponentActivity {
                 if ("fcm".equals(mode) && !RingWatch.selected(settings).isEmpty() && !RingDelivery.active(settings)) {
                     panel.status().setText(R.string.push_ring_unverified);
                 }
-                panel.status().setText(secure ? R.string.push_help : R.string.push_offline);
-                panel.primaryAction(R.string.push_native,v -> {
+                // Firebase keeps no connection open (no persistent notification), so it is the
+                // recommended route whenever Casa Server offers it.
+                String recommended=configured ? "fcm" : MobileChannel.MODE;
+                panel.status().setText("fcm".equals(mode) ? R.string.push_help_fcm
+                        : secure ? R.string.push_help : R.string.push_offline);
+                pushOption(panel,MobileChannel.MODE,R.string.push_native,mode,recommended,v -> {
                     dialog.dismiss();
                     choosePush(scope,MobileChannel.MODE,"");
                 }).setEnabled(secure);
                 if (MobileChannel.MODE.equals(mode)) panel.status().setText(getString(
                         R.string.push_registered,MobileChannel.name(FirebaseAlerts.device(settings))));
-                if (available || "ntfy".equals(mode)) panel.action(R.string.push_ntfy,v -> {
+                if (available || "ntfy".equals(mode)) pushOption(panel,"ntfy",R.string.push_ntfy,mode,recommended,v -> {
                     dialog.dismiss();
                     choosePush(scope,"ntfy","");
                 }).setEnabled(available);
-                panel.action(R.string.push_fcm,v -> {
+                pushOption(panel,"fcm",R.string.push_fcm,mode,recommended,v -> {
                     dialog.dismiss();
                     choosePush(scope,"fcm",String.valueOf(firebase));
                 }).setEnabled(configured);
@@ -4309,6 +4301,19 @@ public class HomeActivity extends ComponentActivity {
                 panel.showCompactDialog(dialog);
             });
         });
+    }
+
+    /** One delivery route: the active one is highlighted and ticked, otherwise the recommended one. */
+    private Button pushOption(NordicPanel panel,String option,int name,String mode,String recommended,
+                              View.OnClickListener listener) {
+        boolean current=option.equals(mode);
+        boolean highlighted=current || "off".equals(mode) && option.equals(recommended);
+        var button=highlighted ? panel.primaryAction(name,listener) : panel.action(name,listener);
+        String label=getString(name);
+        if (current) label=getString(R.string.push_option_active,label);
+        else if (option.equals(recommended)) label=getString(R.string.push_option_recommended,label);
+        button.setText(label);
+        return button;
     }
 
     private void choosePush(String scope,String mode,String options) {
@@ -4499,7 +4504,7 @@ public class HomeActivity extends ComponentActivity {
         panel.show();
     }
 
-    private void showHomeZoneAlerts(Runnable back) {
+    void showHomeZoneAlerts(Runnable back) {
         backAction = back;
         var panel = new NordicPanel(this, R.string.zone_alert_settings, true);
         boolean enabled = HomeZoneAlerts.register(this);

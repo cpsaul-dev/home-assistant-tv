@@ -4,18 +4,18 @@
     <string name="push_connecting">Conectando…</string>
     <string name="push_channel">Indicador de conexión</string>
     <string name="push_sample">Aviso de prueba de Casa Server</string>
-    <string name="push_ntfy">ntfy · Compatibilidad</string>
-    <string name="push_fcm">Firebase Cloud Messaging · Para expertos</string>
+    <string name="push_ntfy">ntfy</string>
+    <string name="push_fcm">Firebase</string>
     <string name="push_fcm_enabled">Firebase seleccionado</string>
     <string name="push_inactive">Avisos desactivados</string>
     <string name="push_off">Desactivar avisos</string>
-    <string name="push_help">El canal directo usa una conexión segura con un indicador silencioso. Firebase sigue disponible mediante Casa Server. Las reglas existentes de ntfy requieren migración.</string>
+    <string name="push_help">La conexión directa mantiene un canal seguro abierto, y Android muestra un aviso fijo silencioso mientras está activa. Las reglas existentes de ntfy requieren migración.</string>
     <string name="push_offline">Conecta con Home Assistant mediante HTTPS.</string>
     <string name="push_fcm_help">Para usar Firebase configura tu proyecto en Casa Server.</string>
     <string name="push_user">Usuario para automatizaciones: %1$s</string>
     <string name="push_saved">Preferencia guardada</string>
     <string name="push_failed">No se pudo vincular. Comprueba HTTPS, la integración mobile_app y el proveedor seleccionado.</string>
-    <string name="push_native">Home Assistant · Recomendado</string>
+    <string name="push_native">Conexión directa con Home Assistant</string>
     <string name="push_registered">Dispositivo registrado: %1$s</string>
     <string-array name="push_levels">
         <item>Avisos · Mínima</item>
@@ -25,4 +25,7 @@
         <item>Avisos · Urgente</item>
     </string-array>
     <string name="push_ring_unverified">Llamadas de Ring por Firebase sin verificar. Podrías perder llamadas. Comprueba Casa Server y prueba el interfono.</string>
+    <string name="push_help_fcm">Los avisos llegan por Firebase a través de Casa Server. Hogar no mantiene ninguna conexión abierta, así que no hay aviso fijo.</string>
+    <string name="push_option_active">✓ %1$s · Activo</string>
+    <string name="push_option_recommended">%1$s · Recomendado</string>
 </resources>

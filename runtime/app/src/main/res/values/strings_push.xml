@@ -4,18 +4,18 @@
     <string name="push_connecting">Connecting…</string>
     <string name="push_channel">Connection indicator</string>
     <string name="push_sample">Casa Server test notification</string>
-    <string name="push_ntfy">ntfy · Compatibility</string>
-    <string name="push_fcm">Firebase Cloud Messaging · For experts</string>
+    <string name="push_ntfy">ntfy</string>
+    <string name="push_fcm">Firebase</string>
     <string name="push_fcm_enabled">Firebase selected</string>
     <string name="push_inactive">Alerts off</string>
     <string name="push_off">Turn off alerts</string>
-    <string name="push_help">Direct delivery uses a secure connection with a silent indicator. Firebase remains available through Casa Server. Existing ntfy rules need migration.</string>
+    <string name="push_help">The direct connection keeps a secure channel open, and Android shows a silent persistent notification while it is active. Existing ntfy rules need migration.</string>
     <string name="push_offline">Connect to Home Assistant over HTTPS.</string>
     <string name="push_fcm_help">To use Firebase, set up your project in Casa Server.</string>
     <string name="push_user">User for automations: %1$s</string>
     <string name="push_saved">Preference saved</string>
     <string name="push_failed">Could not link. Check HTTPS, the mobile_app integration and the selected provider.</string>
-    <string name="push_native">Home Assistant · Recommended</string>
+    <string name="push_native">Direct connection to Home Assistant</string>
     <string name="push_registered">Registered device: %1$s</string>
     <string-array name="push_levels">
         <item>Alerts · Minimum</item>
@@ -25,4 +25,7 @@
         <item>Alerts · Urgent</item>
     </string-array>
     <string name="push_ring_unverified">Ring delivery via Firebase is unverified. Calls may be missed. Check Casa Server and test the intercom.</string>
+    <string name="push_help_fcm">Alerts arrive through Firebase via Casa Server. Hogar keeps no connection open, so there is no persistent notification.</string>
+    <string name="push_option_active">✓ %1$s · Active</string>
+    <string name="push_option_recommended">%1$s · Recommended</string>
 </resources>

@@ -437,7 +437,7 @@ final class NordicPanel {
             homeActions.addView(connectionIndicator, status);
         }
         addGuideAnchor = addCornerAction(R.string.home_add_device, R.drawable.ic_home_add, add, 0);
-        settingsGuideAnchor = addCornerAction(R.string.home_settings, R.drawable.ic_home_more, settings, dp(8));
+        settingsGuideAnchor = addCornerAction(R.string.home_more_options, R.drawable.ic_home_more, settings, dp(8));
     }
 
     TextView homeConnectionLabel() {
