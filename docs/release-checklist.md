@@ -953,8 +953,15 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Ajustes de la alarma (desde la ficha, no desde Ajustes de la app): modos con tiempo de salida, de entrada y de sonido; sensores con interruptor y modos en los que vigilan (los de humo y agua quedan siempre activos); personas con código y permisos; pedir código para activar/desactivar (solo si ya hay alguien con código); avisos push «Si se dispara» y «Si no se puede activar» por `casa_ntfy.send` al usuario de Hogar. Todo se ve igual en el panel web de Alarmo.
 - Probado en la nube (20-12-2026) contra Home Assistant 2026.2 con Alarmo 1.10.20: alta por config flow, activar con retardo, código bueno y malo, fallo por sensor abierto, forzar, disparo con aviso, guardar modo, sensor y aviso. Sin probar aún en un móvil ni en la TV reales.
 
-## Hogar (próxima versión) · Tarjetas sin parpadeo
+## Hogar 0.4.17 · Tarjetas sin parpadeo
 
 - Encender o apagar una luz o un enchufe (o activar la alarma) cambia el color de su tarjeta con una transición suave: la tarjeta no desaparece ni se ve transparente ni un instante, en móvil, tablet y TV.
 - Con la TV, el foco sobre una tarjeta encendida sigue viéndose con su color de foco.
 - Reiniciar Casa Server (o Home Assistant) con Hogar abierto: las tarjetas no desaparecen; pasan a «No disponible» mientras el servidor no responde o arranca, y cada una vuelve a su estado en cuanto su integración carga. Lo mismo con las cámaras.
+
+## Casa Server 0.2.29 · Home Assistant ya no se cuelga, avisos sin ntfy aparte
+
+- Cuelgue de 0.2.28: con informes activados en la compilación, Home Assistant dejaba de responder unos segundos después de `core_phase=running`. Causa: el reporter (`casa_reports.py`) leía `state.json` dentro del bucle de eventos mientras tenía su cerrojo cogido; el aviso de llamada bloqueante de Home Assistant volvía a entrar en el reporter y se quedaba esperando ese mismo cerrojo. Probar: arrancar y comprobar durante 10 minutos que Home Assistant sigue respondiendo (Hogar y la interfaz web), y que en `home-assistant.log` aparece como mucho un aviso de llamada bloqueante, sin que el registro se corte después.
+- `tests/casa_reports_test.py` reproduce el bloqueo: con el reporter de 0.2.28 se queda colgado, y con este termina.
+- Vigilancia: si Home Assistant está en marcha (`core_phase=running`) pero no responde por HTTP durante 90 s, Casa Server lo reinicia y anota `core_unresponsive_timeout`, que llega a Sentry con los registros. Antes solo se comprobaba que el puerto estuviera abierto, y tardó 5 minutos en reaccionar.
+- Avisos: Home Assistant entrega directamente los avisos a Hogar y ya no se arranca el servidor ntfy, que se caía con `exit=2` cada minuto. Probar: con Hogar en modo ntfy y en modo Firebase, un `casa_ntfy.send` llega al móvil; en el diagnóstico no aparece `ntfy exit=`.

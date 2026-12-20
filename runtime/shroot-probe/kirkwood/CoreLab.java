@@ -469,6 +469,8 @@ public final class CoreLab extends Service {
 
     private static final long CORE_START_GRACE_MS = 180_000;
     private static final long CORE_LOST_GRACE_MS = 45_000;
+    /** Running Home Assistant that answers no HTTP for this long is restarted. */
+    private static final long CORE_UNRESPONSIVE_MS = 90_000;
     private static final long CORE_SHUTDOWN_GRACE_MS = 240_000;
 
     private static final class CoreResult {
@@ -491,6 +493,8 @@ public final class CoreLab extends Service {
         boolean healthy = false;
         String observedPhase = "";
         long phaseSince = startedAt;
+        long answeredAt = 0;
+        long httpCheckedAt = 0;
         while (!core.waitFor(5, TimeUnit.SECONDS)) {
             if (stopping) {
                 core.destroy();
@@ -529,6 +533,22 @@ public final class CoreLab extends Service {
                 }
             }
             if (port != 0 && corePortOpen(port)) {
+                // An open port is not enough: in 0.2.28 Home Assistant froze with the port open. Once it has
+                // reported running, it must also answer HTTP. The wait leaves time for the loop watcher in
+                // casa_reports.py (30 s) to send where each thread was stuck before Home Assistant is restarted.
+                if (phase.equals("running") && now - httpCheckedAt >= 15_000) {
+                    httpCheckedAt = now;
+                    if (coreAnswers(port)) answeredAt = now;
+                    else if (now - Math.max(answeredAt, phaseSince) >= CORE_UNRESPONSIVE_MS) {
+                        report(log, "core_unresponsive_timeout");
+                        core.destroy();
+                        if (!core.waitFor(CORE_SHUTDOWN_GRACE_MS, TimeUnit.MILLISECONDS)) {
+                            core.destroyForcibly();
+                            if (!core.waitFor(5, TimeUnit.SECONDS)) throw new IOException("Core worker did not stop");
+                        }
+                        return new CoreResult(core.exitValue(), healthy, true);
+                    }
+                }
                 if (firstSeen == 0) {
                     firstSeen = now;
                     report(log, "core_port_open");
@@ -565,6 +585,23 @@ public final class CoreLab extends Service {
                     "exited_restart", "exited_normal", "exited_error").contains(phase) ? phase : "";
         } catch (IOException ignored) {
             return "";
+        }
+    }
+
+    /** True when Home Assistant answers an HTTP request at all (any status). */
+    private static boolean coreAnswers(int port) {
+        java.net.HttpURLConnection connection = null;
+        try {
+            connection = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + port + "/manifest.json")
+                    .openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(8000);
+            return connection.getResponseCode() > 0;
+        } catch (IOException error) {
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
         }
     }
 
