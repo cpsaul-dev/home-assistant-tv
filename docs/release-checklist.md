@@ -890,3 +890,8 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Al encender o apagar una luz Matter/Thread que tarda en informar, la tarjeta ya no muestra «Solicitud enviada a Home Assistant». Vuelve a leer el estado cada segundo (hasta 8 veces) y lo actualiza en cuanto llega, sin tener que pulsar de nuevo.
 - La relectura periódica de la tarjeta ya no depende de que la ventana tenga el foco.
 - Las barras de brillo y tono llegan más a la derecha: el relleno lateral es solo el radio del tirador y el valor ocupa 48 dp en los dos bloques.
+
+## Hogar 0.4.8 · Barras de la luz apagada
+
+- Con la luz apagada, las barras de brillo y tono muestran, atenuadas, los últimos valores que Home Assistant dio mientras estaba encendida (se recuerdan mientras la app sigue abierta). Antes saltaban al centro con «—».
+- Siguen pudiéndose mover: al hacerlo, la luz se enciende con ese valor.
