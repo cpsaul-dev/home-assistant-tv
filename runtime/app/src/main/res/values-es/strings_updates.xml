@@ -9,7 +9,7 @@
     <string name="updates_core_version">Versión %1$s</string>
     <string name="updates_core_with_casa">Las versiones nuevas de Home Assistant llegan con Casa Server.</string>
     <string name="updates_casa_available">Hay Casa Server %1$s (tienes la %2$s).</string>
-    <string name="updates_integrations">Integraciones y dispositivos</string>
+    <string name="updates_integrations">Integraciones</string>
     <string name="updates_none">Todo está al día.</string>
     <string name="updates_versions">%1$s → %2$s</string>
     <string name="updates_installing">Instalando…</string>
