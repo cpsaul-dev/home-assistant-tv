@@ -466,6 +466,7 @@ public final class LabActivity extends Activity {
     }
 
     private void saveConsent(boolean enabled) {
+        TechnicalReports.mirrorTo(new java.io.File(CoreLab.reportsDirectory(this), "state.json"));
         TechnicalReports.setEnabled(enabled);
         setTileLabel(privacyTile, R.string.sentry_privacy, reportStatus());
     }

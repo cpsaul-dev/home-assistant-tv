@@ -364,6 +364,16 @@ public final class CoreLab extends Service {
                     coreArguments.addAll(List.of("--env", "UV_FIND_LINKS=/casa-dreame/wheels"));
                 }
             }
+            if (TechnicalReports.available()) {
+                // The reporter is always loaded; it only sends while state.json exists (reporting allowed).
+                var reports = reportsDirectory(this);
+                try (var source = getAssets().open("casa_reports.py")) {
+                    Files.createDirectories(reports.toPath());
+                    DurableFiles.replace(new File(reports, "reporter.py").toPath(), source.readAllBytes());
+                    TechnicalReports.mirrorTo(new File(reports, "state.json"));
+                    coreArguments.addAll(List.of("--bind-ro-create", reports.getAbsolutePath(), "/casa-reports"));
+                } catch (IOException | RuntimeException error) { report(log, "reports_unavailable"); }
+            }
             coreArguments.addAll(List.of("--", "/usr/local/bin/python3", "-c",
                     bootstrap, "--config", "/config"));
             int consecutiveFailures = 0;
@@ -585,6 +595,10 @@ public final class CoreLab extends Service {
                 DurableFiles.replace(folder.resolve(file), source.readAllBytes());
             }
         }
+    }
+
+    static File reportsDirectory(android.content.Context context) {
+        return new File(context.getFilesDir(), "technical-reports-core");
     }
 
     private static String layout(File root) throws IOException {
