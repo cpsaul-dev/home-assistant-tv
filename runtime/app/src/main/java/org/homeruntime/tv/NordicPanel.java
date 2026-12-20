@@ -1502,6 +1502,14 @@ final class NordicPanel {
     <T> void showMenuTiles(LinearLayout grid, java.util.List<T> items,
                                   java.util.function.Function<T, String> label,
                                   java.util.function.Consumer<T> select) {
+        showMenuTiles(grid, items, label, select, null);
+    }
+
+    /** Tiles with one of the app's line icons above a name and a short detail line. */
+    <T> void showMenuTiles(LinearLayout grid, java.util.List<T> items,
+                                  java.util.function.Function<T, String> label,
+                                  java.util.function.Consumer<T> select,
+                                  java.util.function.ToIntFunction<T> icon) {
         grid.removeAllViews();
         var screen = activity.getResources().getConfiguration();
         int columns = screen.screenWidthDp >= 720 ? 3 : screen.screenWidthDp >= 320 && screen.fontScale <= 1.3f ? 2 : 1;
@@ -1522,6 +1530,12 @@ final class NordicPanel {
                 Button tile = compactAction(row, 0, view -> select.accept(item));
                 tile.setText(label.apply(item));
                 tile.setMinHeight(dp(62));
+                if (icon != null) {
+                    tile.setCompoundDrawablesRelative(null, actionIcon(icon.applyAsInt(item), 24), null, null);
+                    tile.setCompoundDrawablePadding(dp(6));
+                    tile.setGravity(Gravity.CENTER);
+                    tile.setPadding(dp(8), dp(12), dp(8), dp(10));
+                }
                 tile.setFocusableInTouchMode(isTelevision());
             }
         }

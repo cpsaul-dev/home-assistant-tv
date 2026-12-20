@@ -1591,6 +1591,78 @@ final class HomeAssistant {
                 new JSONObject().put("type", "trigger_platforms/subscribe"));
     }
 
+    /** Where an entity lives, for pickers that show device and room names instead of entity ids. */
+    record Place(String device, String deviceName, String area, String areaName) {}
+
+    record Directory(java.util.Map<String, Place> places, java.util.Map<String, JSONObject> attributes,
+                     java.util.Map<String, String> areaNames) {
+        Place place(String entity) {
+            var found = places.get(entity);
+            return found == null ? new Place("", "", "", "") : found;
+        }
+
+        JSONObject attributesOf(String entity) {
+            var found = attributes.get(entity);
+            return found == null ? new JSONObject() : found;
+        }
+    }
+
+    Directory automationDirectory() throws IOException, org.json.JSONException {
+        var entities = registryList("config/entity_registry/list");
+        var devices = registryList("config/device_registry/list");
+        var areas = registryList("config/area_registry/list");
+        var areaNames = new java.util.LinkedHashMap<String, String>();
+        for (int i = 0; i < areas.length(); i++) {
+            var area = areas.optJSONObject(i);
+            if (area != null) areaNames.put(RoomRegistry.value(area, "area_id"), RoomRegistry.value(area, "name"));
+        }
+        var deviceInfo = new java.util.HashMap<String, String[]>();
+        for (int i = 0; i < devices.length(); i++) {
+            var device = devices.optJSONObject(i);
+            if (device == null) continue;
+            String name = RoomRegistry.value(device, "name_by_user");
+            if (name.isBlank()) name = RoomRegistry.value(device, "name");
+            deviceInfo.put(RoomRegistry.value(device, "id"), new String[]{name, RoomRegistry.value(device, "area_id")});
+        }
+        var places = new java.util.HashMap<String, Place>();
+        for (int i = 0; i < entities.length(); i++) {
+            var entity = entities.optJSONObject(i);
+            if (entity == null || !entity.isNull("disabled_by")) continue;
+            String id = RoomRegistry.value(entity, "entity_id");
+            String device = RoomRegistry.value(entity, "device_id");
+            var info = deviceInfo.getOrDefault(device, new String[]{"", ""});
+            String area = RoomRegistry.value(entity, "area_id");
+            if (area.isBlank()) area = info[1];
+            places.put(id, new Place(device, info[0], area, areaNames.getOrDefault(area, "")));
+        }
+        var values = states(5_000);
+        var attributes = new java.util.HashMap<String, JSONObject>();
+        for (int i = 0; i < values.length(); i++) {
+            var value = values.optJSONObject(i);
+            var data = value == null ? null : value.optJSONObject("attributes");
+            if (data != null) attributes.put(value.optString("entity_id"), data);
+        }
+        return new Directory(java.util.Map.copyOf(places), java.util.Map.copyOf(attributes),
+                java.util.Collections.unmodifiableMap(areaNames));
+    }
+
+    /** Home Assistant's own names for triggers and their options, in the app's language. */
+    JSONObject triggerTranslations(String language) throws IOException, org.json.JSONException {
+        var merged = new JSONObject();
+        for (String category : java.util.List.of("triggers", "selector", "title")) {
+            var result = registryRequest(new JSONObject().put("type", "frontend/get_translations")
+                    .put("language", language).put("category", category)).optJSONObject("result");
+            var resources = result == null ? null : result.optJSONObject("resources");
+            if (resources == null) continue;
+            var keys = resources.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                merged.put(key, resources.opt(key));
+            }
+        }
+        return merged;
+    }
+
     JSONArray deviceTriggers(String deviceId) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
