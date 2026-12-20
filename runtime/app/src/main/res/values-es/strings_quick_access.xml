@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_widget_row_label">Hogar · favoritos</string>
+    <string name="quick_widget_item_label">Hogar · un favorito</string>
+    <string name="quick_widget_row_description">Tus cuatro primeros favoritos, a un toque.</string>
+    <string name="quick_widget_item_description">Un dispositivo o escena, a un toque.</string>
+    <string name="quick_widget_empty">Marca favoritos en Hogar para verlos aquí.</string>
+    <string name="quick_widget_choose">Elige un favorito</string>
+    <string name="quick_widget_not_favourite">Ya no es favorito. Toca para abrir Hogar.</string>
+    <string name="quick_state_on">Encendido</string>
+    <string name="quick_state_off">Apagado</string>
+    <string name="quick_state_action">Toca para activar</string>
+    <string name="quick_state_brightness">Encendida · %1$d %%</string>
+    <string name="quick_tile_open">Abrir Hogar</string>
+    <string name="quick_tile_label_1">Favorito 1 de Hogar</string>
+    <string name="quick_tile_label_2">Favorito 2 de Hogar</string>
+    <string name="quick_tile_label_3">Favorito 3 de Hogar</string>
+    <string name="quick_tile_label_4">Favorito 4 de Hogar</string>
+    <string name="quick_toggle">Encender o apagar</string>
+    <string name="quick_running">Activando %1$s…</string>
+    <string name="quick_failed">Home Assistant no ha respondido.</string>
+    <string name="quick_access_title">Accesos rápidos</string>
+    <string name="quick_access_intro">Usan tus favoritos en el orden del inicio. Si cambias los favoritos, se actualizan solos.</string>
+    <string name="quick_access_tiles">Ajustes rápidos</string>
+    <string name="quick_access_tiles_count">Ajustes rápidos · %1$d de 4</string>
+    <string name="quick_access_tiles_help">Baja la barra de notificaciones, toca el lápiz y arrastra los botones «Favorito de Hogar».</string>
+    <string name="quick_access_tile_add">Añadir «%1$s» a Ajustes rápidos</string>
+    <string name="quick_access_controls">Controles de Android</string>
+    <string name="quick_access_controls_help">Abre Control de dispositivos desde los ajustes rápidos y elige Hogar para añadir tus favoritos.</string>
+    <plurals name="quick_access_shortcuts_count">
+        <item quantity="one">Atajos del icono · %1$d escena</item>
+        <item quantity="many">Atajos del icono · %1$d escenas</item>
+        <item quantity="other">Atajos del icono · %1$d escenas</item>
+    </plurals>
+    <string name="quick_access_shortcuts_help">Mantén pulsado el icono de Hogar para activar tus escenas, scripts y automatizaciones favoritas.</string>
+    <string name="quick_access_widget">Añadir widget al inicio</string>
+    <string name="quick_access_widget_unsupported">Tu pantalla de inicio no deja añadir widgets desde las apps. Añade «Hogar · favoritos» desde su lista de widgets.</string>
+    <string name="quick_access_empty">Aún no tienes favoritos. Mantén pulsada una tarjeta del inicio y elige «Añadir a favoritos».</string>
+</resources>

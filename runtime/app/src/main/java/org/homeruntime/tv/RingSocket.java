@@ -6,7 +6,8 @@ import java.util.concurrent.TimeUnit;
 
 abstract class RingSocket extends WebSocketListener {
     private static final OkHttpClient CLIENT = new OkHttpClient.Builder().followRedirects(false)
-            .followSslRedirects(false).pingInterval(30, TimeUnit.SECONDS).build();
+            .followSslRedirects(false).pingInterval(30, TimeUnit.SECONDS)
+            .addInterceptor(RemoteAccess.HEADERS).build();
 
     static WebSocket connect(String url, String token, WebSocketListener delegate) {
         return CLIENT.newWebSocket(new Request.Builder().url(url).build(), new WebSocketListener() {

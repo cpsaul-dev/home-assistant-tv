@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="quick_widget_row_label">Hogar · favourites</string>
+    <string name="quick_widget_item_label">Hogar · one favourite</string>
+    <string name="quick_widget_row_description">Your first four favourites, one tap each.</string>
+    <string name="quick_widget_item_description">One device or scene, one tap.</string>
+    <string name="quick_widget_empty">Mark favourites in Hogar to see them here.</string>
+    <string name="quick_widget_choose">Choose a favourite</string>
+    <string name="quick_widget_not_favourite">No longer a favourite. Tap to open Hogar.</string>
+    <string name="quick_state_on">On</string>
+    <string name="quick_state_off">Off</string>
+    <string name="quick_state_action">Tap to run</string>
+    <string name="quick_state_brightness">On · %1$d %%</string>
+    <string name="quick_tile_open">Open Hogar</string>
+    <string name="quick_tile_label_1">Hogar favourite 1</string>
+    <string name="quick_tile_label_2">Hogar favourite 2</string>
+    <string name="quick_tile_label_3">Hogar favourite 3</string>
+    <string name="quick_tile_label_4">Hogar favourite 4</string>
+    <string name="quick_toggle">On or off</string>
+    <string name="quick_running">Running %1$s…</string>
+    <string name="quick_failed">Home Assistant did not answer.</string>
+    <string name="quick_access_title">Quick access</string>
+    <string name="quick_access_intro">They use your favourites in the order of the home screen. Change the favourites and they update by themselves.</string>
+    <string name="quick_access_tiles">Quick settings</string>
+    <string name="quick_access_tiles_count">Quick settings · %1$d of 4</string>
+    <string name="quick_access_tiles_help">Pull down the notification shade, tap the pencil and drag the «Hogar favourite» tiles.</string>
+    <string name="quick_access_tile_add">Add «%1$s» to quick settings</string>
+    <string name="quick_access_controls">Android device controls</string>
+    <string name="quick_access_controls_help">Open Device controls from quick settings and choose Hogar to add your favourites.</string>
+    <plurals name="quick_access_shortcuts_count">
+        <item quantity="one">Icon shortcuts · %1$d scene</item>
+        <item quantity="other">Icon shortcuts · %1$d scenes</item>
+    </plurals>
+    <string name="quick_access_shortcuts_help">Long-press Hogar\'s icon to run your favourite scenes, scripts and automations.</string>
+    <string name="quick_access_widget">Add widget to home screen</string>
+    <string name="quick_access_widget_unsupported">Your launcher cannot add widgets from apps. Add «Hogar · favourites» from its widget list.</string>
+    <string name="quick_access_empty">You have no favourites yet. Long-press a card on the home screen and choose «Add to favorites».</string>
+</resources>

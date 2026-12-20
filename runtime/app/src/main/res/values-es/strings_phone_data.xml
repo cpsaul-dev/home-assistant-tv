@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="phone_data_title">Este móvil en Home Assistant</string>
+    <string name="phone_data_intro">Home Assistant recibe estos datos y puedes usarlos en automatizaciones. No salen de tu casa.</string>
+    <string name="phone_presence_section">Presencia</string>
+    <string name="phone_presence_home">Estoy en casa</string>
+    <string name="phone_presence_detail">Al entrar o salir de la zona de casa</string>
+    <string name="phone_presence_in">En casa desde las %1$s</string>
+    <string name="phone_presence_out">Fuera de casa desde las %1$s</string>
+    <string name="phone_presence_needs_location">Necesita la ubicación todo el tiempo</string>
+    <string name="phone_presence_permission">Para saberlo con la app cerrada, Android pide permitir la ubicación «Todo el tiempo».</string>
+    <string name="phone_presence_allow">Permitir ubicación todo el tiempo</string>
+    <string name="phone_presence_failed">No se pudo contactar con Home Assistant. Inténtalo de nuevo en un momento.</string>
+    <string name="phone_person_choose">Elegir persona</string>
+    <string name="phone_person">Persona: %1$s</string>
+    <string name="phone_person_current">%1$s · actual</string>
+    <string name="phone_person_title">¿Quién lleva este móvil?</string>
+    <string name="phone_person_help">Este móvil decidirá si esa persona está en casa.</string>
+    <string name="phone_person_admin">Solo una cuenta administradora puede vincular el móvil a una persona.</string>
+    <string name="phone_person_missing">Home Assistant aún no ha creado el rastreador de este móvil. Inténtalo en un minuto.</string>
+    <string name="phone_sensors_section">Datos del móvil</string>
+    <string name="phone_battery">Batería y carga</string>
+    <string name="phone_wifi">Wifi</string>
+    <string name="phone_alarm">Próxima alarma</string>
+    <string name="phone_dnd">No molestar</string>
+    <string name="phone_steps">Pasos de hoy</string>
+    <string name="phone_steps_permission">Necesita permiso de actividad física</string>
+    <string name="phone_battery_level">%1$d %%</string>
+    <string name="phone_battery_charging">%1$d %% · cargando</string>
+    <string name="phone_wifi_off">Sin wifi</string>
+    <string name="phone_wifi_on">Conectado</string>
+    <string name="phone_wifi_named">Conectado a %1$s</string>
+    <string name="phone_alarm_none">Sin alarmas</string>
+    <string name="phone_dnd_off">Desactivado</string>
+    <string name="phone_dnd_on">Activado</string>
+    <string name="phone_last_sent">Último envío: %1$s</string>
+    <string name="phone_never_sent">Aún no se ha enviado nada</string>
+</resources>
