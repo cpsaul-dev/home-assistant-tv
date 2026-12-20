@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="updates_title">Actualizaciones</string>
+    <string name="updates_checking">Buscando actualizaciones…</string>
+    <string name="updates_failed">No se han podido leer las actualizaciones de Home Assistant.</string>
+    <string name="updates_retry">Reintentar</string>
+    <string name="updates_admin_only">Solo los administradores de Home Assistant pueden gestionar las actualizaciones.</string>
+    <string name="updates_core">Home Assistant</string>
+    <string name="updates_core_version">Versión %1$s</string>
+    <string name="updates_core_with_casa">Las versiones nuevas de Home Assistant llegan con Casa Server.</string>
+    <string name="updates_casa_available">Hay Casa Server %1$s (tienes la %2$s).</string>
+    <string name="updates_integrations">Integraciones y dispositivos</string>
+    <string name="updates_none">Todo está al día.</string>
+    <string name="updates_versions">%1$s → %2$s</string>
+    <string name="updates_installing">Instalando…</string>
+    <string name="updates_installing_percent">Instalando… %1$d %%</string>
+    <string name="updates_install">Actualizar</string>
+    <string name="updates_notes">Notas</string>
+    <string name="updates_install_failed">Home Assistant no ha aceptado la actualización.</string>
+    <string name="updates_restart_needed">Hace falta reiniciar Home Assistant para terminar de aplicar una actualización.</string>
+    <string name="updates_restart">Reiniciar Home Assistant</string>
+    <string name="updates_restart_confirm_title">¿Reiniciar ahora?</string>
+    <string name="updates_restart_confirm">La casa no responderá durante 1 o 2 minutos. Hogar se reconectará solo.</string>
+    <string name="updates_restart_confirm_action">Reiniciar</string>
+    <string name="updates_cancel">Cancelar</string>
+    <string name="updates_restarting">Reiniciando Home Assistant. Volverá en 1 o 2 minutos.</string>
+    <string name="updates_restart_failed">Home Assistant no ha aceptado el reinicio.</string>
+    <string name="updates_restart_slow">Home Assistant está tardando más de lo normal en volver. Revisa Casa Server.</string>
+    <string name="updates_restarted">Home Assistant ha vuelto.</string>
+</resources>

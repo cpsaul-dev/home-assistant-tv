@@ -1453,6 +1453,66 @@ final class HomeAssistant {
         return "/api/config/automation/config/" + id;
     }
 
+    /** True when the signed-in Home Assistant user is an administrator. */
+    boolean isAdministrator() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        var reply = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "auth/current_user"));
+        var user = reply.optJSONObject("result");
+        return user != null && user.optBoolean("is_admin", false);
+    }
+
+    /** The running Home Assistant version, for example 2026.12.3. */
+    String coreVersion() throws IOException, org.json.JSONException {
+        return new JSONObject(request("/api/config", null)).optString("version", "");
+    }
+
+    /** Every update entity, fresh from the server. */
+    JSONArray updateStates() throws IOException, org.json.JSONException {
+        var all = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        var updates = new JSONArray();
+        for (int i = 0; i < all.length(); i++) {
+            var state = all.optJSONObject(i);
+            if (state != null && state.optString("entity_id").startsWith("update.")) updates.put(state);
+        }
+        return updates;
+    }
+
+    /** Open repair issues; used to tell whether an installed update asks for a restart. */
+    JSONArray repairIssues() throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        var result = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+                new JSONObject().put("type", "repairs/list_issues")).optJSONObject("result");
+        return result == null ? new JSONArray() : result.optJSONArray("issues") == null
+                ? new JSONArray() : result.getJSONArray("issues");
+    }
+
+    /**
+     * Starts installing an update. Home Assistant keeps installing after the HTTP request gives up
+     * waiting, so a read timeout means "started"; progress is read from the entity afterwards.
+     */
+    void installUpdate(String entityId) throws IOException, org.json.JSONException {
+        if (!entityId.matches("update\\.[a-z0-9_]+")) throw new IllegalArgumentException("Invalid update entity");
+        try {
+            request("/api/services/update/install", new JSONObject().put("entity_id", entityId).toString());
+        } catch (java.net.SocketTimeoutException stillInstalling) {
+            // The install continues on the server.
+        }
+    }
+
+    /** Asks Home Assistant to restart. The connection may drop while it shuts down. */
+    void restartCore() throws IOException {
+        try {
+            request("/api/services/homeassistant/restart", "{}");
+        } catch (HttpStatus refused) {
+            throw refused;
+        } catch (IOException stopping) {
+            // Home Assistant closes connections as it stops; Casa Server starts it again.
+        }
+    }
+
     private String request(String path, String body) throws IOException {
         return request(path, body, 65536);
     }
