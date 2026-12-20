@@ -132,7 +132,9 @@ public final class LabActivity extends Activity {
         var primary = tileRow(panel, horizontal, 22);
         serverTile = tile(primary, horizontal, R.string.server, R.string.checking, this::serverControls);
         matterTile = tile(primary, horizontal, R.string.matter_server, R.string.checking, this::showMatterStatus);
-        tile(primary, horizontal, R.string.update, R.string.view_updates, () -> openHome("/config/updates"));
+        // Notificaciones sits in the first row and Actualizar in the last one (Saúl, 0.2.30).
+        tile(primary, horizontal, R.string.ntfy, NtfyRuntime.enabled(this) ? R.string.configured : R.string.not_configured,
+                this::notifications);
         var secondary = horizontal ? tileRow(panel, true, 12) : primary;
         tile(secondary, horizontal, R.string.cloudflare, tunnelConfigured() ? R.string.configured : R.string.not_configured,
                 this::configureTunnel);
@@ -142,7 +144,7 @@ public final class LabActivity extends Activity {
                 this::configureBluetooth);
         tile(secondary, horizontal, R.string.diagnostics, R.string.diagnostics_save_hint, this::saveDiagnostics);
         var alerts = horizontal ? tileRow(panel, true, 12) : primary;
-        tile(alerts,horizontal,R.string.ntfy,NtfyRuntime.enabled(this) ? R.string.configured : R.string.not_configured,this::notifications);
+        tile(alerts, horizontal, R.string.update, R.string.view_updates, () -> openHome("/config/updates"));
         tile(alerts, horizontal, R.string.backup, R.string.backup_hint, this::backupMenu);
         if (trustedHome() && getIntent().getBooleanExtra("pair_home", false)) {
             var link = tileRow(panel, horizontal, 12);
