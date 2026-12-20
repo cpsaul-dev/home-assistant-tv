@@ -1242,6 +1242,150 @@ final class HomeAssistant {
         request("/api/services/lock/open", new JSONObject().put("entity_id", entityId).toString());
     }
 
+    static boolean isAlarm(String entityId) {
+        return entityId != null && entityId.matches("alarm_control_panel\\.[a-z0-9_]+");
+    }
+
+    /** Current state of an alarm panel. */
+    JSONObject alarm(String id) throws IOException, org.json.JSONException {
+        if (!isAlarm(id)) throw new IllegalArgumentException("Invalid alarm entity");
+        var state = new JSONObject(request("/api/states/" + id, null));
+        if (!id.equals(state.optString("entity_id"))) throw new IOException("Unexpected entity");
+        return state;
+    }
+
+    /**
+     * Arms the panel in {@code mode} (away, home, night, vacation, custom_bypass) or disarms it when
+     * {@code mode} is null. {@code force} arms Alarmo with open sensors left out. Returns false when the
+     * panel ignored the command (wrong code, open sensors): Home Assistant then reports no changed state.
+     */
+    boolean alarmCommand(String id, String mode, String code, boolean force) throws IOException, org.json.JSONException {
+        if (!isAlarm(id)) throw new IllegalArgumentException("Invalid alarm entity");
+        if (mode != null && !java.util.Set.of("away", "home", "night", "vacation", "custom_bypass").contains(mode))
+            throw new IllegalArgumentException("Invalid alarm mode");
+        var payload = new JSONObject().put("entity_id", id);
+        if (code != null && !code.isEmpty()) payload.put("code", code);
+        if (force && mode != null) {
+            payload.put("mode", mode.equals("custom_bypass") ? "custom" : mode).put("force", true);
+            return changed(id, request("/api/services/alarmo/arm", payload.toString()));
+        }
+        return changed(id, request("/api/services/alarm_control_panel/"
+                + (mode == null ? "alarm_disarm" : "alarm_arm_" + mode), payload.toString()));
+    }
+
+    private static boolean changed(String id, String reply) {
+        try {
+            var states = new JSONArray(reply);
+            for (int i = 0; i < states.length(); i++) {
+                var state = states.optJSONObject(i);
+                if (state != null && id.equals(state.optString("entity_id"))) return true;
+            }
+            return false;
+        } catch (org.json.JSONException unexpected) {
+            return true;
+        }
+    }
+
+    /** Seconds left of Alarmo's exit or entry delay, 0 when none is running. */
+    double alarmCountdown(String id) throws IOException, org.json.JSONException {
+        if (!isAlarm(id)) throw new IllegalArgumentException("Invalid alarm entity");
+        var reply = registryRequest(new JSONObject().put("type", "alarmo/countdown").put("entity_id", id));
+        var result = reply.optJSONObject("result");
+        return result == null ? 0 : Math.max(0, result.optDouble("remaining", 0));
+    }
+
+    /** One of Alarmo's lists (config, areas, sensors, users, automations, entities). */
+    Object alarmo(String what) throws IOException, org.json.JSONException {
+        if (!java.util.Set.of("config", "areas", "sensors", "users", "automations", "entities").contains(what))
+            throw new IllegalArgumentException("Invalid Alarmo list");
+        var reply = registryRequest(new JSONObject().put("type", "alarmo/" + what));
+        if (!reply.optBoolean("success", true)) throw new IOException("Alarmo rejected the request");
+        Object result = reply.opt("result");
+        if (result == null || result == JSONObject.NULL) throw new IOException("Alarmo is not running");
+        return result;
+    }
+
+    /** True when {@code id} is one of Alarmo's panels. */
+    boolean alarmoEntity(String id) {
+        try {
+            var entities = (JSONArray) alarmo("entities");
+            for (int i = 0; i < entities.length(); i++) {
+                var entry = entities.optJSONObject(i);
+                if (entry != null && id.equals(entry.optString("entity_id"))) return true;
+            }
+        } catch (IOException | org.json.JSONException | RuntimeException notAlarmo) {
+            // Not loaded, or another alarm integration.
+        }
+        return false;
+    }
+
+    /** Friendly name of an entity from a recent copy of the states. Call off the main thread. */
+    String friendlyName(String id) {
+        try {
+            var all = states(60_000);
+            for (int i = 0; i < all.length(); i++) {
+                var state = all.optJSONObject(i);
+                if (state == null || !id.equals(state.optString("entity_id"))) continue;
+                var attributes = state.optJSONObject("attributes");
+                String name = attributes == null ? "" : attributes.optString("friendly_name", "");
+                return name.isBlank() ? id : name;
+            }
+        } catch (IOException | org.json.JSONException unavailable) {
+            // Fall back to the entity id.
+        }
+        return id;
+    }
+
+    /** True once Alarmo is loaded and answering. */
+    boolean alarmoRunning() {
+        try {
+            alarmo("areas");
+            return true;
+        } catch (IOException | org.json.JSONException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    /** Saves one Alarmo setting (config, area, sensors, users, automations). Returns Alarmo's error text or null. */
+    String saveAlarmo(String what, JSONObject body) throws IOException, org.json.JSONException {
+        if (!java.util.Set.of("config", "area", "sensors", "users", "automations").contains(what))
+            throw new IllegalArgumentException("Invalid Alarmo setting");
+        var reply = new JSONObject(request("/api/alarmo/" + what, body.toString()));
+        if (reply.optBoolean("success", false)) return null;
+        String error = reply.optString("error", "");
+        return error.isEmpty() ? "failed" : error;
+    }
+
+    /** Adds Alarmo through its config flow. Returns false when the server does not have it. */
+    boolean addAlarmo() throws IOException, org.json.JSONException {
+        JSONObject step;
+        try {
+            step = beginIntegration("alarmo");
+        } catch (HttpStatus missing) {
+            if (missing.code == 400 || missing.code == 404) return false;
+            throw missing;
+        }
+        String type = step.optString("type");
+        return "create_entry".equals(type) || "abort".equals(type);
+    }
+
+    /** True when Home Assistant offers {@code domain.service}. */
+    boolean hasService(String domain, String service) throws IOException, org.json.JSONException {
+        var all = new JSONArray(request("/api/services", null, 4 * 1024 * 1024));
+        for (int i = 0; i < all.length(); i++) {
+            var entry = all.optJSONObject(i);
+            if (entry == null || !domain.equals(entry.optString("domain"))) continue;
+            var services = entry.optJSONObject("services");
+            return services != null && services.has(service);
+        }
+        return false;
+    }
+
+    /** Every state, fresh from the server. */
+    JSONArray allStates() throws IOException, org.json.JSONException {
+        return new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+    }
+
     static boolean isLock(String entityId) {
         return entityId != null && entityId.matches("lock\\.[a-z0-9_]+");
     }

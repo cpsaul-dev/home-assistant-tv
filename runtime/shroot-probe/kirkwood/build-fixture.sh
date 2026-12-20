@@ -72,6 +72,9 @@ if [[ "${CASA_RING_AUDIO:-0}" == 1 ]]; then
     cp "$project/ring_intercom_camera/"{*.py,manifest.json,LICENSE} assets/ring_intercom_camera/
     files+=(assets/ring_intercom_camera/*)
 fi
+cp -R "$project/alarmo" assets/alarmo
+rm -f assets/alarmo/README.casa.md
+while IFS= read -r -d '' file; do files+=("$file"); done < <(find assets/alarmo -type f -print0 | sort -z)
 cp "$project/matter-android-network.cjs" assets/
 files+=(assets/matter-android-network.cjs)
 sh "$project/fetch-ntfy.sh" "${CASA_NTFY_CACHE:-$scratch/cache}"

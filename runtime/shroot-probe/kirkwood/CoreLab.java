@@ -225,6 +225,10 @@ public final class CoreLab extends Service {
                 try { RingInstall.prepare(getAssets(), config.toPath()); }
                 catch (IOException | RuntimeException | LinkageError error) { report(log, "ring_install_failed"); }
             }
+            if (continuous && !stopping) {
+                try { AlarmoInstall.prepare(getAssets(), config.toPath()); }
+                catch (IOException | RuntimeException | LinkageError error) { report(log, "alarmo_install_failed"); }
+            }
             Thread matterWorker = null;
             boolean hasMatterLibrary = new File(root, "matter-library/names/matter-gnu.json").isFile();
             if (continuous && !stopping) {
