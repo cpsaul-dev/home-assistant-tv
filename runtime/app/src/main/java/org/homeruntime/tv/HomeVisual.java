@@ -117,6 +117,29 @@ final class HomeVisual {
         slider.setPaddingRelative(inset, 0, inset, 0);
     }
 
+    /** A slider whose whole track shows a colour scale, such as warm to cool white or the hues. */
+    void styleScaleSlider(android.widget.SeekBar slider,int[] scale,int handle,int inset) {
+        var track = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, scale);
+        track.setCornerRadius(dp(context, 4));
+        track.setStroke(dp(context, 1), border);
+        var level = shape(Color.TRANSPARENT, 4, Color.TRANSPARENT);
+        var progress = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{track, level});
+        progress.setId(0, android.R.id.background);
+        progress.setId(1, android.R.id.progress);
+        for (int i = 0; i < progress.getNumberOfLayers(); i++) {
+            progress.setLayerHeight(i, dp(context, 8));
+            progress.setLayerGravity(i, Gravity.FILL_HORIZONTAL | Gravity.CENTER_VERTICAL);
+        }
+        slider.setProgressDrawable(progress);
+        var thumb = shape(Color.WHITE, PILL_RADIUS, handle);
+        int diameter = dp(context, 20);
+        thumb.setSize(diameter, diameter);
+        thumb.setStroke(dp(context, 2), handle);
+        slider.setThumb(thumb);
+        slider.setThumbOffset(diameter / 2);
+        slider.setPaddingRelative(inset, 0, inset, 0);
+    }
+
     ColorStateList controlText(boolean prominent) {
         return new ColorStateList(new int[][]{
                 {-android.R.attr.state_enabled}, {android.R.attr.state_selected}, {}},

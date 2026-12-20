@@ -3,12 +3,11 @@
     <string name="power_outlet">Enchufe</string>
     <string name="power_switch">Interruptor</string>
     <string name="power_brightness">Brillo</string>
-    <string name="power_white">Temperatura de color</string>
+    <string name="power_white">Tono de blanco</string>
     <string name="power_color">Color</string>
     <string name="power_effect">Efecto</string>
     <string name="power_on">Encender</string>
     <string name="power_off">Apagar</string>
-    <string name="power_refresh">Actualizar estado</string>
     <string name="power_loading">Consultando dispositivo…</string>
     <string name="power_error">No se pudo actualizar el dispositivo</string>
     <string name="power_apply_and_turn_on">Aplicar y encender</string>
@@ -17,7 +16,6 @@
     <string name="power_green">Verde</string>
     <string name="power_blue">Azul</string>
     <string name="power_violet">Violeta</string>
-    <string name="power_white_color">Blanco</string>
     <string name="weather_sunny">Soleado</string>
     <string name="weather_clear_night">Noche despejada</string>
     <string name="weather_partly_cloudy">Parcialmente nuboso</string>
@@ -47,5 +45,18 @@
     <string name="home_pair_bluetooth_failed">No se pudieron consultar los dispositivos detectados por Home Assistant.</string>
     <string name="power_label_detail">%1$s · %2$s</string>
     <string name="power_brightness_percent">%1$d%%</string>
-    <string name="power_temperature_kelvin">%1$d K</string>
+    <string name="power_orange">Naranja</string>
+    <string name="power_cyan">Cian</string>
+    <string name="power_pink">Rosa</string>
+    <string name="light_warm">Cálida</string>
+    <string name="light_neutral">Neutra</string>
+    <string name="light_cool">Fría</string>
+    <string name="light_tone_kelvin">%1$s · %2$d K</string>
+    <string name="light_hue">Tono</string>
+    <string name="light_hue_degrees">%1$d°</string>
+    <string name="light_kind">Tipo de luz</string>
+    <string name="light_kind_auto">Automático</string>
+    <string name="light_kind_white">Solo blancos</string>
+    <string name="light_kind_color">Color y blancos</string>
+    <string name="light_kind_hint">Algunas bombillas de blancos anuncian colores que no pueden mostrar. Elige Solo blancos para ocultar los controles de color.</string>
 </resources>

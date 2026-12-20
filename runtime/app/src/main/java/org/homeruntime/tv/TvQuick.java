@@ -5,6 +5,20 @@ import java.util.*;
 
 final class TvQuick {
     record Entry(String id, String label) {}
+    record Favorites(List<Entry> scenes, List<Entry> automations) {
+        boolean isEmpty() { return scenes.isEmpty() && automations.isEmpty(); }
+    }
+    /** The chosen entries, split into the quick panel's sections and kept in catalogue order. */
+    static Favorites favorites(List<Entry> catalogue, Set<String> chosen) {
+        var scenes = new ArrayList<Entry>();
+        var automations = new ArrayList<Entry>();
+        for (var entry : catalogue) {
+            if (!chosen.contains(entry.id())) continue;
+            if (entry.id().startsWith("scene.")) scenes.add(entry);
+            else if (entry.id().startsWith("automation.")) automations.add(entry);
+        }
+        return new Favorites(List.copyOf(scenes), List.copyOf(automations));
+    }
     static List<Entry> list(JSONArray states, Set<String> hidden) {
         var entries = new ArrayList<Entry>();
         for (int i=0;i<states.length();i++) {

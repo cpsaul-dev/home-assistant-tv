@@ -868,3 +868,13 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - [x] Abrir Casa Server desde Ajustes del lanzador con OK. Verificar que abre LabActivity. Mantener el launcher predeterminado del sistema.
 - [x] Pruebas JVM del launcher (338) y del cliente (72), Lint del cliente sin incidencias.
 - [ ] Distinguir la inicialización de integraciones del caso sin sensores. Durante el arranque el selector abierto antes de completar la carga puede aparecer vacío.
+
+## Hogar 0.4.5 · Favoritos por secciones y tarjetas de luz
+
+- [ ] Abre el panel rápido desde Clean Your TV. Solo aparecen las secciones con favoritos: Sensores, Dispositivos, Escenas y Automatizaciones. Debajo queda únicamente **Abrir Hogar**. Sin ningún favorito se muestra el aviso para añadirlos.
+- [ ] Marca una escena y una automatización en Ajustes → **Escenas y automatizaciones favoritas**. Aparecen como tarjetas en su sección, piden confirmación y se ejecutan. Al quitarlas, la sección desaparece. **Panel y avisos de TV** y **Sensores de Inicio** siguen accesibles desde Ajustes.
+- [ ] Con una IKEA KAJPLATS WS por Matter que anuncia `color_temp` y `xy`, la ficha muestra brillo, tono de blanco y los preajustes Cálida, Neutra y Fría, sin Color ni Efecto. Repite en el panel rápido de TV con el mando: izquierda y derecha mueven cada deslizador.
+- [ ] En **Tipo de luz**, elige Color y blancos y luego Automático. La ficha añade y quita Color al momento y la elección se conserva al reabrirla.
+- [ ] Con una bombilla RGB, **Color** abre la franja de tono y ocho colores. Al aplicar, Home Assistant recibe `hs_color` y el brillo no cambia.
+- [ ] Con la luz apagada, mover el brillo o el tono la enciende con ese valor. Un fallo de red restaura el último valor confirmado.
+- [ ] Un enchufe y una luz solo encendido/apagado muestran únicamente Encender o Apagar.

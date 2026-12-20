@@ -14,14 +14,18 @@ import android.widget.TextView;
 import java.util.EnumMap;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
+import java.util.function.IntFunction;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+/**
+ * The card for lights, outlets and switches. Lights get a brightness slider; white-spectrum lights add a
+ * warm-to-cool slider with three presets; colour lights add a colour editor. See {@link LightKind}.
+ */
 final class PowerCard {
     enum Setting {
         POWER("", 0), BRIGHTNESS("brightness_pct", R.string.power_brightness),
-        WHITE("color_temp_kelvin", R.string.power_white), COLOR("rgb_color", R.string.power_color),
-        EFFECT("effect", R.string.power_effect);
+        WHITE("color_temp_kelvin", R.string.power_white), HUE("hs_color", R.string.power_color), EFFECT("effect", R.string.power_effect);
 
         final String key;
         final int label;
@@ -40,7 +44,7 @@ final class PowerCard {
                 case BRIGHTNESS -> containsAny(modes, "brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white");
                 case WHITE -> containsAny(modes, "color_temp") && attributes.optInt("min_color_temp_kelvin") > 0
                         && attributes.optInt("max_color_temp_kelvin") >= attributes.optInt("min_color_temp_kelvin");
-                case COLOR -> containsAny(modes, "hs", "xy", "rgb", "rgbw", "rgbww");
+                case HUE -> containsAny(modes, "hs", "xy", "rgb", "rgbw", "rgbww");
                 case EFFECT -> attributes.optJSONArray("effect_list") != null && attributes.optJSONArray("effect_list").length() > 0;
                 default -> false;
             };
@@ -54,19 +58,24 @@ final class PowerCard {
                 case BRIGHTNESS -> value instanceof Integer n && n >= 1 && n <= 100;
                 case WHITE -> value instanceof Integer n && n >= attributes.optInt("min_color_temp_kelvin")
                         && n <= attributes.optInt("max_color_temp_kelvin");
-                case COLOR -> value instanceof JSONArray rgb && rgb.length() == 3
-                        && validChannel(rgb.opt(0)) && validChannel(rgb.opt(1)) && validChannel(rgb.opt(2));
+                case HUE -> value instanceof JSONArray hs && hs.length() == 2
+                        && hs.opt(0) instanceof Integer hue && hue >= 0 && hue <= 360
+                        && hs.opt(1) instanceof Integer saturation && saturation >= 0 && saturation <= 100;
                 case EFFECT -> value instanceof String name && containsAny(attributes.optJSONArray("effect_list"), name);
             };
         }
     }
 
-    private record Swatch(int label, int red, int green, int blue) {}
+    /** Quick colours, as hue and saturation, so the bulb keeps its brightness. */
+    private record Swatch(int label, int hue, int saturation) {}
     private static final Swatch[] PALETTE = {
-            new Swatch(R.string.power_red, 255, 0, 0), new Swatch(R.string.power_amber, 255, 160, 30),
-            new Swatch(R.string.power_green, 0, 255, 60), new Swatch(R.string.power_blue, 0, 100, 255),
-            new Swatch(R.string.power_violet, 160, 60, 255), new Swatch(R.string.power_white_color, 255, 255, 255)
+            new Swatch(R.string.power_red, 0, 100), new Swatch(R.string.power_orange, 25, 100),
+            new Swatch(R.string.power_amber, 40, 100), new Swatch(R.string.power_green, 120, 100),
+            new Swatch(R.string.power_cyan, 180, 100), new Swatch(R.string.power_blue, 225, 100),
+            new Swatch(R.string.power_violet, 275, 100), new Swatch(R.string.power_pink, 320, 70)
     };
+    private static final int[] HUES = {0xffff0000, 0xffffff00, 0xff00ff00, 0xff00ffff, 0xff0000ff, 0xffff00ff, 0xffff0000};
+    private static final int[] WHITES = {0xffffa94d, 0xffffd8a8, 0xfffff4e8, 0xffe8f0ff, 0xffbfd7ff};
 
     static boolean supports(String id) { return id.matches("(?:light|switch)\\.[a-z0-9_]+"); }
 
@@ -82,8 +91,103 @@ final class PowerCard {
         return false;
     }
 
-    private static boolean validChannel(Object value) {
-        return value instanceof Integer channel && channel >= 0 && channel <= 255;
+    /** A slider that sends its value after the finger lifts, or shortly after the last remote key press. */
+    private final class InlineSlider {
+        final LinearLayout section;
+        final TextView value;
+        final SeekBar bar;
+        final Setting setting;
+        final IntFunction<String> describe;
+        boolean adjusting;
+        private final Runnable commit = this::commit;
+
+        InlineSlider(Setting setting, int label, int[] scale, IntFunction<String> describe) {
+            this.setting = setting;
+            this.describe = describe;
+            var visuals = HomeVisual.cream(activity);
+            section = new LinearLayout(activity);
+            section.setOrientation(LinearLayout.VERTICAL);
+            int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
+            section.setPadding(inset, inset, inset, inset);
+            section.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
+            var position = new LinearLayout.LayoutParams(-1, -2);
+            position.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
+            panel.content.addView(section, position);
+            section.setVisibility(View.GONE);
+            var heading = new LinearLayout(activity);
+            heading.setGravity(Gravity.CENTER_VERTICAL);
+            section.addView(heading);
+            var title = new TextView(activity);
+            title.setText(label);
+            title.setTextSize(HomeVisual.LABEL_SP);
+            title.setTextColor(visuals.ink);
+            heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            value = new TextView(activity);
+            value.setTextSize(HomeVisual.LABEL_SP);
+            value.setTextColor(visuals.ink);
+            value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            heading.addView(value);
+            bar = new androidx.appcompat.widget.AppCompatSeekBar(activity) {
+                @Override public boolean dispatchTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
+                        adjusting = false;
+                        ui.removeCallbacks(commit);
+                        if (observation != null) render();
+                    }
+                    return super.dispatchTouchEvent(event);
+                }
+            };
+            if (scale == null) visuals.styleSlider(bar, HomeVisual.LIGHT_WARM, visuals.primary, inset);
+            else visuals.styleScaleSlider(bar, scale, visuals.primary, inset);
+            bar.setContentDescription(activity.getText(label));
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {
+                    adjusting = true;
+                    ui.removeCallbacks(commit);
+                }
+
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    if (!fromUser) return;
+                    value.setText(describe.apply(progress));
+                    if (!adjusting) {
+                        ui.removeCallbacks(commit);
+                        ui.postDelayed(commit, 260);
+                    }
+                }
+
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                    if (!adjusting) return;
+                    adjusting = false;
+                    commit.run();
+                }
+            });
+            section.addView(bar, new LinearLayout.LayoutParams(-1, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET)));
+        }
+
+        void show(boolean visible, int min, int max, int step, int current, boolean known) {
+            section.setVisibility(visible ? View.VISIBLE : View.GONE);
+            if (!visible || adjusting) return;
+            if (bar.getMin() != min || bar.getMax() != max) {
+                // Widen first so neither bound is clamped by the other.
+                bar.setMin(Math.min(min, bar.getMin()));
+                bar.setMax(max);
+                bar.setMin(min);
+            }
+            bar.setKeyProgressIncrement(step);
+            bar.setProgress(Math.max(min, Math.min(max, current)));
+            bar.setEnabled(observation != null && available(observation) && !busy);
+            value.setText(known ? describe.apply(bar.getProgress()) : "—");
+        }
+
+        void cancel() { ui.removeCallbacks(commit); }
+
+        private void commit() {
+            if (!dialog.isShowing() || !bar.isEnabled() || observation == null) return;
+            int chosen = bar.getProgress();
+            boolean off = !"on".equals(observation.optString("state"));
+            // Moving a slider on a bulb that is off turns it on at that value.
+            if (off || chosen != current(setting, observation)) load(setting, chosen);
+        }
     }
 
     private final HomeActivity activity;
@@ -98,22 +202,27 @@ final class PowerCard {
     private final TextView stateLabel;
     private final TextView message;
     private final EnumMap<Setting, Button> controls = new EnumMap<>(Setting.class);
-    private LinearLayout brightnessSection;
-    private SeekBar brightness;
-    private TextView brightnessValue;
+    private final String choiceKey;
+    private final String model;
+    private InlineSlider brightness;
+    private InlineSlider white;
+    private LinearLayout presets;
+    private Button kindChoice;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private boolean adjustingBrightness;
-    private String paintedSingleColorState;
-    private final Runnable commitBrightness = this::commitInlineBrightness;
+    private String paintedState;
     private JSONObject observation;
     private boolean busy;
     private int commandGeneration;
     private final Runnable refresh = this::refreshIfVisible;
 
+    private boolean adjusting() {
+        return brightness != null && brightness.adjusting || white != null && white.adjusting;
+    }
+
     private void refreshIfVisible() {
         var window = dialog.getWindow();
         if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
-        if (window == null || !window.getDecorView().hasWindowFocus() || busy || adjustingBrightness) {
+        if (window == null || !window.getDecorView().hasWindowFocus() || busy || adjusting()) {
             scheduleRefresh();
             return;
         }
@@ -126,7 +235,7 @@ final class PowerCard {
             var result = latest;
             activity.runOnUiThread(() -> {
                 if (!dialog.isShowing() || activity.isDestroyed() || !connected.getAsBoolean()) return;
-                if (result != null && generation == commandGeneration && !busy && !adjustingBrightness
+                if (result != null && generation == commandGeneration && !busy && !adjusting()
                         && (observation == null || !observation.optString("state").equals(result.optString("state"))
                         || !Kettle.attributes(observation).toString().equals(Kettle.attributes(result).toString()))) {
                     observation = result;
@@ -152,6 +261,8 @@ final class PowerCard {
         this.connected = connected;
         this.quickHome = quickHome;
         light = device.id().startsWith("light.");
+        choiceKey = "light_kind_" + activity.dashboardScope() + "_" + device.id();
+        model = light ? connection.deviceModel(device.id()) : "";
         dialog = new CardReturn(activity,device.id());
         panel = new NordicPanel(activity, light ? R.string.power_light
                 : device.outlet() ? R.string.power_outlet : R.string.power_switch, true, quickHome);
@@ -167,15 +278,33 @@ final class PowerCard {
         stateLabel.setText(HomeActivity.deviceState(device.state()));
         message = panel.status();
         message.setVisibility(View.GONE);
-        for (var setting : Setting.values()) {
-            if (!light && setting != Setting.POWER) continue;
-            var button = panel.compactAction(panel.content,
-                    setting == Setting.POWER ? R.string.power_on : setting.label, view -> choose(setting));
-            button.setVisibility(View.GONE);
-            controls.put(setting, button);
-            if (light && !quickHome && setting == Setting.BRIGHTNESS) addInlineBrightness();
+        controls.put(Setting.POWER, panel.compactAction(panel.content, R.string.power_on, view -> choose(Setting.POWER)));
+        if (light) {
+            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, null,
+                    value -> activity.getString(R.string.power_brightness_percent, value));
+            white = new InlineSlider(Setting.WHITE, R.string.power_white, WHITES,
+                    value -> activity.getString(R.string.light_tone_kelvin,
+                            activity.getString(LightKind.toneLabel(value)), value));
+            presets = new LinearLayout(activity);
+            white.section.addView(presets);
+            for (int kelvin : new int[]{LightKind.WARM_KELVIN, LightKind.NEUTRAL_KELVIN, LightKind.COOL_KELVIN}) {
+                var preset = panel.compactAction(presets, LightKind.toneLabel(kelvin), view -> {
+                    if (observation == null || busy) return;
+                    int target = LightKind.preset(Kettle.attributes(observation), kelvin);
+                    if (target > 0) load(Setting.WHITE, target);
+                });
+                preset.setTag(kelvin);
+            }
+            for (var setting : new Setting[]{Setting.HUE, Setting.EFFECT}) {
+                var button = panel.compactAction(panel.content, setting.label, view -> choose(setting));
+                button.setVisibility(View.GONE);
+                controls.put(setting, button);
+            }
+            if (!quickHome) {
+                kindChoice = panel.compactAction(panel.content, R.string.light_kind, view -> chooseKind());
+                kindChoice.setVisibility(View.GONE);
+            }
         }
-        panel.compactAction(panel.content, R.string.power_refresh, view -> load(null, null));
         if (automate != null) panel.compactAction(panel.content, R.string.automation_create, view -> {
             dialog.dismiss();
             automate.run();
@@ -188,7 +317,8 @@ final class PowerCard {
             panel.compactAction(panel.content, R.string.setup_guide_back, view -> dialog.dismiss());
         }
         dialog.setOnDismissListener(ignored -> {
-            ui.removeCallbacks(commitBrightness);
+            if (brightness != null) brightness.cancel();
+            if (white != null) white.cancel();
             ui.removeCallbacks(refresh);
         });
     }
@@ -222,92 +352,23 @@ final class PowerCard {
         });
     }
 
-    private void commitInlineBrightness() {
-        if (dialog.isShowing() && brightness != null && brightness.isEnabled() && observation != null
-                && "on".equals(observation.optString("state"))
-                && brightness.getProgress() != brightnessPercent(observation)) {
-            load(Setting.BRIGHTNESS, brightness.getProgress());
-        }
+    private LightKind.Choice choice() {
+        return LightKind.Choice.of(activity.getSharedPreferences("connection", android.content.Context.MODE_PRIVATE)
+                .getString(choiceKey, LightKind.Choice.AUTO.name()));
     }
 
-    private static int brightnessPercent(JSONObject state) {
-        return Math.max(1, Math.min(100,
-                Math.round(Kettle.attributes(state).optInt("brightness", 128) * 100f / 255)));
+    private LightKind kind(JSONObject state) {
+        return light ? LightKind.of(Kettle.attributes(state), model, choice()) : LightKind.ON_OFF;
     }
 
-    private void addInlineBrightness() {
-        var visuals = HomeVisual.cream(activity);
-        brightnessSection = new LinearLayout(activity);
-        brightnessSection.setOrientation(LinearLayout.VERTICAL);
-        int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
-        brightnessSection.setPadding(inset, inset, inset, inset);
-        brightnessSection.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
-        var position = new LinearLayout.LayoutParams(-1, -2);
-        position.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
-        panel.content.addView(brightnessSection, position);
-        brightnessSection.setVisibility(View.GONE);
-        var heading = new LinearLayout(activity);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        brightnessSection.addView(heading);
-        var label = new TextView(activity);
-        label.setText(R.string.power_brightness);
-        label.setTextSize(HomeVisual.LABEL_SP);
-        label.setTextColor(visuals.ink);
-        heading.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        brightnessValue = new TextView(activity);
-        brightnessValue.setTextSize(HomeVisual.LABEL_SP);
-        brightnessValue.setTextColor(visuals.ink);
-        brightnessValue.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        heading.addView(brightnessValue);
-        brightness = new androidx.appcompat.widget.AppCompatSeekBar(activity) {
-            @Override public boolean dispatchTouchEvent(MotionEvent event) {
-                if (event.getActionMasked() == MotionEvent.ACTION_CANCEL) {
-                    adjustingBrightness = false;
-                    ui.removeCallbacks(commitBrightness);
-                    if (observation != null) renderInlineBrightness(observation, true);
-                }
-                return super.dispatchTouchEvent(event);
-            }
+    private static int current(Setting setting, JSONObject state) {
+        var attributes = Kettle.attributes(state);
+        return switch (setting) {
+            case BRIGHTNESS -> Math.max(1, Math.min(100, Math.round(attributes.optInt("brightness", 128) * 100f / 255)));
+            case WHITE -> attributes.optInt("color_temp_kelvin", (attributes.optInt("min_color_temp_kelvin")
+                    + attributes.optInt("max_color_temp_kelvin")) / 2);
+            default -> 0;
         };
-        brightness.setMin(1);
-        brightness.setMax(100);
-        brightness.setKeyProgressIncrement(5);
-        visuals.styleSlider(brightness,HomeVisual.LIGHT_WARM,visuals.primary,inset);
-        brightness.setContentDescription(activity.getText(R.string.power_brightness));
-        brightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onStartTrackingTouch(SeekBar bar) {
-                adjustingBrightness = true;
-                ui.removeCallbacks(commitBrightness);
-            }
-
-            @Override public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
-                if (!fromUser) return;
-                brightnessValue.setText(activity.getString(R.string.power_brightness_percent, value));
-                if (!adjustingBrightness) {
-                    ui.removeCallbacks(commitBrightness);
-                    ui.postDelayed(commitBrightness, 260);
-                }
-            }
-
-            @Override public void onStopTrackingTouch(SeekBar bar) {
-                if (!adjustingBrightness) return;
-                adjustingBrightness = false;
-                commitBrightness.run();
-            }
-        });
-        brightnessSection.addView(brightness, new LinearLayout.LayoutParams(-1,
-                HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET)));
-    }
-
-    private void renderInlineBrightness(JSONObject state, boolean visible) {
-        brightnessSection.setVisibility(visible ? View.VISIBLE : View.GONE);
-        if (!visible || adjustingBrightness) return;
-        boolean on = "on".equals(state.optString("state"));
-        int value = brightnessPercent(state);
-        brightness.setProgress(value);
-        brightness.setEnabled(on && !busy);
-        brightnessValue.setText(on && Kettle.attributes(state).optInt("brightness", -1) >= 0
-                ? activity.getString(R.string.power_brightness_percent, value) : "—");
     }
 
     private void load(Setting setting, Object value) {
@@ -315,7 +376,10 @@ final class PowerCard {
         busy = true;
         commandGeneration++;
         ui.removeCallbacks(refresh);
-        if (brightness != null && setting != null) brightness.setEnabled(false);
+        if (setting != null) {
+            if (brightness != null) brightness.bar.setEnabled(false);
+            if (white != null) white.bar.setEnabled(false);
+        }
         if (observation == null) {
             NordicPanel.updateText(message, activity.getText(R.string.power_loading));
             if (message.getVisibility() != View.VISIBLE) {
@@ -363,12 +427,12 @@ final class PowerCard {
         if (observation == null) return;
         var state = observation;
         var attributes = Kettle.attributes(state);
+        var kind = kind(state);
+        boolean on = "on".equals(state.optString("state"));
         stateLabel.setText(HomeActivity.deviceState(state.optString("state")));
-        boolean singleColor = brightness != null && !Setting.COLOR.supported(state, light);
-        if (brightness != null) renderInlineBrightness(state, singleColor && Setting.BRIGHTNESS.supported(state, light));
         String powerState = state.optString("state");
-        if (singleColor && !powerState.equals(paintedSingleColorState)) {
-            paintedSingleColorState = powerState;
+        if (light && !powerState.equals(paintedState)) {
+            paintedState = powerState;
             var visuals = HomeVisual.cream(activity);
             var power = controls.get(Setting.POWER);
             power.setTextColor(visuals.controlText(true));
@@ -376,30 +440,56 @@ final class PowerCard {
             var bulb = androidx.appcompat.content.res.AppCompatResources.getDrawable(activity, R.drawable.ic_home_bulb);
             if (bulb != null) {
                 bulb = bulb.mutate();
-                bulb.setTint("on".equals(state.optString("state")) ? HomeVisual.LIGHT_WARM : visuals.muted);
+                bulb.setTint(on ? HomeVisual.LIGHT_WARM : visuals.muted);
                 stateLabel.setCompoundDrawablesRelativeWithIntrinsicBounds(bulb, null, null, null);
                 stateLabel.setCompoundDrawablePadding(HomeVisual.dp(activity, HomeVisual.CONTROL_GAP));
             }
         }
-        controls.forEach((setting, button) -> {
-            boolean supported = setting.supported(state, light) && !(singleColor && setting == Setting.BRIGHTNESS);
-            button.setVisibility(supported ? View.VISIBLE : View.GONE);
-            button.setEnabled(supported && available(state));
-            if (setting == Setting.POWER) {
-                button.setText("on".equals(state.optString("state")) ? R.string.power_off : R.string.power_on);
-            } else {
-                String detail = switch (setting) {
-                    case BRIGHTNESS -> attributes.has("brightness") && !attributes.isNull("brightness")
-                            ? Math.round(attributes.optInt("brightness") * 100f / 255) + "%" : "";
-                    case WHITE -> attributes.optInt("color_temp_kelvin") > 0
-                            ? attributes.optInt("color_temp_kelvin") + " K" : "";
-                    case EFFECT -> attributes.isNull("effect") ? "" : attributes.optString("effect");
-                    default -> "";
-                };
-                button.setText(detail.isEmpty() ? activity.getString(setting.label)
-                        : activity.getString(R.string.power_label_detail, activity.getString(setting.label), detail));
+        var power = controls.get(Setting.POWER);
+        power.setEnabled(available(state));
+        power.setText(on ? R.string.power_off : R.string.power_on);
+        if (!light) return;
+        brightness.show(kind.dims(), 1, 100, 5, current(Setting.BRIGHTNESS, state),
+                on && attributes.optInt("brightness", -1) >= 0);
+        boolean whites = kind.whites() && LightKind.validRange(attributes);
+        int min = attributes.optInt("min_color_temp_kelvin");
+        int max = attributes.optInt("max_color_temp_kelvin");
+        // Show the tone even when the bulb is in colour mode, so the slider says where white will land.
+        white.show(whites, min, Math.max(min + 1, max), 100, current(Setting.WHITE, state),
+                on && attributes.optInt("color_temp_kelvin") > 0);
+        if (whites) {
+            for (int i = 0; i < presets.getChildCount(); i++) {
+                var preset = presets.getChildAt(i);
+                int target = LightKind.preset(attributes, (Integer) preset.getTag());
+                preset.setVisibility(target > 0 ? View.VISIBLE : View.GONE);
+                preset.setEnabled(target > 0 && available(state) && !busy);
+                preset.setSelected(target > 0 && on && "color_temp".equals(attributes.optString("color_mode"))
+                        && Math.abs(attributes.optInt("color_temp_kelvin") - target) <= 150);
             }
-        });
+        }
+        var color = controls.get(Setting.HUE);
+        color.setVisibility(kind.colors() && Setting.HUE.supported(state, true) ? View.VISIBLE : View.GONE);
+        color.setEnabled(available(state));
+        var effect = controls.get(Setting.EFFECT);
+        boolean effects = kind.colors() && Setting.EFFECT.supported(state, true);
+        effect.setVisibility(effects ? View.VISIBLE : View.GONE);
+        effect.setEnabled(available(state));
+        effect.setText(attributes.isNull("effect") || attributes.optString("effect").isBlank()
+                ? activity.getString(Setting.EFFECT.label)
+                : activity.getString(R.string.power_label_detail, activity.getString(Setting.EFFECT.label),
+                        attributes.optString("effect")));
+        if (kindChoice != null) {
+            // Only offer the choice where the bulb reports both, which is where a wrong guess can happen.
+            boolean ambiguous = Setting.WHITE.supported(state, true) && Setting.HUE.supported(state, true);
+            kindChoice.setVisibility(ambiguous ? View.VISIBLE : View.GONE);
+            int detail = switch (choice()) {
+                case WHITE -> R.string.light_kind_white;
+                case COLOR -> R.string.light_kind_color;
+                case AUTO -> R.string.light_kind_auto;
+            };
+            kindChoice.setText(activity.getString(R.string.power_label_detail,
+                    activity.getString(R.string.light_kind), activity.getString(detail)));
+        }
     }
 
     private void choose(Setting setting) {
@@ -412,13 +502,7 @@ final class PowerCard {
         var options = new NordicPanel(activity, setting.label, true, quickHome);
         var attributes = Kettle.attributes(observation);
         switch (setting) {
-            case BRIGHTNESS, WHITE -> rangeEditor(editor, options, setting, attributes);
-            case COLOR -> {
-                for (var swatch : PALETTE) {
-                    options.compactAction(options.content, swatch.label, view -> apply(editor, setting,
-                            new JSONArray().put(swatch.red).put(swatch.green).put(swatch.blue)));
-                }
-            }
+            case HUE -> colorEditor(editor, options, attributes);
             case EFFECT -> {
                 var effects = attributes.optJSONArray("effect_list");
                 if (effects != null) for (int i = 0; i < effects.length(); i++) {
@@ -432,37 +516,85 @@ final class PowerCard {
         options.showCompactDialog(editor);
     }
 
-    private void rangeEditor(Dialog editor, NordicPanel options, Setting setting, JSONObject attrs) {
-        boolean brightness = setting == Setting.BRIGHTNESS;
-        int min = brightness ? 1 : attrs.optInt("min_color_temp_kelvin");
-        int max = brightness ? 100 : attrs.optInt("max_color_temp_kelvin");
-        int initial = brightness ? Math.round(attrs.optInt("brightness", 128) * 100f / 255)
-                : attrs.optInt("color_temp_kelvin", min + (max - min) / 2);
-        int[] value = {Math.max(min, Math.min(max, initial))};
-        int step = brightness ? 5 : 100;
-        var reading = options.status();
-        reading.setTextSize(25);
-        var row = new LinearLayout(activity);
-        options.content.addView(row);
-        var lower = options.compactAction(row, R.string.kettle_decrease, view -> {});
-        var raise = options.compactAction(row, R.string.kettle_increase, view -> {});
-        Runnable update = () -> {
-            reading.setText(activity.getString(brightness ? R.string.power_brightness_percent
-                    : R.string.power_temperature_kelvin, value[0]));
-            lower.setEnabled(value[0] > min);
-            raise.setEnabled(value[0] < max);
+    private void colorEditor(Dialog editor, NordicPanel options, JSONObject attributes) {
+        var visuals = HomeVisual.cream(activity);
+        var hs = attributes.optJSONArray("hs_color");
+        int[] hue = {hs != null && hs.length() == 2 ? (int) Math.round(hs.optDouble(0, 0)) : 0};
+        var preview = options.status();
+        preview.setTextSize(20);
+        preview.setGravity(Gravity.CENTER);
+        int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
+        Runnable paint = () -> {
+            int shown = Color.HSVToColor(new float[]{hue[0], 1f, 1f});
+            preview.setText(activity.getString(R.string.light_hue_degrees, hue[0]));
+            preview.setBackground(visuals.shape(shown, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
+            preview.setTextColor(androidx.core.graphics.ColorUtils.calculateLuminance(shown) > 0.5 ? Color.BLACK : Color.WHITE);
+            preview.setPadding(inset, inset, inset, inset);
         };
-        lower.setOnClickListener(view -> {
-            value[0] = Math.max(min, value[0] - step);
-            update.run();
+        var bar = new androidx.appcompat.widget.AppCompatSeekBar(activity);
+        bar.setMin(0);
+        bar.setMax(360);
+        bar.setKeyProgressIncrement(10);
+        bar.setProgress(hue[0]);
+        bar.setContentDescription(activity.getText(R.string.light_hue));
+        visuals.styleScaleSlider(bar, HUES, visuals.primary, inset);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                hue[0] = progress;
+                paint.run();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) { }
+            @Override public void onStopTrackingTouch(SeekBar seekBar) { }
         });
-        raise.setOnClickListener(view -> {
-            value[0] = Math.min(max, value[0] + step);
-            update.run();
-        });
-        update.run();
+        options.content.addView(bar, new LinearLayout.LayoutParams(-1, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET)));
+        paint.run();
         options.compactAction(options.content, "off".equals(observation.optString("state"))
-                ? R.string.power_apply_and_turn_on : R.string.kettle_apply, view -> apply(editor, setting, value[0]));
+                ? R.string.power_apply_and_turn_on : R.string.kettle_apply,
+                view -> apply(editor, Setting.HUE, new JSONArray().put(hue[0]).put(100))).requestFocus();
+        LinearLayout row = null;
+        for (int i = 0; i < PALETTE.length; i++) {
+            if (i % 4 == 0) {
+                row = new LinearLayout(activity);
+                options.content.addView(row);
+            }
+            var swatch = PALETTE[i];
+            var button = options.compactAction(row, swatch.label, view -> apply(editor, Setting.HUE,
+                    new JSONArray().put(swatch.hue).put(swatch.saturation)));
+            button.setCompoundDrawablesRelativeWithIntrinsicBounds(dot(visuals, swatch), null, null, null);
+        }
+    }
+
+    private android.graphics.drawable.Drawable dot(HomeVisual visuals, Swatch swatch) {
+        var dot = visuals.shape(Color.HSVToColor(new float[]{swatch.hue, swatch.saturation / 100f, 1f}),
+                HomeVisual.PILL_RADIUS, visuals.border);
+        int size = HomeVisual.dp(activity, 12);
+        dot.setSize(size, size);
+        return dot;
+    }
+
+    private void chooseKind() {
+        var editor = new Dialog(activity);
+        var options = new NordicPanel(activity, R.string.light_kind, true, quickHome);
+        options.status().setText(R.string.light_kind_hint);
+        var preferences = activity.getSharedPreferences("connection", android.content.Context.MODE_PRIVATE);
+        var current = choice();
+        for (var option : LightKind.Choice.values()) {
+            int label = switch (option) {
+                case AUTO -> R.string.light_kind_auto;
+                case WHITE -> R.string.light_kind_white;
+                case COLOR -> R.string.light_kind_color;
+            };
+            var button = options.compactAction(options.content, label, view -> {
+                editor.dismiss();
+                if (option == LightKind.Choice.AUTO) preferences.edit().remove(choiceKey).apply();
+                else preferences.edit().putString(choiceKey, option.name()).apply();
+                render();
+                panel.resizeCompactDialog(dialog);
+            });
+            button.setSelected(option == current);
+        }
+        options.compactAction(options.content, R.string.setup_guide_back, view -> editor.dismiss());
+        options.showCompactDialog(editor);
     }
 
     private void apply(Dialog editor, Setting setting, Object value) {

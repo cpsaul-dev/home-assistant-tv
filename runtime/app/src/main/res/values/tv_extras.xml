@@ -1,6 +1,8 @@
 <resources>
     <string name="tv_starting">Starting server…</string>
     <string name="tv_actions">Favourite scenes and automations</string>
+    <string name="quick_scenes">Scenes</string>
+    <string name="quick_automations">Automations</string>
     <string name="tv_execute">Run</string>
     <string name="tv_unsupported">Could not run this action safely</string>
     <string name="tv_safe">Only direct lighting, fan, climate and media actions are allowed.</string>

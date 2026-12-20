@@ -1142,6 +1142,32 @@ final class HomeAssistant {
         return new JSONObject(request("/api/states/" + id, null));
     }
 
+    /** The model Home Assistant's device registry records for an entity, or "" when it is not known yet. */
+    String deviceModel(String entityId) {
+        return deviceModel(registryEntities, registryDevices, entityId);
+    }
+
+    static String deviceModel(JSONArray entities, JSONArray devices, String entityId) {
+        String deviceId = "";
+        for (int i = 0; i < entities.length(); i++) {
+            var entity = entities.optJSONObject(i);
+            if (entity != null && entityId.equals(entity.optString("entity_id"))) {
+                deviceId = entity.optString("device_id", "");
+                break;
+            }
+        }
+        if (deviceId.isEmpty() || "null".equals(deviceId)) return "";
+        for (int i = 0; i < devices.length(); i++) {
+            var device = devices.optJSONObject(i);
+            if (device != null && deviceId.equals(device.optString("id"))) {
+                String model = device.isNull("model") ? "" : device.optString("model", "");
+                String modelId = device.isNull("model_id") ? "" : device.optString("model_id", "");
+                return (model + " " + modelId).trim();
+            }
+        }
+        return "";
+    }
+
     JSONObject changePowerDevice(String id, PowerCard.Setting setting, Object value) throws Exception {
         var current = powerDevice(id);
         if (!PowerCard.available(current) || !setting.accepts(current, id.startsWith("light."), value)) {

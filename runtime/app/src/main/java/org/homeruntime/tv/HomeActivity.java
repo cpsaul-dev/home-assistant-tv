@@ -764,8 +764,8 @@ public class HomeActivity extends ComponentActivity {
         favoriteGrid.setVisibility(View.GONE);
         panel.content.addView(favoriteGrid);
         deviceHeading = panel.section(R.string.devices_section);
-        if (!isQuickHome()) panel.foregroundText(deviceHeading);
-        else deviceHeading.setVisibility(View.GONE);
+        panel.foregroundText(deviceHeading);
+        if (isQuickHome()) deviceHeading.setVisibility(View.GONE);
         if (!isQuickHome()) {
             emptyRoom = panel.status();
             panel.foregroundText(emptyRoom);
@@ -800,17 +800,16 @@ public class HomeActivity extends ComponentActivity {
         if (findServer != null) findServer.setVisibility(View.GONE);
         Button configure;
         if (isQuickHome()) {
-            quickActions = new LinearLayout(this);
-            quickActions.setOrientation(LinearLayout.VERTICAL);
-            panel.content.addView(quickActions);
+            // Favourites only, grouped by kind. Each section appears only when it has favourites.
+            sceneHeading = panel.section(R.string.quick_scenes);
+            sceneGrid = quickSection(panel, sceneHeading);
+            automationHeading = panel.section(R.string.quick_automations);
+            automationGrid = quickSection(panel, automationHeading);
             panel.action(R.string.setup_open_home, view -> {
                 startActivity(new Intent(this, HomeActivity.class).setAction("org.homeruntime.tv.OPEN_HOME")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 finish();
             }).requestFocus();
-            panel.compactAction(panel.content, R.string.quick_sensors, view -> chooseQuickSensors());
-            panel.compactAction(panel.content,R.string.tv_actions,v -> chooseQuickActions());
-            panel.compactAction(panel.content,R.string.tv_extras,v -> TvExtras.options(this));
             configure = null;
             panel.showQuickHome();
         } else {
@@ -3035,7 +3034,9 @@ public class HomeActivity extends ComponentActivity {
                 }
                 int statusText = runtime.starting() ? R.string.tv_starting : updated == null ? (reachable ? R.string.home_snapshot_failed : R.string.home_connection_failed)
                         : isQuickHome() ? favoriteDevices(visibleDashboardDevices(updated.devices())).isEmpty()
-                                ? R.string.home_favorites_empty : R.string.home_favorites
+                                && TvQuick.favorites(connection.quick,
+                                        settings.getStringSet(actionKey(), java.util.Set.of())).isEmpty()
+                                ? R.string.home_favorites_empty : 0
                         : visibleDashboardDevices(updated.devices()).isEmpty() && updated.sensors().isEmpty()
                                 && updated.cameras().isEmpty() ? R.string.home_devices_empty : 0;
                 NordicPanel.updateText(status, statusText == 0 ? "" : getText(statusText));
@@ -3061,38 +3062,62 @@ public class HomeActivity extends ComponentActivity {
         });
     }
 
-    private LinearLayout quickActions;
+    private TextView sceneHeading;
+    private LinearLayout sceneGrid;
+    private TextView automationHeading;
+    private LinearLayout automationGrid;
     private String actionKey() { return "tv_actions_" + dashboardScope(); }
 
+    private LinearLayout quickSection(NordicPanel panel, TextView heading) {
+        panel.foregroundText(heading);
+        heading.setVisibility(View.GONE);
+        var grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setVisibility(View.GONE);
+        panel.content.addView(grid);
+        return grid;
+    }
+
     private void refreshQuickActions() {
-        if (quickActions == null || assistant == null) return;
+        if (sceneGrid == null || assistant == null) return;
         var chosen = settings.getStringSet(actionKey(), java.util.Set.of());
-        var items = assistant.quick.stream().filter(e -> chosen.contains(e.id()))
-                .collect(java.util.stream.Collectors.toList());
-        if (items.equals(quickActions.getTag())) return;
-        quickActions.setTag(items);
-        quickActions.removeAllViews();
-        for (var entry : items) {
-            var button = devicePanel.compactAction(quickActions, 0, v -> {
-                var confirm = new android.app.Dialog(this);
-                var panel = new NordicPanel(this,R.string.tv_execute,true,true);
-                panel.status().setText(entry.label());
-                panel.action(R.string.close, c -> confirm.dismiss()).requestFocus();
-                var connection = assistant;
-                panel.primaryAction(R.string.tv_execute, c -> {
-                    confirm.dismiss();
-                    if (assistant != connection || !settings.getStringSet(actionKey(),java.util.Set.of()).contains(entry.id())) return;
-                    worker.execute(() -> {
-                        try { connection.executeQuick(entry); }
-                        catch (Exception ex) {
-                            runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.tv_unsupported,android.widget.Toast.LENGTH_LONG).show());
-                        }
-                    });
-                });
-                panel.showCompactDialog(confirm);
-            });
-            button.setText(entry.label());
+        var items = TvQuick.favorites(assistant.quick, chosen);
+        showQuickSection(sceneHeading, sceneGrid, items.scenes());
+        showQuickSection(automationHeading, automationGrid, items.automations());
+    }
+
+    private void showQuickSection(TextView heading, LinearLayout grid, java.util.List<TvQuick.Entry> entries) {
+        int visibility = entries.isEmpty() ? View.GONE : View.VISIBLE;
+        heading.setVisibility(visibility);
+        grid.setVisibility(visibility);
+        var byId = new java.util.HashMap<String, TvQuick.Entry>();
+        var tiles = new java.util.ArrayList<HomeAssistant.Device>();
+        for (var entry : entries) {
+            byId.put(entry.id(), entry);
+            tiles.add(new HomeAssistant.Device(entry.id(), entry.label(), "on", null, false));
         }
+        devicePanel.showEntityTiles(grid, tiles, tile -> confirmQuickAction(byId.get(tile.id())),
+                (anchor, tile) -> confirmQuickAction(byId.get(tile.id())), null, false);
+    }
+
+    private void confirmQuickAction(TvQuick.Entry entry) {
+        if (entry == null || assistant == null) return;
+        var confirm = new android.app.Dialog(this);
+        var panel = new NordicPanel(this,R.string.tv_execute,true,true);
+        panel.status().setText(entry.label());
+        panel.action(R.string.close, c -> confirm.dismiss()).requestFocus();
+        var connection = assistant;
+        panel.primaryAction(R.string.tv_execute, c -> {
+            confirm.dismiss();
+            if (assistant != connection || !settings.getStringSet(actionKey(),java.util.Set.of()).contains(entry.id())) return;
+            worker.execute(() -> {
+                try { connection.executeQuick(entry); }
+                catch (Exception ex) {
+                    runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.tv_unsupported,android.widget.Toast.LENGTH_LONG).show());
+                }
+            });
+        });
+        panel.showCompactDialog(confirm);
     }
 
     private void chooseQuickActions() {
@@ -3201,11 +3226,16 @@ public class HomeActivity extends ComponentActivity {
                         if (PowerCard.supports(device.id())) showPowerDetails(device, null);
                         else selectDevice(device);
                     }, null, false);
+            deviceHeading.setVisibility(active.isEmpty() ? View.GONE : View.VISIBLE);
+            entityGrid.setVisibility(deviceHeading.getVisibility());
             showUnavailableDevices(unavailable);
+            refreshQuickActions();
             View replacement = focusedEntity instanceof String ? entityGrid.findViewWithTag(focusedEntity) : null;
             if (replacement == null && focusedEntity instanceof String) {
                 replacement = unavailableGrid.findViewWithTag(focusedEntity);
             }
+            if (replacement == null && focusedEntity instanceof String) replacement = sceneGrid.findViewWithTag(focusedEntity);
+            if (replacement == null && focusedEntity instanceof String) replacement = automationGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
             return;
         }

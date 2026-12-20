@@ -1,6 +1,8 @@
 <resources>
     <string name="tv_starting">Iniciando servidor…</string>
     <string name="tv_actions">Escenas y automatizaciones favoritas</string>
+    <string name="quick_scenes">Escenas</string>
+    <string name="quick_automations">Automatizaciones</string>
     <string name="tv_execute">Ejecutar</string>
     <string name="tv_unsupported">No se pudo ejecutar esta acción de forma segura</string>
     <string name="tv_safe">Solo acciones directas de iluminación, ventilación, climatización y multimedia.</string>
