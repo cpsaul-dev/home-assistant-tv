@@ -43,7 +43,7 @@ final class NtfyRuntime {
         Path marker = component.resolve(".managed-by-casa");
         if (Files.exists(component) && !Files.isRegularFile(marker,LinkOption.NOFOLLOW_LINKS))
             throw new IOException("Unmanaged component");
-        String current = Files.readString(yaml);
+        String current = new String(Files.readAllBytes(yaml), StandardCharsets.UTF_8);
         boolean declared = java.util.regex.Pattern.compile("(?m)^[\"']?casa_ntfy[\"']?\\s*:").matcher(current).find();
         if (!declared && java.util.regex.Pattern.compile("(?m)^\\.\\.\\.").matcher(current).find())
             throw new IOException("Manual configuration required");
@@ -57,7 +57,7 @@ final class NtfyRuntime {
         if (!declared) {
             Path backup = config.resolve(".casa-before-ntfy.yaml");
             if (!Files.exists(backup)) Files.copy(yaml, backup);
-            if (!current.equals(Files.readString(yaml))) throw new IOException("Configuration changed");
+            if (!current.equals(new String(Files.readAllBytes(yaml), StandardCharsets.UTF_8))) throw new IOException("Configuration changed");
             DurableFiles.replace(yaml,(current+"\n# Casa Server notifications\ncasa_ntfy:\n").getBytes(StandardCharsets.UTF_8));
         }
     }
