@@ -43,6 +43,8 @@ final class HomeAssistant {
             "lock", "light", "switch", "fan", "climate", "cover", "media_player", "vacuum",
             "binary_sensor", "valve", "humidifier", "water_heater", "lawn_mower", "person", "alarm_control_panel");
     private final URI server;
+    /** Picks the address per request (home or outside); null keeps {@link #server}. */
+    private volatile java.util.function.Supplier<String> router;
     boolean matchesAddress(String address) {
         return !TvRuntime.local(address) || server.getPort()==android.net.Uri.parse(address).getPort();
     }
@@ -109,6 +111,21 @@ final class HomeAssistant {
         this.credential = credential;
     }
 
+    /** Sends every later request to the address {@code route} gives, which must be https or {@link #server}. */
+    HomeAssistant routed(java.util.function.Supplier<String> route) {
+        router = route;
+        return this;
+    }
+
+    private URI base() {
+        var route = router;
+        if (route == null) return server;
+        String address = route.get();
+        if (address == null || address.isEmpty() || address.equals(server.toString())) return server;
+        var uri = URI.create(address);
+        return "https".equals(uri.getScheme()) && uri.getHost() != null ? uri : server;
+    }
+
     static boolean serverTransportAllowed(URI uri, boolean allowLocalHttp) {
         return "https".equals(uri.getScheme())
                 || (allowLocalHttp && "http".equals(uri.getScheme()) && "127.0.0.1".equals(uri.getHost()));
@@ -173,7 +190,7 @@ final class HomeAssistant {
     void renameHome(String name) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "config/core/update").put("location_name", name));
     }
 
@@ -199,7 +216,7 @@ final class HomeAssistant {
     String matterDiagnostics() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        JSONArray entries = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        JSONArray entries = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "system_log/list")).getJSONArray("result");
         var summary = new StringBuilder();
         for (var entry : integrations()) {
@@ -233,14 +250,14 @@ final class HomeAssistant {
     java.util.List<RegisteredDevice> pairingRegistry() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.devices(HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.devices(HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "config/device_registry/list"), 4).getJSONArray("result"));
     }
 
     java.util.List<RegisteredDevice> registeredDevices() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.list(server.resolve("/api/websocket").toString(), token);
+        return HomeSocket.list(base().resolve("/api/websocket").toString(), token);
     }
 
     record StateChange(String state, java.time.Instant at) {}
@@ -328,7 +345,7 @@ final class HomeAssistant {
             throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 command.put("type", "config/entity_registry/" + action).put("entity_id", entityId));
     }
 
@@ -345,7 +362,7 @@ final class HomeAssistant {
             throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 command.put("type", "config/device_registry/" + action).put("device_id", device.id()));
     }
 
@@ -471,7 +488,7 @@ final class HomeAssistant {
         String payload = new JSONObject().put("time", 60).put("transaction", transaction).toString();
         String publish = new JSONObject().put("topic", topic + "/bridge/request/permit_join")
                 .put("payload", payload).put("retain", false).toString();
-        var reply = HomeSocket.mqttReply(server.resolve("/api/websocket").toString(), token,
+        var reply = HomeSocket.mqttReply(base().resolve("/api/websocket").toString(), token,
                 topic + "/bridge/response/permit_join", transaction,
                 () -> request("/api/services/mqtt/publish", publish));
         if (!"ok".equals(reply.optString("status"))) throw new IOException("Zigbee2MQTT rejected the request");
@@ -498,7 +515,7 @@ final class HomeAssistant {
         var command = matterNetworkCommand(pin, address);
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token, command, 120);
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token, command, 120);
     }
 
     void pairMatterOnNetwork(String code) throws IOException, org.json.JSONException {
@@ -506,7 +523,7 @@ final class HomeAssistant {
         if (code.isEmpty()) throw new IllegalArgumentException("Invalid Matter setup code");
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "matter/commission").put("code", code).put("network_only", true), 120);
     }
 
@@ -658,7 +675,7 @@ final class HomeAssistant {
     private JSONObject registryRequest(JSONObject command) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token, command, 5);
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token, command, 5);
     }
 
     private JSONArray registryList(String type) throws IOException, org.json.JSONException {
@@ -1174,7 +1191,7 @@ final class HomeAssistant {
         if (!"https".equals(server.getScheme())) throw new IOException("HTTPS required");
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid session");
-        return RingSocket.connect(server.resolve("/api/websocket").toString(), token, listener);
+        return RingSocket.connect(base().resolve("/api/websocket").toString(), token, listener);
     }
 
     RingLine ringLine(String source) throws Exception {
@@ -1245,7 +1262,7 @@ final class HomeAssistant {
         if (!"https".equals(server.getScheme()) && !TvRuntime.local(server.toString())) throw new IOException();
         String token=credential.access();
         if (!validToken(token)) throw new IOException();
-        return HomeSocket.watchEvents(server.resolve("/api/websocket").toString(),token,ready,lost,listener);
+        return HomeSocket.watchEvents(base().resolve("/api/websocket").toString(),token,ready,lost,listener);
     }
     static boolean isTvRingEvent(String id,String type,JSONObject row) {
         return row!=null && id.startsWith("event.") && id.equals(row.optString("entity_id"))
@@ -1285,7 +1302,7 @@ final class HomeAssistant {
         if (!validToken(token)) throw new IOException("Invalid access token");
         if (!visible.getAsBoolean()) return null;
         var live = ownStates.live;
-        return HomeSocket.watchEntities(server.resolve("/api/websocket").toString(), token, live,
+        return HomeSocket.watchEntities(base().resolve("/api/websocket").toString(), token, live,
                 new HomeSocket.LiveListener() {
                     @Override public void ready() { listener.ready(); }
                     @Override public void changed(java.util.Set<String> entities) { listener.changed(entities); }
@@ -1305,7 +1322,7 @@ final class HomeAssistant {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
         if (!visible.getAsBoolean()) return null;
-        return HomeSocket.watchLights(server.resolve("/api/websocket").toString(), token, ready, changed, disconnected);
+        return HomeSocket.watchLights(base().resolve("/api/websocket").toString(), token, ready, changed, disconnected);
     }
 
     JSONObject appliance(String id, Appliance.Action action) throws IOException, org.json.JSONException {
@@ -1436,8 +1453,9 @@ final class HomeAssistant {
     /** Live MJPEG from Home Assistant. The caller closes the connection to stop it. */
     HttpURLConnection cameraStream(String entityId) throws IOException {
         if (!isCamera(entityId)) throw new IllegalArgumentException("Invalid camera entity");
-        var connection = (HttpURLConnection) server.resolve("/api/camera_proxy_stream/" + entityId).toURL().openConnection();
+        var connection = (HttpURLConnection) base().resolve("/api/camera_proxy_stream/" + entityId).toURL().openConnection();
         connection.setInstanceFollowRedirects(false);
+        RemoteAccess.apply(connection);
         connection.setConnectTimeout(5000);
         connection.setReadTimeout(20000);
         String token = credential.access();
@@ -1534,7 +1552,7 @@ final class HomeAssistant {
         String data = zoneTransitionData("leave").put("request_id", requestId).toString();
         var attempted = new java.util.concurrent.atomic.AtomicBoolean();
         try {
-            return HomeSocket.zoneNotice(server.resolve("/api/websocket").toString(), token, requestId, () -> {
+            return HomeSocket.zoneNotice(base().resolve("/api/websocket").toString(), token, requestId, () -> {
                 attempted.set(true);
                 request("/api/events/" + HOME_ZONE_EVENT, data, 16384);
             });
@@ -1569,14 +1587,14 @@ final class HomeAssistant {
     JSONObject automationTriggers() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.firstEvent(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.firstEvent(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "trigger_platforms/subscribe"));
     }
 
     JSONArray deviceTriggers(String deviceId) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "device_automation/trigger/list").put("device_id", deviceId))
                 .getJSONArray("result");
     }
@@ -1584,7 +1602,7 @@ final class HomeAssistant {
     JSONObject deviceTriggerFields(JSONObject trigger) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        return HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        return HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "device_automation/trigger/capabilities").put("trigger", trigger))
                 .getJSONObject("result");
     }
@@ -1641,7 +1659,7 @@ final class HomeAssistant {
     User currentUser() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        var user = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        var user = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "auth/current_user")).optJSONObject("result");
         if (user == null) throw new IOException("No user");
         return new User(user.optString("id", ""), user.optString("name", ""), user.optBoolean("is_admin", false));
@@ -1651,7 +1669,7 @@ final class HomeAssistant {
     boolean isAdministrator() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        var reply = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        var reply = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "auth/current_user"));
         var user = reply.optJSONObject("result");
         return user != null && user.optBoolean("is_admin", false);
@@ -1677,7 +1695,7 @@ final class HomeAssistant {
     JSONArray repairIssues() throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        var result = HomeSocket.request(server.resolve("/api/websocket").toString(), token,
+        var result = HomeSocket.request(base().resolve("/api/websocket").toString(), token,
                 new JSONObject().put("type", "repairs/list_issues")).optJSONObject("result");
         return result == null ? new JSONArray() : result.optJSONArray("issues") == null
                 ? new JSONArray() : result.getJSONArray("issues");
@@ -1734,16 +1752,17 @@ final class HomeAssistant {
 
     private byte[] requestBytes(String path, String body, int maxBytes, String method,
                                 java.util.function.BooleanSupplier valid) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) server.resolve(path).toURL().openConnection();
+        HttpURLConnection connection = (HttpURLConnection) base().resolve(path).toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
+            RemoteAccess.apply(connection);
             connection.setConnectTimeout(5000);
             boolean lockService = body != null && path.startsWith("/api/services/lock/");
             connection.setReadTimeout(path.endsWith("/reload") || (body != null && path.startsWith("/api/config/automation/"))
                     ? 30000 : lockService ? 15000 : 5000);
             connection.setRequestMethod(method);
             if (path.startsWith("/api/config/config_entries/flow")) {
-                connection.setRequestProperty("HA-Frontend-Base", server.resolve("/").toString().replaceFirst("/$", ""));
+                connection.setRequestProperty("HA-Frontend-Base", base().resolve("/").toString().replaceFirst("/$", ""));
             }
             String token = credential.access();
             if (!validToken(token)) throw new IOException("Invalid access token");

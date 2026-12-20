@@ -20,6 +20,8 @@ final class LocalHomeLogin {
     static final String CALLBACK = "/home-runtime-auth/callback";
     private static final String VERIFIER = "code_verifier";
     private final String origin;
+    /** Where token requests go now (home or outside); null keeps {@link #origin}. */
+    private volatile java.util.function.Supplier<String> router;
     private final String clientOrigin;
     private final String state = random();
     private final String verifier = random();
@@ -46,6 +48,7 @@ final class LocalHomeLogin {
             if (!HomeAssistant.serverTransportAllowed(uri, true)) return false;
             connection = (HttpURLConnection) uri.resolve("/auth/providers").toURL().openConnection();
             connection.setInstanceFollowRedirects(false);
+            RemoteAccess.apply(connection);
             connection.setConnectTimeout(2500);
             connection.setReadTimeout(2500);
             if (connection.getResponseCode() != 200) return false;
@@ -75,6 +78,11 @@ final class LocalHomeLogin {
             if (connection != null) connection.disconnect();
         }
         return false;
+    }
+
+    LocalHomeLogin routed(java.util.function.Supplier<String> route) {
+        router = route;
+        return this;
     }
 
     String origin() {
@@ -170,9 +178,10 @@ final class LocalHomeLogin {
         byte[] body = fields.appendQueryParameter("client_id", issuer + "/")
                 .build().getEncodedQuery()
                 .getBytes(StandardCharsets.UTF_8);
-        HttpURLConnection connection = (HttpURLConnection) new URL(origin + "/auth/token").openConnection();
+        HttpURLConnection connection = (HttpURLConnection) new URL(tokenOrigin() + "/auth/token").openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
+            RemoteAccess.apply(connection);
             connection.setConnectTimeout(5000);
             connection.setReadTimeout(5000);
             connection.setRequestMethod("POST");
@@ -196,6 +205,13 @@ final class LocalHomeLogin {
         } finally {
             connection.disconnect();
         }
+    }
+
+    private String tokenOrigin() {
+        var route = router;
+        String address = route == null ? null : route.get();
+        if (address == null || !address.startsWith("https://")) return origin;
+        return address.endsWith("/") ? address.substring(0, address.length() - 1) : address;
     }
 
     private static String random() {

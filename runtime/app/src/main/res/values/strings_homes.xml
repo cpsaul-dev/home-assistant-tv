@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="homes_title">Homes</string>
+    <string name="homes_active">Active home</string>
+    <string name="homes_switch">Switch</string>
+    <string name="homes_add">Add another home</string>
+    <string name="homes_unnamed">Home</string>
+    <string name="homes_remove_confirm">Remove %1$s from this device? You can add it again later.</string>
+    <string name="homes_remove">Remove</string>
+    <string name="homes_cancel">Cancel</string>
+    <string name="connection_title">Connection</string>
+    <string name="connection_now_home">Now: at home, on the local network</string>
+    <string name="connection_now_outside">Now: away, through %1$s</string>
+    <string name="connection_now_checking">Checking the connection…</string>
+    <string name="connection_inside">Inside the house</string>
+    <string name="connection_inside_wifi">When you are on the %1$s wifi</string>
+    <string name="connection_inside_any">When this address answers</string>
+    <string name="connection_outside">Away from home</string>
+    <string name="connection_outside_none">Not set</string>
+    <string name="connection_outside_detail">Through Casa Server\'s Cloudflare tunnel</string>
+    <string name="connection_change">Change</string>
+    <string name="connection_add">Add</string>
+    <string name="connection_remove">Remove</string>
+    <string name="connection_wifi">Home wifi</string>
+    <string name="connection_wifi_detail">Hogar uses it to choose the address</string>
+    <string name="connection_wifi_saved">Saved</string>
+    <string name="connection_wifi_hidden">Allow location to read the wifi name</string>
+    <string name="connection_external_hint">Outside address (https://…)</string>
+    <string name="connection_access_id">Access Client ID (optional)</string>
+    <string name="connection_access_secret">Access Client Secret</string>
+    <string name="connection_access_keep">Leave the secret empty to keep the saved one.</string>
+    <string name="connection_external_invalid">Use an https address without a path.</string>
+    <string name="connection_external_unreachable">Saved, but it does not answer right now.</string>
+    <string name="connection_save_failed">Could not save it.</string>
+    <string name="homes_this_device">This device</string>
+</resources>

@@ -1887,6 +1887,68 @@ final class NordicPanel {
         return detail;
     }
 
+    /**
+     * One row with a title, a detail line and, at the end, a small pill button ({@code chip} not 0)
+     * or a check mark ({@code checked}). Tapping the row does the same as the pill.
+     */
+    View infoRow(LinearLayout card, CharSequence label, CharSequence detailText, int chip, boolean checked,
+                 View.OnClickListener listener) {
+        var visual = HomeVisual.cream(activity);
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPadding(0, dp(6), 0, dp(6));
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        var title = new TextView(activity);
+        title.setText(label);
+        title.setTextSize(16);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        if (detailText != null && detailText.length() > 0) {
+            var detail = new TextView(activity);
+            detail.setText(detailText);
+            detail.setTextSize(13);
+            detail.setTextColor(visual.muted);
+            text.addView(detail);
+        }
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        if (chip != 0) {
+            var pill = new Button(activity);
+            pill.setText(chip);
+            pill.setAllCaps(false);
+            pill.setTextSize(14);
+            pill.setTextColor(visual.ink);
+            pill.setMinHeight(dp(HomeVisual.SECONDARY_PILL_HEIGHT));
+            pill.setMinimumHeight(dp(HomeVisual.SECONDARY_PILL_HEIGHT));
+            pill.setMinWidth(0);
+            pill.setMinimumWidth(0);
+            pill.setPadding(dp(14), 0, dp(14), 0);
+            pill.setBackground(visual.shape(visual.tonal, HomeVisual.PILL_RADIUS, Color.TRANSPARENT));
+            pill.setOnClickListener(listener);
+            row.addView(pill, new LinearLayout.LayoutParams(-2, dp(HomeVisual.SECONDARY_PILL_HEIGHT)));
+        } else if (checked) {
+            var mark = new android.widget.ImageView(activity);
+            mark.setImageResource(R.drawable.ic_check);
+            mark.setColorFilter(HomeVisual.SUCCESS_TEXT);
+            mark.setContentDescription(activity.getString(R.string.homes_active));
+            row.addView(mark, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        }
+        if (listener != null) {
+            row.setFocusable(true);
+            row.setOnClickListener(listener);
+        }
+        int count = card.getChildCount();
+        if (count > 0 && "info_row".equals(card.getChildAt(count - 1).getTag())) {
+            var divider = new View(activity);
+            divider.setBackgroundColor(visual.border);
+            card.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
+        }
+        row.setTag("info_row");
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
     private void add(LinearLayout parent, View view) {
         parent.addView(view, sectionContentPlacement());
     }

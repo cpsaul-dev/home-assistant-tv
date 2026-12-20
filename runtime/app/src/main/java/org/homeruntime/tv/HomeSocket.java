@@ -24,6 +24,7 @@ final class HomeSocket {
             .followRedirects(false)
             .followSslRedirects(false)
             .connectTimeout(5, TimeUnit.SECONDS)
+            .addInterceptor(RemoteAccess.HEADERS)
             .build();
 
     private HomeSocket() {}

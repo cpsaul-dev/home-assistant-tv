@@ -629,6 +629,7 @@ public class HomeActivity extends ComponentActivity {
         Button connect = panel.action(R.string.welcome_existing,
                 view -> SetupGuide.confirm(this, false, this::showWelcome, this::discoverExisting));
         panel.action(R.string.welcome_install, view -> offerServer());
+        if (Homes.list(this).size() > 1) panel.action(R.string.homes_title, view -> showHomes(this::showWelcome));
         panel.action(R.string.about, view -> showAbout(this::showWelcome));
         panel.show();
         connect.requestFocus();
@@ -1360,6 +1361,10 @@ public class HomeActivity extends ComponentActivity {
             }
             case SERVER -> {
                 if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
+                if (settings.contains("url") && !TvRuntime.local(settings.getString("url", ""))) {
+                    items.put(R.string.connection_title, this::showConnection);
+                }
+                items.put(R.string.homes_title, this::showHomes);
                 items.put(R.string.configure, next -> {
                     configureLocal();
                     backAction = next;
@@ -4715,6 +4720,190 @@ public class HomeActivity extends ComponentActivity {
     }
 
     /** Widgets, quick settings tiles, Android controls and icon shortcuts, all fed by the favourites. */
+    private void showHomes(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showHomes(back);
+        var panel = new NordicPanel(this, R.string.homes_title, true);
+        var homes = Homes.list(this);
+        var card = panel.settingsCard(0);
+        for (var home : homes) {
+            String name = home.name().isEmpty() ? getString(R.string.homes_unnamed) : home.name();
+            String address = home.address().isEmpty() ? "" : homeAddressLabel(home.address());
+            if (home.active()) {
+                panel.infoRow(card, name, address, 0, true, null);
+            } else {
+                var row = panel.infoRow(card, name, address, R.string.homes_switch, false, view -> {
+                    Homes.switchTo(this, home.id());
+                    rearmPresence();
+                    recreate();
+                });
+                row.setOnLongClickListener(view -> {
+                    confirmRemoveHome(home, name, self);
+                    return true;
+                });
+            }
+        }
+        if (!settings.getString("url", "").isEmpty()) {
+            panel.action(R.string.homes_add, view -> {
+                Homes.addNew(this);
+                recreate();
+            });
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
+    private String homeAddressLabel(String address) {
+        if (TvRuntime.local(address)) return getString(R.string.homes_this_device);
+        try {
+            var uri = java.net.URI.create(address);
+            return uri.getHost() + (uri.getPort() == -1 ? "" : ":" + uri.getPort());
+        } catch (IllegalArgumentException invalid) {
+            return "";
+        }
+    }
+
+    private void confirmRemoveHome(Homes.Home home, String name, Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.homes_remove, true);
+        panel.status().setText(getString(R.string.homes_remove_confirm, name));
+        panel.primaryAction(R.string.homes_remove, view -> {
+            Homes.remove(this, home.id());
+            back.run();
+        });
+        panel.action(R.string.homes_cancel, view -> back.run());
+        panel.show();
+    }
+
+    /** Presence follows the active home: point the fence at its zone, off the main thread. */
+    private void rearmPresence() {
+        if (!HomePresence.enabled(this)) return;
+        var context = getApplicationContext();
+        new Thread(() -> {
+            try {
+                HomePresence.enable(context);
+            } catch (Exception unavailable) {
+                HomePresence.disable(context);
+            }
+        }, "presence-home").start();
+    }
+
+    private void showConnection(Runnable back) {
+        backAction = back;
+        Runnable self = () -> showConnection(back);
+        var panel = new NordicPanel(this, R.string.connection_title, true);
+        var now = panel.status();
+        now.setText(R.string.connection_now_checking);
+        String internal = settings.getString("url", "");
+        String external = RemoteAccess.validExternal(settings.getString(RemoteAccess.EXTERNAL, ""));
+        var wifi = RemoteAccess.homeWifi(settings);
+
+        var inside = panel.settingsCard(R.string.connection_inside);
+        panel.infoRow(inside, internal, wifi.isEmpty() ? getString(R.string.connection_inside_any)
+                : getString(R.string.connection_inside_wifi, String.join(", ", wifi)), 0, false, null);
+
+        var outside = panel.settingsCard(R.string.connection_outside);
+        panel.infoRow(outside, external == null ? getString(R.string.connection_outside_none) : external,
+                external == null ? "" : getString(R.string.connection_outside_detail),
+                external == null ? R.string.connection_add : R.string.connection_change, false,
+                view -> editExternal(self));
+
+        var homeWifi = panel.settingsCard(R.string.connection_wifi);
+        for (String name : wifi) {
+            panel.infoRow(homeWifi, name, getString(R.string.connection_wifi_saved), R.string.connection_remove, false, view -> {
+                var next = RemoteAccess.homeWifi(settings);
+                next.remove(name);
+                RemoteAccess.setHomeWifi(settings, next);
+                self.run();
+            });
+        }
+        String current = RemoteAccess.currentWifi(this);
+        if (!current.isEmpty() && !wifi.contains(current)) {
+            panel.infoRow(homeWifi, current, getString(R.string.connection_wifi_detail), R.string.connection_add, false, view -> {
+                var next = RemoteAccess.homeWifi(settings);
+                next.add(current);
+                RemoteAccess.setHomeWifi(settings, next);
+                self.run();
+            });
+        } else if (current.isEmpty() && checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            panel.infoRow(homeWifi, getString(R.string.connection_wifi_hidden), "", R.string.connection_change, false,
+                    view -> openAppPermissions());
+        }
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+
+        worker.execute(() -> {
+            RemoteAccess.address(settings);
+            var route = RemoteAccess.route();
+            runOnUiThread(() -> {
+                if (isDestroyed() || !now.isAttachedToWindow()) return;
+                if (route == RemoteAccess.Route.OUTSIDE && external != null) {
+                    now.setText(getString(R.string.connection_now_outside, java.net.URI.create(external).getHost()));
+                } else now.setText(R.string.connection_now_home);
+            });
+        });
+    }
+
+    private void editExternal(Runnable back) {
+        backAction = back;
+        var panel = new NordicPanel(this, R.string.connection_outside, true);
+        String saved = settings.getString(RemoteAccess.EXTERNAL, "");
+        var address = field(panel, R.string.connection_external_hint, saved, InputType.TYPE_TEXT_VARIATION_URI);
+        var id = field(panel, R.string.connection_access_id, settings.getString(RemoteAccess.ACCESS_ID, ""),
+                InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        var secret = field(panel, R.string.connection_access_secret, "", InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        var message = panel.status();
+        if (RemoteAccess.hasAccessSecret(settings)) message.setText(R.string.connection_access_keep);
+        panel.primaryAction(R.string.save, view -> {
+            String typed = address.getText().toString().trim();
+            String valid = typed.isEmpty() ? "" : RemoteAccess.validExternal(typed);
+            if (valid == null) {
+                address.setError(getText(R.string.connection_external_invalid));
+                return;
+            }
+            String accessId = id.getText().toString().trim();
+            String accessSecret = secret.getText().toString().trim();
+            if (!accessId.isEmpty() && accessSecret.isEmpty() && !RemoteAccess.hasAccessSecret(settings)) {
+                secret.setError(getText(R.string.connection_access_secret));
+                return;
+            }
+            try {
+                RemoteAccess.save(settings, valid, accessId, accessSecret);
+            } catch (Exception failed) {
+                message.setText(R.string.connection_save_failed);
+                return;
+            }
+            if (valid.isEmpty()) {
+                back.run();
+                return;
+            }
+            view.setEnabled(false);
+            message.setText(R.string.checking);
+            worker.execute(() -> {
+                boolean answers = LocalHomeLogin.serverResponds(valid);
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (answers) back.run();
+                    else {
+                        message.setText(R.string.connection_external_unreachable);
+                        view.setEnabled(true);
+                    }
+                });
+            });
+        });
+        if (!saved.isEmpty()) panel.action(R.string.connection_remove, view -> {
+            try {
+                RemoteAccess.save(settings, "", "", "");
+            } catch (Exception ignored) {
+                // Nothing saved means nothing to remove.
+            }
+            back.run();
+        });
+        panel.action(R.string.setup_guide_back, view -> back.run());
+        panel.show();
+    }
+
     private void showQuickAccess(Runnable back) {
         backAction = back;
         Runnable self = () -> showQuickAccess(back);
