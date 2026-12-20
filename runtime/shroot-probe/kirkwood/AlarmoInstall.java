@@ -29,14 +29,14 @@ final class AlarmoInstall {
         Path marker = component.resolve(MARKER);
         if (Files.exists(component, LinkOption.NOFOLLOW_LINKS)) {
             if (!Files.isRegularFile(marker, LinkOption.NOFOLLOW_LINKS)) return;
-            if (version.equals(Files.readString(marker).trim())) return;
+            if (version.equals(new String(Files.readAllBytes(marker), StandardCharsets.UTF_8).trim())) return;
         }
         Files.createDirectories(custom);
         Path stage = Files.createTempDirectory(custom, ".alarmo-stage-");
         Path old = custom.resolve(".alarmo-old");
         try {
             copy(assets, DOMAIN, stage);
-            Files.writeString(stage.resolve(MARKER), version + "\n");
+            Files.write(stage.resolve(MARKER), (version + "\n").getBytes(StandardCharsets.UTF_8));
             delete(old);
             if (Files.exists(component, LinkOption.NOFOLLOW_LINKS)) Files.move(component, old, StandardCopyOption.ATOMIC_MOVE);
             Files.move(stage, component, StandardCopyOption.ATOMIC_MOVE);
@@ -48,7 +48,11 @@ final class AlarmoInstall {
 
     private static String bundledVersion(AssetManager assets) throws IOException {
         try (InputStream input = assets.open(DOMAIN + "/manifest.json")) {
-            String manifest = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+            // Only Java 8 APIs here: the Streamer's Android runtime lacks some Java 11 ones (see 0.2.27).
+            var bytes = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int count; (count = input.read(buffer)) != -1; ) bytes.write(buffer, 0, count);
+            String manifest = new String(bytes.toByteArray(), StandardCharsets.UTF_8);
             var match = java.util.regex.Pattern.compile("\"version\"\\s*:\\s*\"([0-9A-Za-z.+-]{1,32})\"").matcher(manifest);
             if (!match.find()) throw new IOException("Alarmo manifest has no version");
             return match.group(1);
