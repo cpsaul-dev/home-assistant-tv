@@ -208,6 +208,13 @@ final class PowerCard {
             return setting == Setting.WHITE ? 60 : 1;
         }
 
+        void dimmed(boolean off) {
+            // Still movable: moving it turns the light on at that value.
+            float alpha = off ? 0.45f : 1f;
+            bar.setAlpha(alpha);
+            value.setAlpha(alpha);
+        }
+
         void sent(int chosen) {
             pending = chosen;
             pendingSince = android.os.SystemClock.elapsedRealtime();
@@ -268,6 +275,8 @@ final class PowerCard {
     private boolean busy;
     private int commandGeneration;
     private final Runnable refresh = this::refreshIfVisible;
+    /** Last brightness and white tone seen per light while it was on, kept while the app runs. */
+    private static final java.util.Map<String, Integer> LAST_LEVELS = new java.util.concurrent.ConcurrentHashMap<>();
     /** Quick rereads left after a power change that Home Assistant has not reported yet. */
     private int confirmReads;
 
@@ -498,14 +507,27 @@ final class PowerCard {
         power.setEnabled(available(state));
         power.setText(on ? R.string.power_off : R.string.power_on);
         if (!light) return;
-        brightness.show(kind.dims(), 1, 100, 5, current(Setting.BRIGHTNESS, state),
-                on && attributes.optInt("brightness", -1) >= 0);
+        // Home Assistant drops brightness and tone while a light is off: keep the last values it
+        // reported, dimmed, so the card shows where the light will come back.
+        boolean knownLevel = on && attributes.optInt("brightness", -1) >= 0;
+        if (knownLevel) LAST_LEVELS.put(device.id() + "#b", current(Setting.BRIGHTNESS, state));
+        if (on && attributes.optInt("color_temp_kelvin") > 0) {
+            LAST_LEVELS.put(device.id() + "#w", current(Setting.WHITE, state));
+        }
+        Integer lastLevel = LAST_LEVELS.get(device.id() + "#b");
+        Integer lastTone = LAST_LEVELS.get(device.id() + "#w");
+        brightness.dimmed(!on);
+        white.dimmed(!on);
+        brightness.show(kind.dims(), 1, 100, 5,
+                !on && lastLevel != null ? lastLevel : current(Setting.BRIGHTNESS, state),
+                knownLevel || !on && lastLevel != null);
         boolean whites = kind.whites() && LightKind.validRange(attributes);
         int min = attributes.optInt("min_color_temp_kelvin");
         int max = attributes.optInt("max_color_temp_kelvin");
         // Show the tone even when the bulb is in colour mode, so the slider says where white will land.
-        white.show(whites, min, Math.max(min + 1, max), 100, current(Setting.WHITE, state),
-                on && attributes.optInt("color_temp_kelvin") > 0);
+        white.show(whites, min, Math.max(min + 1, max), 100,
+                !on && lastTone != null ? lastTone : current(Setting.WHITE, state),
+                on && attributes.optInt("color_temp_kelvin") > 0 || !on && lastTone != null);
         var color = controls.get(Setting.HUE);
         color.setVisibility(kind.colors() && Setting.HUE.supported(state, true) ? View.VISIBLE : View.GONE);
         color.setEnabled(available(state));
