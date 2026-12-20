@@ -49,6 +49,51 @@ final class HomeAssistant {
     interface Credential { String access() throws IOException; }
     private final Credential credential;
 
+    /** The full entity list, shared by every connection to the same home in this process. */
+    private static final class SharedStates {
+        JSONArray states;
+        long fetchedAt;
+        /** Fed by the dashboard's live subscription; while it is ready no download is needed. */
+        final LiveStates live = new LiveStates();
+    }
+    private static final java.util.concurrent.ConcurrentHashMap<String, SharedStates> SHARED_STATES =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private SharedStates ownStates = new SharedStates();
+    static java.util.function.LongSupplier statesClock = android.os.SystemClock::elapsedRealtime;
+
+    /** Shares the entity list with other connections opened for the same home (same scope). */
+    HomeAssistant shareStates(String scope) {
+        if (scope != null && !scope.isEmpty()) {
+            // Keep only the current home: a different scope means the user switched server or account.
+            SHARED_STATES.keySet().removeIf(key -> !key.equals(scope));
+            ownStates = SHARED_STATES.computeIfAbsent(scope, key -> new SharedStates());
+        }
+        return this;
+    }
+
+    static void forgetSharedStates() {
+        SHARED_STATES.clear();
+    }
+
+    /**
+     * Returns the entity list, downloading it only if the copy is older than {@code maxAgeMs}.
+     * Callers that ask at the same time share one download. Use it for display only: commands
+     * read the single entity again before acting.
+     */
+    JSONArray states(long maxAgeMs) throws IOException, org.json.JSONException {
+        var shared = ownStates;
+        var current = shared.live.states();
+        if (current != null) return current;
+        synchronized (shared) {
+            long now = statesClock.getAsLong();
+            if (shared.states != null && maxAgeMs > 0 && now - shared.fetchedAt < maxAgeMs) return shared.states;
+            var latest = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+            shared.states = latest;
+            shared.fetchedAt = statesClock.getAsLong();
+            return latest;
+        }
+    }
+
     HomeAssistant(String address, String credential, boolean allowHttp) {
         this(address, fixed(credential), allowHttp);
     }
@@ -501,7 +546,7 @@ final class HomeAssistant {
 
     private Map<String, DeviceBattery> collectBatteries(java.util.Set<String> locallyHidden)
             throws IOException, org.json.JSONException {
-        var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        var states = states(60_000);
         // Visibility is authoritative for alerts, so a failed registry read never sends an alert.
         var registry = refreshRooms();
         var hidden = new java.util.HashSet<>(registry.hidden());
@@ -595,6 +640,11 @@ final class HomeAssistant {
     private JSONArray registryEntities = new JSONArray();
     private JSONArray registryDevices = new JSONArray();
     private long registryNextCheck;
+    /** Set by a registry event; the next snapshot reads the registries again. */
+    private volatile boolean registryChanged;
+    /** With a live subscription registry events tell us about changes; this is only a safety net. */
+    static final long REGISTRY_LIVE_CHECK_MS = 24 * 60 * 60 * 1000L;
+    static final long REGISTRY_POLL_MS = 15_000;
     private volatile RoomRegistry roomRegistry = RoomRegistry.EMPTY;
 
     RoomRegistry roomRegistry() {
@@ -634,14 +684,17 @@ final class HomeAssistant {
             roomRegistry = roomRegistry.withAdditionalHidden(partial.hidden());
             throw failure;
         } finally {
-            registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + registryInterval();
         }
         return roomRegistry;
     }
 
     private synchronized void refreshRegistryIfNeeded() {
-        if (android.os.SystemClock.elapsedRealtime() >= registryNextCheck) {
-            registryNextCheck = android.os.SystemClock.elapsedRealtime() + 15_000;
+        boolean due = android.os.SystemClock.elapsedRealtime() >= registryNextCheck;
+        // A registry event only arrives while the live socket is open; without it, keep polling.
+        if (due || registryChanged || (!live() && registryNextCheck - android.os.SystemClock.elapsedRealtime() > REGISTRY_POLL_MS)) {
+            registryChanged = false;
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + registryInterval();
             try {
                 refreshRooms();
             } catch (IOException | org.json.JSONException ignored) {
@@ -650,9 +703,25 @@ final class HomeAssistant {
         }
     }
 
+    private long registryInterval() {
+        return live() ? REGISTRY_LIVE_CHECK_MS : REGISTRY_POLL_MS;
+    }
+
+    private final java.util.Map<String, java.util.List<String>> kettleEntityIds =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     private synchronized java.util.Map<String, Kettle> kettles(JSONArray states) {
         refreshRegistryIfNeeded();
-        return Kettle.discover(kettleRegistry, states);
+        var found = Kettle.discover(kettleRegistry, states);
+        found.forEach((id, kettle) -> {
+            var entities = new java.util.ArrayList<String>();
+            for (var entity : kettle.entities().values()) {
+                String entityId = entity.optString("entity_id");
+                if (entityId.matches("[a-z0-9_]+\\.[a-z0-9_]+")) entities.add(entityId);
+            }
+            kettleEntityIds.put(id, java.util.List.copyOf(entities));
+        });
+        return found;
     }
 
     private volatile Map<String, RobotVacuum.Details> dashboardRobots = Map.of();
@@ -664,7 +733,7 @@ final class HomeAssistant {
     RobotVacuum.Details robotDetails(String id) throws IOException, org.json.JSONException {
         if (!RobotVacuum.supports(id)) throw new IllegalArgumentException("Invalid vacuum entity");
         if (registryEntities.length() == 0) refreshRegistryIfNeeded();
-        var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        var states = states(10_000);
         var registry = registryEntities;
         return RobotVacuum.details(id, states, RobotVacuum.owners(registry, states, roomRegistry.hidden()), registry);
     }
@@ -786,7 +855,19 @@ final class HomeAssistant {
     }
 
     Kettle readKettle(String id) throws Exception {
-        var states = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        // Poll only this kettle's own entities once they are known, instead of the whole house.
+        var known = kettleEntityIds.get(id);
+        if (known != null && !known.isEmpty()) {
+            try {
+                var subset = new JSONArray();
+                for (String entity : known) subset.put(new JSONObject(request("/api/states/" + entity, null)));
+                Kettle kettle = kettles(subset).get(id);
+                if (kettle != null) return kettle;
+            } catch (IOException | org.json.JSONException changed) {
+                // An entity was renamed or removed: fall back to the full list below.
+            }
+        }
+        var states = states(10_000);
         Kettle kettle = kettles(states).get(id);
         if (kettle == null) throw new IOException("Kettle unavailable");
         return kettle;
@@ -841,7 +922,8 @@ final class HomeAssistant {
     }
 
     HomeSnapshot snapshot() throws Exception {
-        JSONArray values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        // The dashboard always reads fresh; the result is shared with the other screens.
+        JSONArray values = states(0);
         var result = new java.util.ArrayList<Device>();
         var observations = new java.util.HashMap<String, JSONObject>();
         var sensors = new java.util.ArrayList<Sensor>();
@@ -1114,6 +1196,29 @@ final class HomeAssistant {
         return 0;
     }
 
+    /** Subscribes to every entity and to registry changes; see {@link HomeSocket#watchEntities}. */
+    okhttp3.WebSocket watchLive(java.util.function.BooleanSupplier visible, HomeSocket.LiveListener listener)
+            throws IOException, org.json.JSONException {
+        String token = credential.access();
+        if (!validToken(token)) throw new IOException("Invalid access token");
+        if (!visible.getAsBoolean()) return null;
+        var live = ownStates.live;
+        return HomeSocket.watchEntities(server.resolve("/api/websocket").toString(), token, live,
+                new HomeSocket.LiveListener() {
+                    @Override public void ready() { listener.ready(); }
+                    @Override public void changed(java.util.Set<String> entities) { listener.changed(entities); }
+                    @Override public void registryChanged() {
+                        registryChanged = true;
+                        listener.registryChanged();
+                    }
+                    @Override public void disconnected() { listener.disconnected(); }
+                });
+    }
+
+    boolean live() {
+        return ownStates.live.ready();
+    }
+
     okhttp3.WebSocket watchLights(java.util.function.BooleanSupplier visible, Runnable ready, Runnable changed, Runnable disconnected) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
@@ -1199,7 +1304,12 @@ final class HomeAssistant {
     record AutomationEntity(String id, String label, String state, String configId, boolean canOpen) {}
 
     java.util.List<AutomationEntity> automationCatalog() throws IOException, org.json.JSONException {
-        var values = new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
+        return automationCatalog(0);
+    }
+
+    /** Use a positive {@code maxAgeMs} only where a catalog a few seconds old is fine. */
+    java.util.List<AutomationEntity> automationCatalog(long maxAgeMs) throws IOException, org.json.JSONException {
+        var values = states(maxAgeMs);
         var entries = new java.util.ArrayList<AutomationEntity>();
         for (int i = 0; i < values.length(); i++) {
             JSONObject value = values.getJSONObject(i);

@@ -30,9 +30,8 @@ public final class CoreLab extends Service {
             if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
                     && !Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) return;
             var settings = context.getSharedPreferences(SETTINGS, MODE_PRIVATE);
-            boolean bootEnabled = settings.getBoolean(START_ON_BOOT, false);
-            boolean shouldStart = Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
-                    ? settings.getBoolean(KEEP_RUNNING, bootEnabled) : bootEnabled;
+            boolean shouldStart = shouldStartAutomatically(settings,
+                    Intent.ACTION_MY_PACKAGE_REPLACED.equals(action));
             if (!shouldStart) {
                 android.util.Log.i(TAG, "automatic_start_disabled");
                 return;
@@ -54,6 +53,17 @@ public final class CoreLab extends Service {
                 ServerDiagnostics.record(context.getFilesDir(), "android", event);
             }
         }
+    }
+
+    /** On by default so the server comes back after a power cut; an explicit Stop is kept. */
+    static boolean startOnBoot(android.content.SharedPreferences settings) {
+        return settings.getBoolean(START_ON_BOOT, true);
+    }
+
+    static boolean shouldStartAutomatically(android.content.SharedPreferences settings, boolean packageReplaced) {
+        boolean bootEnabled = startOnBoot(settings);
+        return packageReplaced ? settings.getBoolean(KEEP_RUNNING, bootEnabled)
+                : bootEnabled && settings.getBoolean(KEEP_RUNNING, true);
     }
 
     private static volatile long coreStartingUntil;
@@ -191,18 +201,30 @@ public final class CoreLab extends Service {
                 if (stopping) runtime.close();
                 matterWorker = new Thread(() -> {
                     var matterLog = new File(root, "lab-matter.log");
+                    int failures = 0;
                     try {
-                        runtime.start(root, nativeDir, matterLog);
-                    } catch (IOException | org.json.JSONException | RuntimeException | LinkageError error) {
-                        String failure = "matter_start_error=" + error.getClass().getSimpleName();
-                        android.util.Log.w("CasaMatter", failure);
-                        ServerDiagnostics.record(root, "matter", failure);
-                        runtime.close();
+                        // Keep Matter alive: wait for a late network after a power cut and restart after a crash.
+                        while (!stopping && MatterRuntime.available(this, root)) {
+                            long began = android.os.SystemClock.elapsedRealtime();
+                            try {
+                                runtime.start(root, nativeDir, matterLog);
+                            } catch (IOException | org.json.JSONException | RuntimeException | LinkageError error) {
+                                String failure = "matter_start_error=" + error.getClass().getSimpleName();
+                                android.util.Log.w("CasaMatter", failure);
+                                ServerDiagnostics.record(root, "matter", failure);
+                            } finally {
+                                matterStartingUntil = 0;
+                            }
+                            if (stopping) break;
+                            if (android.os.SystemClock.elapsedRealtime() - began >= RetryPolicy.HEALTHY_RUN_MS) failures = 0;
+                            long wait = RetryPolicy.delayMs(++failures, 5_000, RetryPolicy.MATTER_MAX_MS);
+                            ServerDiagnostics.record(root, "matter", "matter_retry=" + failures);
+                            for (long slept = 0; slept < wait && !stopping; slept += 500) Thread.sleep(500);
+                        }
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
-                        runtime.close();
                     } finally {
-                        matterStartingUntil = 0;
+                        runtime.close();
                     }
                 }, "casa-matter-lab");
                 matterWorker.start();
@@ -268,12 +290,8 @@ public final class CoreLab extends Service {
                             "--env","CASA_NTFY=1"));
                 } catch (Exception failure) { ServerDiagnostics.record(root,"ntfy","install_error"); }
             }
-            var resolvers = androidDns(this);
-            for (var address : resolvers) {
-                coreArguments.add("--dns");
-                coreArguments.add(address.getHostAddress());
-            }
-            report(log, "core_android_dns_count=" + resolvers.size());
+            // DNS servers are inserted here before every launch, so a network that came up late is used.
+            int dnsPosition = coreArguments.size();
             if (continuous && CloudflareTokenStore.exists(root)
                     && Arrays.asList(getAssets().list("")).contains(CloudflareRuntime.ASSET)) {
                 coreArguments.addAll(List.of("--env", "CASA_CLOUDFLARE_PROXY=1"));
@@ -290,10 +308,27 @@ public final class CoreLab extends Service {
                     bootstrap, "--config", "/config"));
             int consecutiveFailures = 0;
             var lifecycle = new File(config, ".casa-core-lifecycle").toPath();
+            List<java.net.InetAddress> lastResolvers = List.of();
+            boolean firstLaunch = true;
             while (!stopping) {
                 Files.deleteIfExists(lifecycle);
+                if (continuous && !firstLaunch && lanPending() && new File(config, ".storage/http").isFile()) {
+                    try { applyLanSetting(command, root, config, log); }
+                    catch (IOException | RuntimeException error) { report(log, "lan_reapply_failed"); }
+                }
+                firstLaunch = false;
+                var resolvers = androidDns(this);
+                if (resolvers.isEmpty()) resolvers = lastResolvers;
+                lastResolvers = resolvers;
+                var launchArguments = new java.util.ArrayList<>(coreArguments.subList(0, dnsPosition));
+                for (var address : resolvers) {
+                    launchArguments.add("--dns");
+                    launchArguments.add(address.getHostAddress());
+                }
+                launchArguments.addAll(coreArguments.subList(dnsPosition, coreArguments.size()));
+                report(log, "core_android_dns_count=" + resolvers.size());
                 if (continuous) coreStartingUntil = android.os.SystemClock.elapsedRealtime() + CORE_START_GRACE_MS;
-                var core = run(command, coreArguments, root, log);
+                var core = run(command, launchArguments, root, log);
                 coreProcess = core;
                 if (stopping) {
                     core.destroy();
@@ -314,12 +349,10 @@ public final class CoreLab extends Service {
                     Thread.sleep(1000);
                     continue;
                 }
-                if (++consecutiveFailures > 3) {
-                    report(log, "core_retry_limit");
-                    break;
-                }
+                // Never give up in continuous mode: a fault right after a power cut must not leave Core down.
+                long wait = RetryPolicy.delayMs(++consecutiveFailures, 2_000, RetryPolicy.CORE_MAX_MS);
                 report(log, "core_retry=" + consecutiveFailures);
-                Thread.sleep(1000L << consecutiveFailures);
+                for (long slept = 0; slept < wait && !stopping; slept += 500) Thread.sleep(500);
             }
         } catch (Exception | LinkageError error) {
             try { report(log, "error=" + error.getClass().getSimpleName()); }
@@ -364,6 +397,20 @@ public final class CoreLab extends Service {
                 return new CoreResult(0, healthy, false);
             }
             long now = android.os.SystemClock.elapsedRealtime();
+            if (lastSeen != 0 && now - lanCheckedAt >= 30_000 && now - lanRestartAt >= 3_600_000) {
+                lanCheckedAt = now;
+                if (lanPending()) {
+                    lanRestartAt = now;
+                    // LAN access was requested but started on loopback only; apply it now that the network is back.
+                    report(log, "lan_address_available_restart");
+                    core.destroy();
+                    if (!core.waitFor(CORE_SHUTDOWN_GRACE_MS, TimeUnit.MILLISECONDS)) {
+                        core.destroyForcibly();
+                        if (!core.waitFor(5, TimeUnit.SECONDS)) throw new IOException("Core worker did not stop");
+                    }
+                    return new CoreResult(100, healthy, false);
+                }
+            }
             String phase = corePhase(lifecycle);
             if (!phase.equals(observedPhase)) {
                 if (!phase.isEmpty()) report(log, "core_phase=" + phase);
@@ -509,6 +556,17 @@ public final class CoreLab extends Service {
         return ready;
     }
 
+    private volatile String lanApplied = "";
+    private long lanCheckedAt;
+    private long lanRestartAt = -3_600_000;
+
+    /** True when LAN access is on but Core is not yet listening on the current LAN address. */
+    private boolean lanPending() {
+        if (!getSharedPreferences(SETTINGS, MODE_PRIVATE).getBoolean(LAN_ENABLED, false)) return false;
+        String current = localAddress();
+        return !current.isEmpty() && !current.equals(lanApplied);
+    }
+
     private String localAddress() {
         var connectivity = getSystemService(android.net.ConnectivityManager.class);
         var active = connectivity.getActiveNetwork();
@@ -548,6 +606,8 @@ public final class CoreLab extends Service {
         int result = update.exitValue();
         report(log, "lan_policy_exit=" + result);
         if (result >= 12 && result <= 19) throw new SecurityException("LAN policy rejected configuration");
+        // 11 means onboarding is not finished; do not keep restarting Core for it.
+        if (result == 0 || result == 11) lanApplied = address;
         return result == 0 || result == 11;
     }
 

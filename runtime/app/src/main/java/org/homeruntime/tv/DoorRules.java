@@ -62,7 +62,7 @@ final class DoorRules {
         IO.execute(() -> {
             if (ticket != generation) return;
             try {
-                var entries = new java.util.ArrayList<>(server.automationCatalog());
+                var entries = new java.util.ArrayList<>(server.automationCatalog(30_000));
                 String known = prefs(app).getString("matched", "");
                 entries.sort(java.util.Comparator.comparing(entry -> !known.equals(entry.configId())));
                 String found = "";

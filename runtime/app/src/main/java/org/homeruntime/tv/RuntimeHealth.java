@@ -11,6 +11,44 @@ final class RuntimeHealth {
 
     private RuntimeHealth() {}
 
+    /** A result younger than this is shown as current; an older one is shown while checking again. */
+    static final long FRESH_MS = 60_000;
+
+    /** The last server check, kept so the TV shows it at once instead of "connecting". */
+    record Saved(int status, long at) {
+        static final Saved NONE = new Saved(0, 0);
+
+        boolean known() { return at > 0; }
+
+        /** Fresh only if taken in the last minute; a clock set back also counts as stale. */
+        boolean fresh(long now) { return known() && now >= at && now - at < FRESH_MS; }
+
+        String encode() { return status + ":" + at; }
+
+        static Saved decode(String value) {
+            if (value == null) return NONE;
+            int split = value.indexOf(':');
+            if (split <= 0) return NONE;
+            try {
+                return new Saved(Integer.parseInt(value.substring(0, split)), Long.parseLong(value.substring(split + 1)));
+            } catch (NumberFormatException damaged) {
+                return NONE;
+            }
+        }
+    }
+
+    /** One saved result per kind of check; a result for another server or port is ignored. */
+    static Saved saved(android.content.SharedPreferences settings, String kind, String identity) {
+        String value = settings.getString("health_" + kind, null);
+        if (value == null || !value.endsWith("|" + identity)) return Saved.NONE;
+        return Saved.decode(value.substring(0, value.length() - identity.length() - 1));
+    }
+
+    static void remember(android.content.SharedPreferences settings, String kind, String identity, int status) {
+        settings.edit().putString("health_" + kind,
+                new Saved(status, System.currentTimeMillis()).encode() + "|" + identity).apply();
+    }
+
     static boolean portInUse(int port) {
         try (Socket socket = new Socket()) {
             socket.connect(new InetSocketAddress("127.0.0.1", port), 500);

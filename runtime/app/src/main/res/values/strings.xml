@@ -44,6 +44,7 @@
     <string name="local_server_setup_pending">Home Assistant is running. Complete its initial setup.</string>
     <string name="local_server_unavailable">The local Home Assistant server is not responding.</string>
     <string name="server_unavailable">Home Assistant is not responding.</string>
+    <string name="health_rechecking">%1$s Checking again…</string>
     <string name="home_web_panel">Home Assistant web dashboard</string>
     <string name="device_readonly">%1$s · %2$s (read only)</string>
     <string name="server_app_missing">Open Casa Server on the device where you installed it.</string>

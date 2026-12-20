@@ -79,15 +79,15 @@ async def async_setup(hass, config):
                 result = await broker.push.notify(user, alert)
             except (OSError, ValueError, TimeoutError) as error:
                 raise HomeAssistantError("FCM unavailable") from error
-            if not result.get("sent") or result.get("failed"):
-                raise HomeAssistantError("FCM delivery incomplete")
+            # A phone that is gone must not fail the automation while another phone got the alert.
+            if not result.get("sent"):
+                raise HomeAssistantError("FCM delivery failed")
             return
         results = await asyncio.gather(broker.publish(user,alert), broker.push.notify(user,alert),
                                        return_exceptions=True)
-        sent = results[1]
-        if isinstance(sent, Exception) or sent.get("failed"):
-            raise HomeAssistantError("FCM delivery incomplete")
-        if isinstance(results[0],Exception) and not sent.get("sent"):
+        ntfy_delivered = not isinstance(results[0], Exception)
+        fcm_delivered = not isinstance(results[1], Exception) and bool(results[1].get("sent"))
+        if not ntfy_delivered and not fcm_delivered:
             raise HomeAssistantError("No notification channel available")
 
     async_register_admin_service(hass, DOMAIN, "send", send, schema=vol.Schema({
