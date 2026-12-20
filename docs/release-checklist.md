@@ -911,3 +911,8 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 
 - Con una cerradura o bombilla Matter cuyo firmware está «en curso» sin versión nueva, la pantalla Actualizaciones no la muestra ni dice «Instalando…».
 - Solo aparecen integraciones con versión nueva (por ejemplo HACS). El número del puntito coincide con las filas. Al pulsar «Actualizar» aparece «Instalando…» y desaparece al terminar.
+
+## Hogar 0.4.11 · Opciones del robot en una línea e interfono
+
+- Robot: el botón de opciones dice «Opciones» seguido del resumen, en una sola línea y cortado con «…» si no cabe. En la fila de herramientas del móvil, «Localizar» en vez de «Localizar robot».
+- Interfono: mantener pulsado su mosaico muestra el menú del mosaico (renombrar, favorito…) y ya no abre la pantalla de llamada «Conectando».

@@ -455,6 +455,9 @@ final class RobotPanel {
         showCleaningOptions.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, expand, null);
         showCleaningOptions.setPaddingRelative(dp(HomeVisual.PAGE_INSET), 0, dp(HomeVisual.PAGE_INSET), 0);
         showCleaningOptions.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        showCleaningOptions.setSingleLine(true);
+        showCleaningOptions.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        showCleaningOptions.setContentDescription(activity.getText(R.string.robot_cleaning_options));
         showCleaningOptions.setOnClickListener(view -> openCleaningOptions());
         var optionPlacement = new LinearLayout.LayoutParams(-1, -2);
         optionPlacement.topMargin = dp(HomeVisual.CONTROL_GAP);
@@ -762,7 +765,10 @@ final class RobotPanel {
         dock.setEnabled(ready && !stationBusy && RobotVacuum.Command.DOCK.supported(current) && RobotVacuum.Command.DOCK.available(current));
         locate.setEnabled(ready && RobotVacuum.Command.LOCATE.supported(current));
         iconLabel(dock, activity.getString(R.string.robot_to_base), R.drawable.ic_room_home, 20);
-        iconLabel(locate, activity.getString(R.string.robot_locate), R.drawable.ic_robot_speaker, 20);
+        // In the single row of tools on the phone the short word fits on one line.
+        iconLabel(locate, activity.getString(fullPage ? R.string.robot_locate_short : R.string.robot_locate),
+                R.drawable.ic_robot_speaker, 20);
+        locate.setContentDescription(activity.getString(R.string.robot_locate));
         renderOptionsSummary();
         loadMapPreview();
     }
@@ -792,7 +798,9 @@ final class RobotPanel {
         }
         if (waterSection.getVisibility() == View.VISIBLE && waterValue.getVisibility() == View.VISIBLE
                 && waterValue.getText().length() > 0) parts.add(waterValue.getText());
-        var label = new android.text.SpannableStringBuilder(activity.getText(R.string.robot_cleaning_options));
+        // One line: the short title plus the choices, cut with "…" if they still don't fit.
+        var label = new android.text.SpannableStringBuilder(activity.getText(parts.isEmpty()
+                ? R.string.robot_cleaning_options : R.string.robot_options_short));
         if (!parts.isEmpty()) {
             int start = label.length();
             label.append("  ").append(android.text.TextUtils.join(" · ", parts));
@@ -1036,6 +1044,7 @@ final class RobotPanel {
         button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
         button.setBackground(buttonBackground(false, true));
         button.setOnClickListener(view -> load(() -> connection.controlRobot(device.id(), command, null)));
+        fitOneLine(button);
         var placement = slot();
         if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
         placement.height = -2;
@@ -1049,11 +1058,20 @@ final class RobotPanel {
         control.setBackground(buttonBackground(false, true));
         iconLabel(control, activity.getString(label), icon, 20);
         control.setOnClickListener(view -> openTool(open));
+        fitOneLine(control);
         var placement = slot();
         if (row.getChildCount() != 0) placement.setMarginStart(dp(8));
         placement.height = -2;
         row.addView(control, placement);
         return control;
+    }
+
+    /** Keeps a label with its icon on one line, shrinking the text a little before it would wrap. */
+    private void fitOneLine(TextView view) {
+        view.setSingleLine(true);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(view, 10, 13, 1,
+                android.util.TypedValue.COMPLEX_UNIT_SP);
     }
 
     private void openTool(Consumer<Runnable> open) {

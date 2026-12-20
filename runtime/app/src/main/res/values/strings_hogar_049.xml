@@ -2,4 +2,6 @@
 <resources>
     <string name="robot_progress_area">%1$d m²</string>
     <string name="robot_progress_minutes">%1$d min</string>
+    <string name="robot_options_short">Options</string>
+    <string name="robot_locate_short">Locate</string>
 </resources>
