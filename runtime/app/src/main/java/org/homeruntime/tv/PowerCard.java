@@ -20,7 +20,7 @@ import org.json.JSONObject;
 
 /**
  * The card for lights, outlets and switches. Lights get a brightness slider; white-spectrum lights add a
- * warm-to-cool slider with three presets; colour lights add a colour editor. See {@link LightKind}.
+ * warm-to-cool slider; colour lights add a colour editor. See {@link LightKind}.
  */
 final class PowerCard {
     enum Setting {
@@ -75,7 +75,6 @@ final class PowerCard {
             new Swatch(R.string.power_violet, 275, 100), new Swatch(R.string.power_pink, 320, 70)
     };
     private static final int[] HUES = {0xffff0000, 0xffffff00, 0xff00ff00, 0xff00ffff, 0xff0000ff, 0xffff00ff, 0xffff0000};
-    private static final int[] BRIGHTS = {0xff4a4036, 0xffe6a438, 0xfffff1cf};
     private static final int[] WHITES = {0xffffa94d, 0xffffd8a8, 0xfffff4e8, 0xffe8f0ff, 0xffbfd7ff};
 
     static boolean supports(String id) { return id.matches("(?:light|switch)\\.[a-z0-9_]+"); }
@@ -107,31 +106,32 @@ final class PowerCard {
         int queued = -1;
         private final Runnable commit = this::commit;
 
-        InlineSlider(Setting setting, int label, int[] scale, IntFunction<String> describe) {
+        InlineSlider(Setting setting, int label, int icon, int[] scale, IntFunction<String> describe) {
             this.setting = setting;
             this.describe = describe;
             var visuals = HomeVisual.cream(activity);
+            // One compact block per slider: icon, slider and value, with the same size and weight.
             section = new LinearLayout(activity);
-            section.setOrientation(LinearLayout.VERTICAL);
+            section.setGravity(Gravity.CENTER_VERTICAL);
             int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
-            // Both sliders share one card, brightness first, with the same track and handle.
+            section.setPadding(inset, 0, inset, 0);
+            section.setMinimumHeight(HomeVisual.dp(activity, 64));
+            section.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
             var position = new LinearLayout.LayoutParams(-1, -2);
-            if (lightControls.getChildCount() > 0) position.topMargin = inset;
-            lightControls.addView(section, position);
+            position.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
+            panel.content.addView(section, position);
             section.setVisibility(View.GONE);
-            var heading = new LinearLayout(activity);
-            heading.setGravity(Gravity.CENTER_VERTICAL);
-            section.addView(heading);
-            var title = new TextView(activity);
-            title.setText(label);
-            title.setTextSize(HomeVisual.LABEL_SP);
-            title.setTextColor(visuals.ink);
-            heading.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            var image = new android.widget.ImageView(activity);
+            image.setImageResource(icon);
+            image.setColorFilter(visuals.ink);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            int iconSize = HomeVisual.dp(activity, 22);
+            section.addView(image, new LinearLayout.LayoutParams(iconSize, iconSize));
             value = new TextView(activity);
             value.setTextSize(HomeVisual.LABEL_SP);
             value.setTextColor(visuals.ink);
+            value.setGravity(Gravity.END);
             value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            heading.addView(value);
             bar = new androidx.appcompat.widget.AppCompatSeekBar(activity) {
                 @Override public boolean dispatchTouchEvent(MotionEvent event) {
                     // Keep a sideways drag on the slider even if the finger drifts up or down in the card.
@@ -146,7 +146,8 @@ final class PowerCard {
                     return super.dispatchTouchEvent(event);
                 }
             };
-            visuals.styleScaleSlider(bar, scale, visuals.primary, inset);
+            if (scale == null) visuals.styleSlider(bar, HomeVisual.LIGHT_WARM, visuals.primary, inset);
+            else visuals.styleScaleSlider(bar, scale, visuals.primary, inset);
             bar.setContentDescription(activity.getText(label));
             bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                 @Override public void onStartTrackingTouch(SeekBar seekBar) {
@@ -170,16 +171,12 @@ final class PowerCard {
                     commit.run();
                 }
             });
-            section.addView(bar, new LinearLayout.LayoutParams(-1, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET)));
+            section.addView(bar, new LinearLayout.LayoutParams(0, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET), 1));
+            section.addView(value, new LinearLayout.LayoutParams(HomeVisual.dp(activity, 64), -2));
         }
 
         void show(boolean visible, int min, int max, int step, int current, boolean known) {
             section.setVisibility(visible ? View.VISIBLE : View.GONE);
-            boolean any = false;
-            for (int i = 0; i < lightControls.getChildCount(); i++) {
-                any |= lightControls.getChildAt(i).getVisibility() == View.VISIBLE;
-            }
-            lightControls.setVisibility(any ? View.VISIBLE : View.GONE);
             if (!visible || adjusting) return;
             if (bar.getMin() != min || bar.getMax() != max) {
                 // Widen first so neither bound is clamped by the other.
@@ -256,10 +253,8 @@ final class PowerCard {
     private final TextView message;
     private final EnumMap<Setting, Button> controls = new EnumMap<>(Setting.class);
     private final String model;
-    private LinearLayout lightControls;
     private InlineSlider brightness;
     private InlineSlider white;
-    private LinearLayout presets;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private String paintedState;
     private JSONObject observation;
@@ -331,36 +326,10 @@ final class PowerCard {
         message.setVisibility(View.GONE);
         controls.put(Setting.POWER, panel.compactAction(panel.content, R.string.power_on, view -> choose(Setting.POWER)));
         if (light) {
-            var visuals = HomeVisual.cream(activity);
-            lightControls = new LinearLayout(activity);
-            lightControls.setOrientation(LinearLayout.VERTICAL);
-            int inset = HomeVisual.dp(activity, HomeVisual.SECTION_GAP);
-            lightControls.setPadding(inset, inset, inset, inset);
-            lightControls.setBackground(visuals.shape(visuals.tonal, HomeVisual.SHEET_RADIUS, Color.TRANSPARENT));
-            var cardPosition = new LinearLayout.LayoutParams(-1, -2);
-            cardPosition.topMargin = HomeVisual.dp(activity, HomeVisual.CONTROL_GAP);
-            panel.content.addView(lightControls, cardPosition);
-            lightControls.setVisibility(View.GONE);
-            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, BRIGHTS,
+            brightness = new InlineSlider(Setting.BRIGHTNESS, R.string.power_brightness, R.drawable.ic_weather_sun, null,
                     value -> activity.getString(R.string.power_brightness_percent, value));
-            white = new InlineSlider(Setting.WHITE, R.string.power_white, WHITES,
-                    value -> activity.getString(R.string.light_tone_kelvin,
-                            activity.getString(LightKind.toneLabel(value)), value));
-            presets = new LinearLayout(activity);
-            white.section.addView(presets);
-            for (int kelvin : new int[]{LightKind.WARM_KELVIN, LightKind.NEUTRAL_KELVIN, LightKind.COOL_KELVIN}) {
-                var preset = panel.compactAction(presets, LightKind.toneLabel(kelvin), view -> {
-                    if (observation == null || busy) return;
-                    int target = LightKind.preset(Kettle.attributes(observation), kelvin);
-                    if (target > 0) load(Setting.WHITE, target);
-                });
-                preset.setTag(kelvin);
-                // Small chips under the tone slider, so they do not outweigh the sliders.
-                preset.setTextSize(13);
-                preset.setMinHeight(HomeVisual.dp(activity, 34));
-                preset.setMinimumHeight(HomeVisual.dp(activity, 34));
-                preset.setPadding(HomeVisual.dp(activity, 6), 0, HomeVisual.dp(activity, 6), 0);
-            }
+            white = new InlineSlider(Setting.WHITE, R.string.power_white, R.drawable.ic_sensor_temperature, WHITES,
+                    value -> activity.getString(LightKind.toneLabel(value)));
             for (var setting : new Setting[]{Setting.HUE, Setting.EFFECT}) {
                 var button = panel.compactAction(panel.content, setting.label, view -> choose(setting));
                 button.setVisibility(View.GONE);
@@ -511,16 +480,6 @@ final class PowerCard {
         // Show the tone even when the bulb is in colour mode, so the slider says where white will land.
         white.show(whites, min, Math.max(min + 1, max), 100, current(Setting.WHITE, state),
                 on && attributes.optInt("color_temp_kelvin") > 0);
-        if (whites) {
-            for (int i = 0; i < presets.getChildCount(); i++) {
-                var preset = presets.getChildAt(i);
-                int target = LightKind.preset(attributes, (Integer) preset.getTag());
-                preset.setVisibility(target > 0 ? View.VISIBLE : View.GONE);
-                preset.setEnabled(target > 0 && available(state));
-                preset.setSelected(target > 0 && on && "color_temp".equals(attributes.optString("color_mode"))
-                        && Math.abs(attributes.optInt("color_temp_kelvin") - target) <= 150);
-            }
-        }
         var color = controls.get(Setting.HUE);
         color.setVisibility(kind.colors() && Setting.HUE.supported(state, true) ? View.VISIBLE : View.GONE);
         color.setEnabled(available(state));
