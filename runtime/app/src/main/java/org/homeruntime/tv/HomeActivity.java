@@ -3518,7 +3518,8 @@ public class HomeActivity extends ComponentActivity {
 
     private void holdDashboardTile(View anchor, HomeAssistant.Device device, java.util.List<HomeAssistant.Device> group) {
         // Holding the intercom shows its tile options; it must not start a call ("Conectando").
-        if (device.ring() != null) { showDashboardTileMenu(anchor, device, group); return; }
+        // Holding the intercom opens its own options card once; it never starts a call ("Conectando").
+        if (device.ring() != null) { showIntercomOptions(device); return; }
         if (doorTile(device)) { selectDevice(device); return; }
         if (supportsCardQuickActions(device)) {
             var action = CardQuickAction.read(settings,dashboardScope(),device);
@@ -3884,6 +3885,15 @@ public class HomeActivity extends ComponentActivity {
 
     private String lastOpenedDevice;
     private long lastOpenedAt;
+
+    private void showIntercomOptions(HomeAssistant.Device device) {
+        long now = android.os.SystemClock.uptimeMillis();
+        if (device.id().equals(lastOpenedDevice) && now - lastOpenedAt < 1_200) return;
+        lastOpenedDevice = device.id();
+        lastOpenedAt = now;
+        new RingPanel(this, device).show(this::openCamera,
+                supportsCardQuickActions(device) ? () -> showCardQuickSettings(device, R.string.card_quick_action) : null);
+    }
 
     private void selectDevice(HomeAssistant.Device device) {
         // A held press can reach here more than once (hold, key repeat, release): open one card only.

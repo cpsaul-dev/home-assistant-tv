@@ -916,3 +916,7 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 
 - Robot: el botón de opciones dice «Opciones» seguido del resumen, en una sola línea y cortado con «…» si no cabe. En la fila de herramientas del móvil, «Localizar» en vez de «Localizar robot».
 - Interfono: mantener pulsado su mosaico muestra el menú del mosaico (renombrar, favorito…) y ya no abre la pantalla de llamada «Conectando».
+
+## Hogar 0.4.13 · Interfono al mantener pulsado
+
+- Mantener pulsado el interfono abre una sola vez su tarjeta de opciones (actividad, abrir app Ring, acción rápida). No abre la llamada «Conectando» ni el menú genérico del mosaico.
