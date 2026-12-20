@@ -4280,18 +4280,22 @@ public class HomeActivity extends ComponentActivity {
                 if ("fcm".equals(mode) && !RingWatch.selected(settings).isEmpty() && !RingDelivery.active(settings)) {
                     panel.status().setText(R.string.push_ring_unverified);
                 }
-                panel.status().setText(secure ? R.string.push_help : R.string.push_offline);
-                panel.primaryAction(R.string.push_native,v -> {
+                // Firebase keeps no connection open (no persistent notification), so it is the
+                // recommended route whenever Casa Server offers it.
+                String recommended=configured ? "fcm" : MobileChannel.MODE;
+                panel.status().setText("fcm".equals(mode) ? R.string.push_help_fcm
+                        : secure ? R.string.push_help : R.string.push_offline);
+                pushOption(panel,MobileChannel.MODE,R.string.push_native,mode,recommended,v -> {
                     dialog.dismiss();
                     choosePush(scope,MobileChannel.MODE,"");
                 }).setEnabled(secure);
                 if (MobileChannel.MODE.equals(mode)) panel.status().setText(getString(
                         R.string.push_registered,MobileChannel.name(FirebaseAlerts.device(settings))));
-                if (available || "ntfy".equals(mode)) panel.action(R.string.push_ntfy,v -> {
+                if (available || "ntfy".equals(mode)) pushOption(panel,"ntfy",R.string.push_ntfy,mode,recommended,v -> {
                     dialog.dismiss();
                     choosePush(scope,"ntfy","");
                 }).setEnabled(available);
-                panel.action(R.string.push_fcm,v -> {
+                pushOption(panel,"fcm",R.string.push_fcm,mode,recommended,v -> {
                     dialog.dismiss();
                     choosePush(scope,"fcm",String.valueOf(firebase));
                 }).setEnabled(configured);
@@ -4309,6 +4313,19 @@ public class HomeActivity extends ComponentActivity {
                 panel.showCompactDialog(dialog);
             });
         });
+    }
+
+    /** One delivery route: the active one is highlighted and ticked, otherwise the recommended one. */
+    private Button pushOption(NordicPanel panel,String option,int name,String mode,String recommended,
+                              View.OnClickListener listener) {
+        boolean current=option.equals(mode);
+        boolean highlighted=current || "off".equals(mode) && option.equals(recommended);
+        var button=highlighted ? panel.primaryAction(name,listener) : panel.action(name,listener);
+        String label=getString(name);
+        if (current) label=getString(R.string.push_option_active,label);
+        else if (option.equals(recommended)) label=getString(R.string.push_option_recommended,label);
+        button.setText(label);
+        return button;
     }
 
     private void choosePush(String scope,String mode,String options) {
