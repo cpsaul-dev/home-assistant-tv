@@ -9,4 +9,4 @@ Los secretos de este proyecto viven en Infisical y se inyectan como variables de
   `infisical run --env=dev -- <comando>`
   Ejemplos: `infisical run --env=dev -- ./gradlew :app:assembleRelease` (desde `runtime/`) e `infisical run --env=dev -- ./build-fixture.sh` (desde `runtime/shroot-probe/kirkwood/`).
 - Si hace falta una variable de entorno nueva, documenta **solo su nombre** en `.env.example`, sin valor real, y avisa a Saúl para que la añada en Infisical.
-- `.infisical.json` solo contiene el id del proyecto de Infisical y puede subirse a git.
+- `.infisical.yaml` solo contiene el id del proyecto de Infisical y puede subirse a git.
