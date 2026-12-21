@@ -103,4 +103,16 @@
     <string name="robot_sweeping">Aspirando</string>
     <string name="robot_mopping">Fregando</string>
     <string name="robot_sweeping_and_mopping">Aspirando y fregando</string>
+    <string name="robot_zones">Zonas prohibidas</string>
+    <string name="robot_zones_add">+ Zona</string>
+    <string name="robot_zones_delete">Borrar</string>
+    <string name="robot_zones_save">Guardar</string>
+    <string name="robot_zones_saved">Guardado. El robot evitará estas zonas.</string>
+    <string name="robot_zones_save_error">No se pudo guardar. Inténtalo de nuevo.</string>
+    <string name="robot_zones_unavailable">El mapa de este robot no se puede editar desde Hogar.</string>
+    <string name="robot_zones_hint">Toca una zona. Arrástrala para moverla, usa las esquinas para el tamaño y ○ para girarla.</string>
+    <string name="robot_zones_mode_move">Flechas: mover · OK cambia</string>
+    <string name="robot_zones_mode_size">Flechas: tamaño · OK cambia</string>
+    <string name="robot_zones_mode_turn">Flechas: girar · OK cambia</string>
+    <string name="robot_zones_tv_hint">OK elige una zona.</string>
 </resources>
