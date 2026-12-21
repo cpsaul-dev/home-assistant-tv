@@ -1084,12 +1084,24 @@ final class NordicPanel {
         var window = activity.getWindow();
         window.setBackgroundDrawableResource(android.R.color.transparent);
         window.setDimAmount(0f);
-        window.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        var attributes = window.getAttributes();
-        attributes.x = dp(24);
-        window.setAttributes(attributes);
         int width = activity.getResources().getConfiguration().screenWidthDp;
-        window.setLayout(dp(Math.min(520, width - 48)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        int panelWidth = dp(Math.min(520, width - 48));
+        var attributes = window.getAttributes();
+        // A launcher button that opens this passes its own bounds (Intent.setSourceBounds): drop down right under it.
+        android.graphics.Rect anchor = activity.getIntent() != null ? activity.getIntent().getSourceBounds() : null;
+        if (anchor != null && !anchor.isEmpty()) {
+            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
+            window.setGravity(Gravity.TOP | Gravity.LEFT);
+            attributes.x = Math.max(dp(24), Math.min(anchor.centerX() + dp(48) - panelWidth,
+                    screenWidth - panelWidth - dp(24)));
+            attributes.y = anchor.bottom + dp(12);
+        } else {
+            window.setGravity(Gravity.TOP | Gravity.END);
+            attributes.x = dp(48);
+            attributes.y = dp(76);
+        }
+        window.setAttributes(attributes);
+        window.setLayout(panelWidth, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     /** Long, dark gradients show visible steps on TVs unless they are dithered. */
