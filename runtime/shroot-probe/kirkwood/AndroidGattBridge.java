@@ -155,6 +155,7 @@ final class AndroidGattBridge implements AutoCloseable {
             try { claim.replaced.close(); } catch (IOException ignored) { }
         }
         peer.setSoTimeout(25_000);
+        long opened = SystemClock.elapsedRealtime();
         try (var connection = new Session()) {
             send(output, new JSONObject().put("value", openOneAtATime(connection, address)));
             while (true) {
@@ -172,6 +173,7 @@ final class AndroidGattBridge implements AutoCloseable {
             }
         } finally {
             slots.release(address, peer);
+            Log.i(TAG, "gatt_session_ms=" + (SystemClock.elapsedRealtime() - opened));
         }
     }
 
@@ -227,10 +229,17 @@ final class AndroidGattBridge implements AutoCloseable {
         private BluetoothGatt link;
 
         JSONArray open(BluetoothDevice device) throws IOException, JSONException {
+            long started = SystemClock.elapsedRealtime();
             link = device.connectGatt(context, false, this, BluetoothDevice.TRANSPORT_LE);
             if (link == null) throw new IOException("Bluetooth connection unavailable");
             await();
+            long linked = SystemClock.elapsedRealtime();
+            // A short connection interval makes discovery and each request several times faster;
+            // links are brief (connect, read, disconnect), so the extra radio use does not last.
+            link.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
             begin(link::discoverServices);
+            Log.i(TAG, "gatt_open_ms connect=" + (linked - started)
+                    + " discover=" + (SystemClock.elapsedRealtime() - linked));
             var result = new JSONArray();
             int handle = 0;
             for (var service : link.getServices()) {

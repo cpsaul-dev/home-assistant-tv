@@ -913,7 +913,9 @@ final class NordicPanel {
         } else if (device.ring() != null) {
             detail = activity.getString(R.string.home_device_available);
         } else if (kettle) {
-            detail = KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE));
+            detail = HomeAssistant.KETTLE_NOT_READ.equals(device.state())
+                    ? activity.getString(R.string.kettle_tile_not_read)
+                    : KettlePanel.display(activity, device.kettle().entities().get(Kettle.Control.CURRENT_TEMPERATURE));
         } else if (alarm) {
             detail = AlarmPanel.stateText(activity, device.state(), "");
         } else {

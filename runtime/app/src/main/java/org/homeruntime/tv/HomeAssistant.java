@@ -956,7 +956,10 @@ final class HomeAssistant {
             kettle.entities().values().forEach(entity -> kettleEntities.add(entity.optString("entity_id")));
             if (roomRegistry.hidden().contains(id)) return;
             var water = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
-            result.add(new Device(id, roomRegistry.deviceNames().getOrDefault(kettle.deviceId(), Kettle.attributes(water).optString("friendly_name", id)), water.optString("state"), kettle, false));
+            // The kettle is read only when its card opens, so a failed or missing reading is not "unavailable".
+            String reading = water.optString("state");
+            if ("unavailable".equals(reading) || "unknown".equals(reading)) reading = KETTLE_NOT_READ;
+            result.add(new Device(id, roomRegistry.deviceNames().getOrDefault(kettle.deviceId(), Kettle.attributes(water).optString("friendly_name", id)), reading, kettle, false));
         });
         var kettleSensors = new java.util.HashSet<String>();
         var entities = registryEntities;
@@ -1997,6 +2000,8 @@ final class HomeAssistant {
                 snapshot.cameras().stream().map(camera -> new Camera(camera.id(), camera.label(), false))
                         .collect(java.util.stream.Collectors.toUnmodifiableList()), snapshot.weather());
     }
+
+    static final String KETTLE_NOT_READ = "not_read";
 
     private static Device unavailable(Device device) {
         return device.unavailable() ? device : new Device(device.id(), device.label(), "unavailable",
