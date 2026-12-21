@@ -1080,69 +1080,28 @@ final class NordicPanel {
         content.setPadding(dp(14), dp(12), dp(14), dp(12));
         heading.setTextSize(28);
         scroll.addView(content);
+        activity.setContentView(scroll);
         var window = activity.getWindow();
         window.setBackgroundDrawableResource(android.R.color.transparent);
         window.setDimAmount(0f);
         int width = activity.getResources().getConfiguration().screenWidthDp;
         int panelWidth = dp(Math.min(520, width - 48));
         var attributes = window.getAttributes();
-        // A launcher button that opens this passes its own bounds (Intent.setSourceBounds): drop down under it, with a
-        // small caret centred on the button's icon.
+        // A launcher button that opens this passes its own bounds (Intent.setSourceBounds): drop down right under it.
         android.graphics.Rect anchor = activity.getIntent() != null ? activity.getIntent().getSourceBounds() : null;
         if (anchor != null && !anchor.isEmpty()) {
             int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
             window.setGravity(Gravity.TOP | Gravity.LEFT);
             attributes.x = Math.max(dp(24), Math.min(anchor.centerX() + dp(48) - panelWidth,
                     screenWidth - panelWidth - dp(24)));
-            attributes.y = anchor.bottom + dp(6);
-            var column = new LinearLayout(activity);
-            column.setOrientation(LinearLayout.VERTICAL);
-            var caret = new View(activity);
-            caret.setBackground(new QuickHomeCaret(anchor.centerX() - attributes.x, dp(9), dp(1)));
-            column.addView(caret, new LinearLayout.LayoutParams(-1, dp(10)));
-            var below = new LinearLayout.LayoutParams(-1, -2);
-            below.topMargin = -dp(1);
-            column.addView(scroll, below);
-            activity.setContentView(column);
+            attributes.y = anchor.bottom + dp(12);
         } else {
             window.setGravity(Gravity.TOP | Gravity.END);
             attributes.x = dp(48);
             attributes.y = dp(76);
-            activity.setContentView(scroll);
         }
         window.setAttributes(attributes);
         window.setLayout(panelWidth, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-    }
-
-    /** The quick panel's pointer: a small triangle in the panel's top colour and edge, centred at {@code centerX}. */
-    private static final class QuickHomeCaret extends Drawable {
-        private final android.graphics.Paint fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final android.graphics.Paint edge = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        private final int centerX, half;
-
-        QuickHomeCaret(int centerX, int half, int stroke) {
-            this.centerX = centerX;
-            this.half = half;
-            fill.setColor(0xff2a2a2e);
-            edge.setColor(0x33ffffff);
-            edge.setStyle(android.graphics.Paint.Style.STROKE);
-            edge.setStrokeWidth(stroke);
-        }
-
-        @Override public void draw(android.graphics.Canvas canvas) {
-            var bounds = getBounds();
-            int x = Math.max(bounds.left + half * 3, Math.min(centerX, bounds.right - half * 3));
-            var path = new android.graphics.Path();
-            path.moveTo(x - half, bounds.bottom);
-            path.lineTo(x, bounds.top + 1);
-            path.lineTo(x + half, bounds.bottom);
-            canvas.drawPath(path, fill);
-            canvas.drawPath(path, edge);
-        }
-
-        @Override public void setAlpha(int alpha) { fill.setAlpha(alpha); }
-        @Override public void setColorFilter(android.graphics.ColorFilter filter) { fill.setColorFilter(filter); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Long, dark gradients show visible steps on TVs unless they are dithered. */
