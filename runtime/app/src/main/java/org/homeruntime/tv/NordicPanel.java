@@ -407,6 +407,34 @@ final class NordicPanel {
         return button;
     }
 
+    /** A secondary text link: no fill at rest, a soft pill only while focused. */
+    Button quietAction(int label, View.OnClickListener listener) {
+        Button button = new Button(activity);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setStateListAnimator(null);
+        button.setTextSize(14);
+        button.setGravity(Gravity.CENTER);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(40));
+        button.setMinimumHeight(dp(40));
+        button.setPadding(dp(16), dp(6), dp(16), dp(6));
+        int[][] states = {{android.R.attr.state_focused}, {}};
+        var background = new StateListDrawable();
+        background.addState(states[0], shape(quickHome ? 0x33ffffff : 0x1a23395b));
+        background.addState(states[1], new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        button.setBackground(background);
+        button.setTextColor(new ColorStateList(states, quickHome ? new int[]{Color.WHITE, 0xffa4a4ab}
+                : new int[]{INK, 0xff625a56}));
+        button.setOnClickListener(listener);
+        var placement = new LinearLayout.LayoutParams(-2, -2);
+        placement.gravity = Gravity.START;
+        placement.topMargin = dp(8);
+        content.addView(button, placement);
+        return button;
+    }
+
     Button primaryAction(int label, View.OnClickListener listener) {
         return coloredAction(label, listener, INK_BLUE, 0xff46658b);
     }
@@ -650,10 +678,10 @@ final class NordicPanel {
         solid.setBackgroundColor(translucent);
         shade.addView(solid, new LinearLayout.LayoutParams(roomDrawerWidth, -1));
         var gradient = new View(activity);
-        gradient.setBackground(new GradientDrawable(
+        gradient.setBackground(dithered(new GradientDrawable(
                 fromLeft ? GradientDrawable.Orientation.LEFT_RIGHT : GradientDrawable.Orientation.RIGHT_LEFT,
                 new int[]{translucent, 0x7d101722, 0x73101722, 0x60101722, 0x46101722,
-                        0x2b101722, 0x14101722, 0x05101722, 0x00101722}));
+                        0x2b101722, 0x14101722, 0x05101722, 0x00101722})));
         shade.addView(gradient, new LinearLayout.LayoutParams(roomFadeWidth, -1));
         return shade;
     }
@@ -1064,9 +1092,17 @@ final class NordicPanel {
         window.setLayout(dp(Math.min(520, width - 48)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
+    /** Long, dark gradients show visible steps on TVs unless they are dithered. */
+    @SuppressWarnings("deprecation")
+    private static GradientDrawable dithered(GradientDrawable gradient) {
+        gradient.setDither(true);
+        return gradient;
+    }
+
     private Drawable quickHomeBackground() {
         var background = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0xff2a2a2e, 0xff161618});
+        dithered(background);
         background.setCornerRadius(dp(20));
         background.setStroke(dp(1), 0x33ffffff);
         return background;
@@ -1734,7 +1770,7 @@ final class NordicPanel {
 
     private void show(int landscape, boolean fullPage) {
         updateBackContrast(landscape != 0 && (!centered || fullPage));
-        ScrollView scroll = new ScrollView(activity);
+        ScrollView scroll = new EdgeScrollView(activity);
         scroll.setBackgroundColor(PAPER);
         scroll.setFillViewport(true);
         androidx.core.view.ViewCompat.setOnApplyWindowInsetsListener(scroll, (view, insets) -> {
@@ -1883,6 +1919,44 @@ final class NordicPanel {
                     }
                 }
             });
+        }
+    }
+
+    /**
+     * With the remote, ScrollView only scrolls far enough to show the focused button, so going
+     * back up left the title and the top-corner buttons half hidden. When the focused view fits in
+     * the first (or last) screenful, show the whole top (or bottom) instead.
+     */
+    private static final class EdgeScrollView extends ScrollView {
+        private final android.graphics.Rect focusedArea = new android.graphics.Rect();
+
+        EdgeScrollView(android.content.Context context) {
+            super(context);
+        }
+
+        @Override public void requestChildFocus(View child, View focused) {
+            super.requestChildFocus(child, focused);
+            if (focused == null || isInTouchMode()) return;
+            post(() -> revealEdge(focused));
+        }
+
+        private void revealEdge(View focused) {
+            if (!focused.isAttachedToWindow() || !focused.hasFocus() || getChildCount() == 0) return;
+            focused.getDrawingRect(focusedArea);
+            try {
+                offsetDescendantRectToMyCoords(focused, focusedArea);
+            } catch (IllegalArgumentException notInside) {
+                return;
+            }
+            int viewport = getHeight() - getPaddingTop() - getPaddingBottom();
+            int end = Math.max(0, getChildAt(0).getHeight() - viewport);
+            // Room for the focus ring and the slight zoom of a focused tile.
+            int margin = Math.round(24 * getResources().getDisplayMetrics().density);
+            if (focusedArea.bottom + margin <= viewport) {
+                if (getScrollY() != 0) smoothScrollTo(0, 0);
+            } else if (focusedArea.top - margin >= end && getScrollY() != end) {
+                smoothScrollTo(0, end);
+            }
         }
     }
 
