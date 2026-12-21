@@ -1,0 +1,10 @@
+# Secretos: se inyectan con Infisical (ver CLAUDE.md)
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.pem
+*.key
