@@ -2086,7 +2086,10 @@ final class HomeAssistant {
             RemoteAccess.apply(connection);
             connection.setConnectTimeout(5000);
             boolean lockService = body != null && path.startsWith("/api/services/lock/");
-            connection.setReadTimeout(path.endsWith("/reload") || (body != null && path.startsWith("/api/config/automation/"))
+            // A button press (e.g. the kettle's Refresh) can wait for a whole Bluetooth read.
+            boolean buttonPress = body != null && path.equals("/api/services/button/press");
+            connection.setReadTimeout(path.endsWith("/reload") || buttonPress
+                    || (body != null && path.startsWith("/api/config/automation/"))
                     ? 30000 : lockService ? 15000 : 5000);
             connection.setRequestMethod(method);
             if (path.startsWith("/api/config/config_entries/flow")) {

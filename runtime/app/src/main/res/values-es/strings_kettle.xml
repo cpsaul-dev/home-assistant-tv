@@ -51,7 +51,7 @@
     <string name="kettle_sheet_current_temperature">Temperatura actual</string>
     <string name="kettle_sheet_connected">Conectado</string>
     <string name="kettle_sheet_disconnected">Sin conexión</string>
-    <string name="kettle_sheet_checking">Comprobando conexión…</string>
+    <string name="kettle_sheet_checking">Actualizando…</string>
     <string name="kettle_sheet_heating_mode">Modo de calentamiento</string>
     <string name="kettle_sheet_heating_temperature">Temperatura de calentamiento</string>
     <string name="kettle_use_powdered_milk">Leche en polvo</string>
