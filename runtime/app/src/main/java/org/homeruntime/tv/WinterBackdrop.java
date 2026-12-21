@@ -39,9 +39,62 @@ final class WinterBackdrop extends View {
     }
 
     void setImage(int image) {
-        photo = BitmapFactory.decodeResource(getResources(), image);
+        photo = shaded(getResources(), image);
         invalidate();
     }
+
+    // The photo is darkened once here instead of with drawColor on every frame. Mixing in
+    // 8-bit steps squeezed the sky into a few levels and showed as bands on large TVs, so the
+    // shade is mixed at higher precision and spread with an ordered dither.
+    private static int cachedImage;
+    private static Bitmap cachedPhoto;
+
+    private static synchronized Bitmap shaded(android.content.res.Resources resources, int image) {
+        if (cachedPhoto != null && cachedImage == image) return cachedPhoto;
+        var options = new BitmapFactory.Options();
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        options.inScaled = false;
+        Bitmap source = BitmapFactory.decodeResource(resources, image, options);
+        int width = source.getWidth();
+        int height = source.getHeight();
+        int[] row = new int[width];
+        Bitmap result = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        int alpha = SHADE >>> 24;
+        int keep = 255 - alpha;
+        // Shade colour premultiplied by its alpha, in 1/255 units, times 64 for the dither.
+        int red = ((SHADE >> 16) & 0xff) * alpha * 64;
+        int green = ((SHADE >> 8) & 0xff) * alpha * 64;
+        int blue = (SHADE & 0xff) * alpha * 64;
+        for (int y = 0; y < height; y++) {
+            source.getPixels(row, 0, width, 0, y, width, 1);
+            int matrixRow = (y & 7) * 8;
+            for (int x = 0; x < width; x++) {
+                int pixel = row[x];
+                // Bayer threshold in 1/64 of a level, scaled to the 255 * 64 fixed point.
+                int threshold = BAYER[matrixRow + (x & 7)] * 255;
+                int r = (((pixel >> 16) & 0xff) * keep * 64 + red + threshold) / (255 * 64);
+                int g = (((pixel >> 8) & 0xff) * keep * 64 + green + threshold) / (255 * 64);
+                int b = ((pixel & 0xff) * keep * 64 + blue + threshold) / (255 * 64);
+                row[x] = 0xff000000 | Math.min(r, 255) << 16 | Math.min(g, 255) << 8 | Math.min(b, 255);
+            }
+            result.setPixels(row, 0, width, 0, y, width, 1);
+        }
+        source.recycle();
+        cachedImage = image;
+        cachedPhoto = result;
+        return result;
+    }
+
+    private static final int SHADE = 0x86202b40;
+    private static final int[] BAYER = {
+            0, 32, 8, 40, 2, 34, 10, 42,
+            48, 16, 56, 24, 50, 18, 58, 26,
+            12, 44, 4, 36, 14, 46, 6, 38,
+            60, 28, 52, 20, 62, 30, 54, 22,
+            3, 35, 11, 43, 1, 33, 9, 41,
+            51, 19, 59, 27, 49, 17, 57, 25,
+            15, 47, 7, 39, 13, 45, 5, 37,
+            63, 31, 55, 23, 61, 29, 53, 21};
 
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
@@ -62,7 +115,6 @@ final class WinterBackdrop extends View {
         photoBounds.set(left, top, left + bitmapWidth, top + bitmapHeight);
         paint.setAlpha(255);
         canvas.drawBitmap(photo, null, photoBounds, paint);
-        canvas.drawColor(0x86202b40);
 
         if (effects) {
             paint.setColor(Color.WHITE);

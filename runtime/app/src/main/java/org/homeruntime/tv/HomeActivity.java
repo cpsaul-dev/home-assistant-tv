@@ -183,6 +183,8 @@ public class HomeActivity extends ComponentActivity {
 
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // Some TV boxes give opaque windows a 16-bit surface, which bands the backdrop photos.
+        getWindow().setFormat(android.graphics.PixelFormat.RGBA_8888);
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
                 if (backAction == null) finish();
@@ -912,7 +914,8 @@ public class HomeActivity extends ComponentActivity {
             sceneGrid = quickSection(panel, sceneHeading);
             automationHeading = panel.section(R.string.quick_automations);
             automationGrid = quickSection(panel, automationHeading);
-            panel.action(R.string.setup_open_home, view -> {
+            // A quiet link at the end: the favourites are what this panel is for.
+            panel.quietAction(R.string.setup_open_home, view -> {
                 startActivity(new Intent(this, HomeActivity.class).setAction("org.homeruntime.tv.OPEN_HOME")
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
                 finish();
@@ -1156,6 +1159,18 @@ public class HomeActivity extends ComponentActivity {
         if (phone) steps.add(new GuideStep(devicePanel.settingsGuideAnchor(),R.string.settings_alerts,R.string.guide_mobile));
         if (target != null) steps.add(new GuideStep(target,R.string.home_favorites,R.string.guide_favorites));
         showGuideStep(steps, 0);
+    }
+
+    private static View firstFocusable(View view) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        if (view.isFocusable()) return view;
+        if (view instanceof android.view.ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = firstFocusable(group.getChildAt(i));
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     private View dashboardGuideTile() {
@@ -3681,6 +3696,16 @@ public class HomeActivity extends ComponentActivity {
             if (replacement == null && focusedEntity instanceof String) replacement = sceneGrid.findViewWithTag(focusedEntity);
             if (replacement == null && focusedEntity instanceof String) replacement = automationGrid.findViewWithTag(focusedEntity);
             if (replacement != null) replacement.requestFocus();
+            else if (focusFirstDevice) {
+                // Opening the panel starts on the first favourite, not on «Abrir Hogar».
+                for (View grid : java.util.List.of(sensorGrid, entityGrid, unavailableGrid, sceneGrid, automationGrid)) {
+                    View first = grid.getVisibility() == View.VISIBLE ? firstFocusable(grid) : null;
+                    if (first != null && first.requestFocus()) {
+                        focusFirstDevice = false;
+                        break;
+                    }
+                }
+            }
             return;
         }
         java.util.Set<String> roomMembers = selectedRoom == null ? null : selectedRoom.startsWith("ha:")
