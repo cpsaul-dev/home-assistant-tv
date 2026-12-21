@@ -3794,7 +3794,10 @@ public class HomeActivity extends ComponentActivity {
         int visibility = devices.isEmpty() ? View.GONE : View.VISIBLE;
         unavailableHeading.setVisibility(visibility);
         unavailableGrid.setVisibility(visibility);
-        devicePanel.showEntityTiles(unavailableGrid, devices, device -> { },
+        // The kettle is read only on demand: its card opens anyway and asks it for a fresh reading.
+        devicePanel.showEntityTiles(unavailableGrid, devices, device -> {
+                    if (device.kettle() != null && !dashboardDragMode) selectDevice(device);
+                },
                 isQuickHome() ? null : (anchor, device) -> showDashboardTileMenu(anchor, device, devices),
                 this::reorderDashboardTile, dashboardDragMode);
     }
