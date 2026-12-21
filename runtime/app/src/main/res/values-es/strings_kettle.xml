@@ -63,4 +63,5 @@
     <string name="kettle_sheet_duration">Duración de calor</string>
     <string name="kettle_sheet_continuous">Mantener continuamente</string>
     <string name="kettle_sheet_continuous_unavailable">El mantenimiento continuo no está disponible en este dispositivo</string>
+    <string name="kettle_tile_not_read">Pulsa para actualizar</string>
 </resources>
