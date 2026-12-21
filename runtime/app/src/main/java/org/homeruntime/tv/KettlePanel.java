@@ -42,6 +42,8 @@ final class KettlePanel {
     private boolean responding;
     private Kettle kettle;
     private boolean busy;
+    // Hogar does not poll the kettle over Bluetooth: opening its card asks for one fresh reading.
+    private boolean refreshed;
 
     KettlePanel(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device, Executor worker,
                 BooleanSupplier connected, boolean quickHome) {
@@ -93,6 +95,7 @@ final class KettlePanel {
             sheet.show();
         } else {
             render();
+            message(R.string.kettle_sheet_checking);
             panel.showCompactDialog(dialog);
         }
         load(null, null);
@@ -172,9 +175,17 @@ final class KettlePanel {
         sendingControl = control;
         sendingValue = value;
         var setting = control == null ? null : kettle.entities().get(control);
+        var refresh = control == null && !refreshed ? kettle.entities().get(Kettle.Control.REFRESH) : null;
         worker.execute(() -> {
             boolean sent = false;
             Kettle latest = null;
+            if (refresh != null) {
+                try {
+                    connection.writeKettle(refresh, Kettle.Control.REFRESH, null);
+                } catch (Exception unreachable) {
+                    // The kettle may be off its base: show what Home Assistant last knew.
+                }
+            }
             try {
                 if (control != null) {
                     if (sheet == null) connection.changeKettle(device.id(), control, value);
@@ -189,6 +200,7 @@ final class KettlePanel {
             Kettle observation = latest;
             activity.runOnUiThread(() -> {
                 busy = false;
+                if (control == null) refreshed = true;
                 if (!dialog.isShowing() || activity.isDestroyed()) return;
                 if (sheet != null) {
                     finishSheetRequest(control, accepted, connected.getAsBoolean() ? observation : null);
@@ -295,7 +307,7 @@ final class KettlePanel {
             }
             if (!android.text.TextUtils.equals(button.getText(), caption)) button.setText(caption);
             button.setContentDescription(activity.getString(control.label) + (push ? "" : " · " + value));
-            button.setEnabled(entity != null && !"unavailable".equals(entity.optString("state"))
+            button.setEnabled(refreshed && entity != null && !"unavailable".equals(entity.optString("state"))
                     && (push || control.domain.equals("select") || Kettle.available(entity)));
         });
     }
