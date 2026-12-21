@@ -33,7 +33,8 @@ final class AlarmSettings {
 
     /** What Hogar read from Alarmo for one screen. */
     private record Snapshot(JSONObject config, String areaId, JSONObject modes, JSONObject sensors, JSONObject users,
-                            JSONObject automations, boolean notices, String userId, JSONArray states) {}
+                            JSONObject automations, boolean notices, String userId, JSONArray states,
+                            java.util.Map<String, HomeAssistant.SensorLabel> labels) {}
 
     private final HomeActivity activity;
     private final HomeAssistant connection;
@@ -158,45 +159,49 @@ final class AlarmSettings {
         } catch (Exception unavailable) {
             notices = false;
         }
+        java.util.Map<String, HomeAssistant.SensorLabel> labels;
+        try {
+            labels = connection.sensorLabels();
+        } catch (Exception unavailable) {
+            // Without the registries the list falls back to Home Assistant's own names.
+            labels = java.util.Map.of();
+        }
         return new Snapshot(config, areaId, modes == null ? new JSONObject() : modes, sensors, users, automations,
-                notices && !userId.isEmpty(), userId, connection.allStates());
+                notices && !userId.isEmpty(), userId, connection.allStates(), labels);
     }
 
     // ---- Main page ----------------------------------------------------------------------------
 
     private void render() {
         var panel = page(R.string.alarm_title, back);
-        var modes = panel.settingsCard(R.string.alarm_modes);
+        var modes = card(panel, R.string.alarm_modes);
         for (var mode : List.of(AlarmPanel.Mode.AWAY, AlarmPanel.Mode.HOME, AlarmPanel.Mode.NIGHT, AlarmPanel.Mode.VACATION)) {
             var entry = data.modes().optJSONObject(mode.state);
-            panel.infoRow(modes, activity.getText(mode.label), modeSummary(entry), R.string.alarm_change, false,
-                    view -> showMode(mode));
+            navRow(modes, mode.icon, activity.getText(mode.label), modeSummary(entry), false, view -> showMode(mode));
         }
 
-        var sensors = panel.settingsCard(R.string.alarm_sensors);
+        var sensors = card(panel, R.string.alarm_sensors);
         int watching = data.sensors().length();
         CharSequence count = watching == 0 ? activity.getText(R.string.alarm_sensors_none)
                 : watching == 1 ? activity.getText(R.string.alarm_sensors_one)
                 : activity.getString(R.string.alarm_sensors_count, watching);
-        panel.infoRow(sensors, count, sensorSummary(), R.string.alarm_change, false, view -> showSensors());
+        navRow(sensors, 0, count, sensorSummary(), false, view -> showSensors());
 
-        var codes = panel.settingsCard(R.string.alarm_codes);
+        var codes = card(panel, R.string.alarm_codes);
         boolean anyCode = false;
         for (String id : keys(data.users())) {
             var user = data.users().optJSONObject(id);
             if (user == null) continue;
             if (!user.optString("code").isEmpty()) anyCode = true;
-            panel.infoRow(codes, user.optString("name"), permissions(user), R.string.alarm_change, false,
-                    view -> showPerson(user));
+            navRow(codes, 0, user.optString("name"), permissions(user), false, view -> showPerson(user));
         }
-        panel.infoRow(codes, activity.getText(R.string.alarm_add_person), "", R.string.alarm_add_short, false,
-                view -> showPerson(null));
+        navRow(codes, 0, activity.getText(R.string.alarm_add_person), "", true, view -> showPerson(null));
         boolean hasCode = anyCode;
         configSwitch(panel, codes, R.string.alarm_code_arm, "code_arm_required", hasCode);
         configSwitch(panel, codes, R.string.alarm_code_disarm, "code_disarm_required", hasCode);
 
         if (data.notices()) {
-            var notices = panel.settingsCard(R.string.alarm_notices);
+            var notices = card(panel, R.string.alarm_notices);
             noticeSwitch(panel, notices, R.string.alarm_notice_triggered, NOTICE_TRIGGERED, "triggered",
                     R.string.alarm_notice_triggered_message).setText(R.string.alarm_notice_triggered_detail);
             noticeSwitch(panel, notices, R.string.alarm_notice_failed, NOTICE_FAILED, "failed_to_arm",
@@ -204,6 +209,78 @@ final class AlarmSettings {
         }
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
+    }
+
+    /** A settings card a shade lighter than the sheet, as in the approved design. */
+    private LinearLayout card(NordicPanel panel, int heading) {
+        var card = panel.settingsCard(heading);
+        // Rows draw a hairline above themselves after the first child; an empty first child keeps that true without a heading.
+        if (heading == 0) card.addView(new View(activity), new LinearLayout.LayoutParams(-1, 0));
+        card.setBackground(HomeVisual.shape(AlarmLook.CARD, HomeVisual.dp(activity, HomeVisual.TILE_RADIUS)));
+        return card;
+    }
+
+    /** A whole-row link: optional icon, title, detail and a chevron (or + to add). */
+    private void navRow(LinearLayout card, int icon, CharSequence label, CharSequence detailText, boolean add,
+                        View.OnClickListener listener) {
+        var visual = HomeVisual.cream(activity);
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(HomeVisual.dp(activity, 56));
+        row.setPadding(0, HomeVisual.dp(activity, 6), HomeVisual.dp(activity, 4), HomeVisual.dp(activity, 6));
+        if (icon != 0) {
+            int size = HomeVisual.dp(activity, 24);
+            var placement = new LinearLayout.LayoutParams(size, size);
+            placement.setMarginEnd(HomeVisual.dp(activity, 14));
+            row.addView(AlarmLook.rowIcon(activity, icon), placement);
+        }
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        var title = new TextView(activity);
+        title.setText(label);
+        title.setTextSize(16);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        if (detailText != null && detailText.length() > 0) {
+            var detail = new TextView(activity);
+            detail.setText(detailText);
+            detail.setTextSize(13);
+            detail.setTextColor(visual.muted);
+            text.addView(detail);
+        }
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        var end = new TextView(activity);
+        end.setText(add ? "+" : "\u203A");
+        end.setTextSize(add ? 22 : 24);
+        end.setTextColor(visual.muted);
+        end.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(end, new LinearLayout.LayoutParams(-2, -2));
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setBackground(focusable());
+        row.setContentDescription(detailText == null || detailText.length() == 0 ? label : label + ", " + detailText);
+        row.setOnClickListener(listener);
+        divider(card);
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    /** Touch ripple and a remote-focus outline for whole rows. */
+    private android.graphics.drawable.Drawable focusable() {
+        var states = new android.graphics.drawable.StateListDrawable();
+        var focused = HomeVisual.shape(AlarmLook.KEY, HomeVisual.dp(activity, 12));
+        states.addState(new int[]{android.R.attr.state_focused}, focused);
+        states.addState(new int[0], new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22262832), states,
+                HomeVisual.shape(android.graphics.Color.WHITE, HomeVisual.dp(activity, 12)));
+    }
+
+    private void divider(LinearLayout card) {
+        // The first child is the card's heading (or an empty spacer); rows after another row get a hairline.
+        if (card.getChildCount() > 1) {
+            var line = new View(activity);
+            line.setBackgroundColor(HomeVisual.cream(activity).border);
+            card.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, HomeVisual.dp(activity, 1) / 2)));
+        }
     }
 
     private CharSequence modeSummary(JSONObject mode) {
@@ -306,7 +383,7 @@ final class AlarmSettings {
         int[] exit = {current == null ? 60 : current.optInt("exit_time", 0)};
         int[] entry = {current == null ? 30 : current.optInt("entry_time", 0)};
         int[] ringing = {current == null ? 180 : current.optInt("trigger_time", 180)};
-        var card = panel.settingsCard(0);
+        var card = card(panel, 0);
         panel.switchRow(card, R.string.alarm_use_mode, enabled[0], (toggle, checked) -> enabled[0] = checked);
         stepper(panel, card, R.string.alarm_exit_time, DELAYS, exit);
         stepper(panel, card, R.string.alarm_entry_time, DELAYS, entry);
@@ -377,7 +454,7 @@ final class AlarmSettings {
         button.setMinimumWidth(0);
         button.setMinHeight(0);
         button.setMinimumHeight(0);
-        button.setBackground(visual.shape(visual.tonal, HomeVisual.PILL_RADIUS, android.graphics.Color.TRANSPARENT));
+        AlarmLook.key(button, HomeVisual.PILL_RADIUS);
         button.setContentDescription(activity.getString(action) + " · " + activity.getString(label));
         button.setOnClickListener(listener);
         int size = HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET - 4);
@@ -404,98 +481,169 @@ final class AlarmSettings {
 
     private void showSensors() {
         var panel = page(R.string.alarm_sensors, this::show);
-        var candidates = new ArrayList<Candidate>();
+        var candidates = candidates();
+        var watching = candidates.stream().filter(c -> data.sensors().has(c.id())).collect(java.util.stream.Collectors.toList());
+        var unused = candidates.stream().filter(c -> !data.sensors().has(c.id())).collect(java.util.stream.Collectors.toList());
+        if (candidates.isEmpty()) panel.status().setText(R.string.alarm_no_candidates);
+        if (!watching.isEmpty()) {
+            var card = card(panel, 0);
+            for (var sensor : watching) sensorRow(card, sensor, true);
+        }
+        if (!unused.isEmpty()) {
+            var card = card(panel, R.string.alarm_unused);
+            for (var sensor : unused) sensorRow(card, sensor, false);
+        }
+        panel.action(R.string.setup_guide_back, view -> show());
+        panel.show();
+    }
+
+    /**
+     * Sensors that can guard the home, named after their device. Settings, diagnostics and hidden
+     * entities (such as a smoke detector's link alarm) are left out unless Alarmo already uses them.
+     */
+    private List<Candidate> candidates() {
+        var found = new ArrayList<String[]>();
         for (int i = 0; i < data.states().length(); i++) {
             var state = data.states().optJSONObject(i);
             if (state == null) continue;
             String id = state.optString("entity_id");
             var attributes = state.optJSONObject("attributes");
             String deviceClass = attributes == null ? "" : attributes.optString("device_class");
-            if (!id.startsWith("binary_sensor.") || (!CANDIDATE_CLASSES.contains(deviceClass) && !data.sensors().has(id))) continue;
-            String name = attributes == null ? id : attributes.optString("friendly_name", id);
-            candidates.add(new Candidate(id, name, deviceClass));
+            boolean configured = data.sensors().has(id);
+            if (!id.startsWith("binary_sensor.") || (!CANDIDATE_CLASSES.contains(deviceClass) && !configured)) continue;
+            var label = data.labels().get(id);
+            if (label != null && label.secondary() && !configured) continue;
+            String friendly = attributes == null ? id : attributes.optString("friendly_name", id);
+            found.add(new String[]{id, deviceClass, friendly, label == null ? "" : label.device(), label == null ? "" : label.own()});
         }
-        candidates.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
-        var watching = candidates.stream().filter(c -> data.sensors().has(c.id())).collect(java.util.stream.Collectors.toList());
-        var unused = candidates.stream().filter(c -> !data.sensors().has(c.id())).collect(java.util.stream.Collectors.toList());
-        if (candidates.isEmpty()) panel.status().setText(R.string.alarm_no_candidates);
-        if (!watching.isEmpty()) {
-            var card = panel.settingsCard(R.string.alarm_watching);
-            for (var sensor : watching) sensorRow(panel, card, sensor, true);
+        var perDevice = new java.util.HashMap<String, Integer>();
+        for (var entry : found) if (!entry[3].isBlank()) perDevice.merge(entry[3], 1, Integer::sum);
+        var result = new ArrayList<Candidate>();
+        for (var entry : found) {
+            result.add(new Candidate(entry[0], sensorName(entry[3], entry[4], entry[2],
+                    perDevice.getOrDefault(entry[3], 0) > 1), entry[1]));
         }
-        if (!unused.isEmpty()) {
-            var card = panel.settingsCard(R.string.alarm_unused);
-            for (var sensor : unused) sensorRow(panel, card, sensor, false);
-        }
-        panel.action(R.string.setup_guide_back, view -> show());
-        panel.show();
+        result.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+        return result;
     }
 
-    private void sensorRow(NordicPanel panel, LinearLayout card, Candidate sensor, boolean on) {
-        var config = data.sensors().optJSONObject(sensor.id());
-        var detail = panel.switchRow(card, sensor.name(), on, (toggle, checked) -> save(toggle, () -> {
+    /**
+     * The device's name, which people chose; the sensor's own name only tells apart two sensors of
+     * the same device. Falls back to Home Assistant's full name when the device is unknown.
+     */
+    static String sensorName(String device, String own, String friendly, boolean shared) {
+        if (device == null || device.isBlank()) return friendly;
+        if (!shared) return device;
+        String part = own == null ? "" : own.trim();
+        if (part.isEmpty() && friendly != null && friendly.startsWith(device)) part = friendly.substring(device.length()).trim();
+        return part.isEmpty() || part.equalsIgnoreCase(device) ? device : device + " · " + part;
+    }
+
+    private static int sensorIcon(String type, String deviceClass) {
+        return switch (type.isEmpty() ? deviceClass : type) {
+            case "door", "window", "opening", "garage_door" -> R.drawable.ic_alarm_door;
+            case "motion", "occupancy", "presence" -> R.drawable.ic_motion;
+            case "moisture" -> R.drawable.ic_sensor_humidity;
+            case "environmental", "smoke", "gas", "carbon_monoxide", "safety" -> R.drawable.ic_home_smoke;
+            default -> R.drawable.ic_shield;
+        };
+    }
+
+    private void sensorRow(LinearLayout card, Candidate sensor, boolean on) {
+        var visual = HomeVisual.cream(activity);
+        var config = on ? data.sensors().optJSONObject(sensor.id()) : null;
+        var row = new LinearLayout(activity);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(HomeVisual.dp(activity, 56));
+        row.setPadding(0, HomeVisual.dp(activity, 8), 0, HomeVisual.dp(activity, 8));
+        String deviceClass = sensor.deviceClass();
+        String type = config == null ? "" : config.optBoolean("always_on") ? "environmental" : config.optString("type");
+        int size = HomeVisual.dp(activity, 24);
+        var iconPlacement = new LinearLayout.LayoutParams(size, size);
+        iconPlacement.setMarginEnd(HomeVisual.dp(activity, 14));
+        row.addView(AlarmLook.rowIcon(activity, sensorIcon(type, deviceClass)), iconPlacement);
+        var text = new LinearLayout(activity);
+        text.setOrientation(LinearLayout.VERTICAL);
+        var title = new TextView(activity);
+        title.setText(sensor.name());
+        title.setTextSize(16);
+        title.setTextColor(visual.ink);
+        text.addView(title);
+        if (config != null) {
+            var detail = new TextView(activity);
+            detail.setText(kindText(config));
+            detail.setTextSize(13);
+            detail.setTextColor(visual.muted);
+            text.addView(detail);
+        }
+        row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+        var theme = new android.view.ContextThemeWrapper(activity, com.google.android.material.R.style.Theme_Material3_Light_NoActionBar);
+        var toggle = new com.google.android.material.materialswitch.MaterialSwitch(theme);
+        toggle.setChecked(on);
+        toggle.setContentDescription(sensor.name());
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        toggle.setThumbTintList(new android.content.res.ColorStateList(states, new int[]{visual.onPrimary, visual.muted}));
+        toggle.setTrackTintList(new android.content.res.ColorStateList(states, new int[]{visual.primary, AlarmLook.KEY}));
+        toggle.setOnCheckedChangeListener((button, checked) -> save(button, () -> {
             var body = checked ? defaults(sensor) : new JSONObject().put("remove", true);
             return connection.saveAlarmo("sensors", body.put("entity_id", sensor.id()));
         }, () -> refresh(this::showSensors)));
-        if (!on || config == null) return;
-        detail.setText(kindText(config));
-        if (config.optBoolean("always_on")) return;
-        var chips = new LinearLayout(activity);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
+        var togglePlacement = new LinearLayout.LayoutParams(-2, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET));
+        togglePlacement.setMarginStart(HomeVisual.dp(activity, 8));
+        row.addView(toggle, togglePlacement);
+        divider(card);
+        card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        if (config != null && !config.optBoolean("always_on")) {
+            // Below the whole row, across the card's width, so the four modes fit on one line.
+            var chips = new AlarmLook.Flow(activity);
+            chips.setPadding(0, 0, 0, HomeVisual.dp(activity, 10));
+            modeChips(chips, sensor, config);
+            card.addView(chips, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+
+    private void modeChips(AlarmLook.Flow chips, Candidate sensor, JSONObject config) {
         var modes = config.optJSONArray("modes");
-        var scroll = new android.widget.HorizontalScrollView(activity);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.addView(chips);
-        var placement = new LinearLayout.LayoutParams(-1, -2);
-        placement.bottomMargin = HomeVisual.dp(activity, 10);
-        card.addView(scroll, placement);
         for (var mode : List.of(AlarmPanel.Mode.AWAY, AlarmPanel.Mode.HOME, AlarmPanel.Mode.NIGHT, AlarmPanel.Mode.VACATION)) {
             boolean selected = contains(modes, mode.state);
             var chip = chip(chips, mode.label, selected);
             chip.setOnClickListener(view -> save(chip, () -> {
-                var next = new JSONArray();
-                for (var other : AlarmPanel.Mode.values()) {
-                    boolean keep = other == mode ? !selected : contains(modes, other.state);
-                    if (keep) next.put(other.state);
-                }
-                var body = new JSONObject().put("entity_id", sensor.id()).put("modes", next);
+                var body = new JSONObject().put("entity_id", sensor.id()).put("modes", toggled(modes, mode, selected));
                 var groups = config.optJSONArray("groups");
                 if (groups != null) body.put("groups", groups);
                 return connection.saveAlarmo("sensors", body);
             }, () -> {
-                try {
-                    var next = new JSONArray();
-                    for (var other : AlarmPanel.Mode.values()) {
-                        boolean keep = other == mode ? !selected : contains(modes, other.state);
-                        if (keep) next.put(other.state);
-                    }
-                    config.put("modes", next);
-                } catch (JSONException ignored) {
-                    // Shown again from the server below.
-                }
+                config.put("modes", toggled(modes, mode, selected));
                 showSensors();
             }));
         }
     }
 
-    private Button chip(LinearLayout row, int label, boolean selected) {
-        var visual = HomeVisual.cream(activity);
+    private static JSONArray toggled(JSONArray modes, AlarmPanel.Mode mode, boolean selected) {
+        var next = new JSONArray();
+        for (var other : AlarmPanel.Mode.values()) {
+            boolean keep = other == mode ? !selected : contains(modes, other.state);
+            if (keep) next.put(other.state);
+        }
+        return next;
+    }
+
+    private Button chip(android.view.ViewGroup row, int label, boolean selected) {
         var chip = new Button(activity);
         chip.setText(label);
         chip.setAllCaps(false);
         chip.setTextSize(13);
         chip.setMinWidth(0);
         chip.setMinimumWidth(0);
-        chip.setMinHeight(HomeVisual.dp(activity, HomeVisual.SECONDARY_PILL_HEIGHT));
-        chip.setMinimumHeight(HomeVisual.dp(activity, HomeVisual.SECONDARY_PILL_HEIGHT));
-        chip.setPadding(HomeVisual.dp(activity, 12), 0, HomeVisual.dp(activity, 12), 0);
-        chip.setTextColor(selected ? visual.onPrimary : visual.ink);
-        chip.setBackground(visual.shape(selected ? visual.primary : visual.tonal, HomeVisual.PILL_RADIUS,
-                android.graphics.Color.TRANSPARENT));
+        chip.setMinHeight(0);
+        chip.setMinimumHeight(0);
+        chip.setStateListAnimator(null);
+        chip.setPadding(HomeVisual.dp(activity, 10), 0, HomeVisual.dp(activity, 10), 0);
+        if (selected) AlarmLook.selected(chip, HomeVisual.PILL_RADIUS);
+        else AlarmLook.key(chip, HomeVisual.PILL_RADIUS);
         chip.setSelected(selected);
-        var placement = new LinearLayout.LayoutParams(-2, HomeVisual.dp(activity, HomeVisual.SECONDARY_PILL_HEIGHT));
-        if (row.getChildCount() > 0) placement.setMarginStart(HomeVisual.dp(activity, 6));
-        row.addView(chip, placement);
+        chip.setContentDescription(activity.getString(label));
+        row.addView(chip, new android.view.ViewGroup.LayoutParams(-2, HomeVisual.dp(activity, HomeVisual.SECONDARY_PILL_HEIGHT)));
         return chip;
     }
 
@@ -550,14 +698,21 @@ final class AlarmSettings {
         var panel = page(R.string.alarm_codes, this::show);
         if (!adding) panel.heading.setText(activity.getString(R.string.alarm_person_code_of, user.optString("name")));
         else panel.heading.setText(R.string.alarm_add_person);
-        var name = field(panel, R.string.alarm_person_name, false);
+        var form = card(panel, 0);
+        var name = field(panel, form, R.string.alarm_person_name, false);
         if (!adding) name.setText(user.optString("name"));
         EditText old = null;
-        if (!adding && !user.optString("code").isEmpty()) old = field(panel, R.string.alarm_person_old_code, true);
-        var code = field(panel, R.string.alarm_person_code, true);
-        if (!adding) code.setHint(activity.getString(R.string.alarm_person_code) + " · "
-                + activity.getString(R.string.alarm_person_code_hint));
-        var card = panel.settingsCard(0);
+        if (!adding && !user.optString("code").isEmpty()) old = field(panel, form, R.string.alarm_person_old_code, true);
+        var code = field(panel, form, R.string.alarm_person_code, true);
+        if (!adding) {
+            var hint = new TextView(activity);
+            hint.setText(R.string.alarm_person_code_hint);
+            hint.setTextSize(13);
+            hint.setTextColor(HomeVisual.MUTED);
+            hint.setPadding(HomeVisual.dp(activity, 4), 0, 0, HomeVisual.dp(activity, 4));
+            form.addView(hint);
+        }
+        var card = card(panel, 0);
         boolean[] arm = {adding || user.optBoolean("can_arm")};
         boolean[] disarm = {adding || user.optBoolean("can_disarm")};
         panel.switchRow(card, R.string.alarm_can_arm, arm[0], (toggle, checked) -> arm[0] = checked);
@@ -586,7 +741,7 @@ final class AlarmSettings {
         panel.show();
     }
 
-    private EditText field(NordicPanel panel, int label, boolean secret) {
+    private EditText field(NordicPanel panel, LinearLayout card, int label, boolean secret) {
         var input = new EditText(activity);
         input.setSingleLine(true);
         input.setHint(label);
@@ -599,6 +754,9 @@ final class AlarmSettings {
             input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         }
         panel.formInput(input);
+        // The panel styles the field; it then lives in the card with the others.
+        ((android.view.ViewGroup) input.getParent()).removeView(input);
+        card.addView(input, new LinearLayout.LayoutParams(-1, -2));
         return input;
     }
 

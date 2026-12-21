@@ -80,8 +80,7 @@ final class AlarmPanel {
     private final boolean quick;
     private final Dialog dialog;
     private final NordicPanel panel;
-    private final TextView status;
-    private final TextView detail;
+    private final LinearLayout header;
     private final LinearLayout body;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = () -> load(false);
@@ -95,6 +94,10 @@ final class AlarmPanel {
     private boolean alarmo;
     private double remaining;
     private long remainingAt;
+    /** The card opens once its first state is drawn, so it never appears half built. */
+    private boolean opened;
+    private boolean closed;
+    private final Runnable openAnyway = this::open;
     private final java.util.Map<String, String> names = new java.util.concurrent.ConcurrentHashMap<>();
 
     AlarmPanel(HomeActivity activity, HomeAssistant connection, HomeAssistant.Device device, Executor worker,
@@ -109,24 +112,37 @@ final class AlarmPanel {
         this.settings = settings;
         dialog = new CardReturn(activity, device.id());
         panel = new NordicPanel(activity, R.string.alarm_title, true, quick);
-        if (!device.label().isBlank()) panel.heading.setText(device.label());
-        status = panel.compactStatus(R.drawable.ic_shield);
-        status.setTextSize(19);
-        detail = panel.status();
-        detail.setTextSize(14);
+        // The status card names the state; the sheet needs no title of its own.
+        panel.heading.setVisibility(View.GONE);
+        header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.VERTICAL);
+        panel.content.addView(header, new LinearLayout.LayoutParams(-1, -2));
         body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.VERTICAL);
         panel.content.addView(body);
-        dialog.setOnDismissListener(ignored -> handler.removeCallbacks(poll));
+        dialog.setOnDismissListener(ignored -> {
+            closed = true;
+            handler.removeCallbacks(poll);
+            handler.removeCallbacks(openAnyway);
+        });
         dialog.setOnKeyListener((ignored, key, event) -> typed(key, event));
     }
 
     void show() {
-        status.setText(stateText(activity, device.state(), ""));
-        detail.setVisibility(View.GONE);
-        footer();
-        panel.showCompactDialog(dialog);
         load(true);
+        // On a slow connection open with what the dashboard already knows instead of waiting.
+        handler.postDelayed(openAnyway, 1200);
+    }
+
+    private void open() {
+        handler.removeCallbacks(openAnyway);
+        if (opened || closed || activity.isDestroyed()) return;
+        opened = true;
+        if (entity == null && header.getChildCount() == 0) {
+            statusHeader(R.drawable.ic_shield, stateText(activity, device.state(), ""), "", false);
+            footer();
+        }
+        panel.showCompactDialog(dialog);
     }
 
     private boolean live() {
@@ -153,14 +169,17 @@ final class AlarmPanel {
             double seconds = left;
             boolean alarmoPanel = isAlarmo;
             activity.runOnUiThread(() -> {
-                if (!dialog.isShowing() || activity.isDestroyed()) return;
+                if (closed || activity.isDestroyed()) return;
                 alarmo = alarmoPanel;
                 if (read == null) {
                     if (entity == null) {
-                        status.setText(R.string.alarm_error);
+                        header.removeAllViews();
                         body.removeAllViews();
+                        statusHeader(R.drawable.ic_shield, activity.getString(R.string.alarm_error), "", false);
                         panel.compactAction(body, R.string.retry_connection, view -> load(true));
+                        footer();
                         panel.resizeCompactDialog(dialog);
+                        open();
                     }
                     handler.postDelayed(poll, 5000);
                     return;
@@ -172,9 +191,16 @@ final class AlarmPanel {
                 if (!before.equals(read.optString("state")) && !before.isEmpty()) {
                     code.setLength(0);
                     openSensors = List.of();
+                    // Arming failed at the end of the exit delay. Alarmo keeps these sensors on the
+                    // disarmed state for good, so they are only shown when this card saw it happen.
+                    var attributes = read.optJSONObject("attributes");
+                    var open = attributes == null ? null : attributes.optJSONObject("open_sensors");
+                    if (before.equals("arming") && read.optString("state").equals("disarmed") && open != null
+                            && open.length() > 0) openSensors = names(open);
                     refresh.run();
                 }
                 render();
+                open();
                 String state = read.optString("state");
                 handler.postDelayed(poll, state.equals("arming") || state.equals("pending") || state.equals("triggered") ? 1000 : 5000);
             });
@@ -190,37 +216,26 @@ final class AlarmPanel {
         if ("null".equals(armMode)) armMode = "";
         boolean unavailable = state.equals("unavailable") || state.equals("unknown");
         String text = unavailable ? activity.getString(R.string.home_tile_unavailable) : stateText(activity, state, armMode);
-        String countdown = "";
-        if ((state.equals("arming") || state.equals("pending")) && remaining > 0) {
-            double left = remaining - (android.os.SystemClock.elapsedRealtime() - remainingAt) / 1000.0;
-            int whole = (int) Math.max(0, Math.ceil(left));
-            countdown = String.format(java.util.Locale.ROOT, "%d:%02d", whole / 60, whole % 60);
-        }
-        NordicPanel.updateText(status, countdown.isEmpty() ? text : text + " · " + countdown);
-        int icon = state.equals("triggered") || state.equals("pending") ? R.drawable.ic_alarm_alert
-                : active(state) ? R.drawable.ic_alarm_armed : R.drawable.ic_shield;
-        status.setCompoundDrawablesRelative(state.equals("triggered") && !quick ? tinted(icon, ALARM_RED) : icon(icon),
-                null, null, null);
-        status.setTextColor(state.equals("triggered") && !quick ? ALARM_RED : quick ? Color.WHITE : HomeVisual.INK);
+        boolean counting = state.equals("arming") || state.equals("pending");
+        boolean needsCode = !attributes.isNull("code_format") && !attributes.optString("code_format").isEmpty();
 
-        String hint = "";
-        if (state.equals("arming")) hint = activity.getString(R.string.alarm_arming_hint);
-        else if (state.equals("pending")) hint = activity.getString(R.string.alarm_pending_hint);
-        else if (state.equals("triggered")) hint = sensorNames(attributes.optJSONObject("open_sensors"));
-        else if (state.equals("disarmed") && message == null && openSensors.isEmpty()
-                && (attributes.optJSONObject("open_sensors") == null || attributes.optJSONObject("open_sensors").length() == 0))
-            hint = activity.getString(R.string.alarm_ready);
-        if (message != null) hint = message;
-        detail.setText(hint);
-        detail.setVisibility(hint.isEmpty() ? View.GONE : View.VISIBLE);
-
+        header.removeAllViews();
         body.removeAllViews();
+        if (counting) {
+            countdownHeader(state, text, attributes);
+        } else if (state.equals("triggered")) {
+            triggeredHeader(attributes);
+        } else {
+            String hint = message != null ? message
+                    : state.equals("disarmed") && openSensors.isEmpty() ? activity.getString(R.string.alarm_ready) : "";
+            int icon = active(state) ? R.drawable.ic_alarm_armed : R.drawable.ic_shield;
+            statusHeader(icon, text, hint, active(state));
+        }
         if (unavailable) {
             footer();
             panel.resizeCompactDialog(dialog);
             return;
         }
-        boolean needsCode = !attributes.isNull("code_format") && !attributes.optString("code_format").isEmpty();
         if (state.equals("disarmed")) {
             int features = attributes.optInt("supported_features");
             var modes = new ArrayList<Mode>();
@@ -229,32 +244,174 @@ final class AlarmPanel {
                 text(body, R.string.alarm_no_modes);
             } else {
                 if (selected == null || !modes.contains(selected)) selected = modes.get(0);
-                // Alarmo keeps the open sensors when arming failed, also at the end of the exit delay.
-                var open = attributes.optJSONObject("open_sensors");
-                if (openSensors.isEmpty() && open != null && open.length() > 0) openSensors = names(open);
-                modeGrid(modes);
-                if (needsCode) keypad();
+                var modeCard = section(R.string.alarm_activate);
+                modeGrid(modeCard, modes);
+                LinearLayout actions = modeCard;
+                if (needsCode) actions = keypad();
                 if (!openSensors.isEmpty()) {
                     failure(!needsCode || code.length() > 0);
                 } else {
-                    Button arm = panel.compactAction(body, 0, view -> command(selected, false));
-                    arm.setText(activity.getString(R.string.alarm_arm_mode, activity.getString(selected.label)));
+                    Button arm = panel.compactAction(actions, 0, view -> command(selected, false));
+                    arm.setText(withIcon(R.drawable.ic_alarm_armed,
+                            activity.getString(R.string.alarm_arm_mode, activity.getString(selected.label))));
                     if (!quick) panel.stylePrimary(arm);
                     arm.setGravity(Gravity.CENTER);
                     arm.setEnabled(!needsCode || code.length() > 0);
                 }
             }
         } else {
-            if (needsCode) keypad();
-            Button disarm = panel.compactAction(body, state.equals("arming") ? R.string.alarm_cancel : R.string.alarm_disarm,
+            LinearLayout actions = counting && !needsCode && header.getChildCount() > 0
+                    ? (LinearLayout) header.getChildAt(0) : body;
+            if (needsCode) actions = keypad();
+            Button disarm = panel.compactAction(actions, state.equals("arming") ? R.string.alarm_cancel : R.string.alarm_disarm,
                     view -> command(null, false));
             disarm.setGravity(Gravity.CENTER);
             if (state.equals("triggered") || state.equals("pending")) danger(disarm);
+            else if (state.equals("arming") && !quick) AlarmLook.key(disarm, HomeVisual.PILL_RADIUS);
             else if (!quick) panel.stylePrimary(disarm);
             disarm.setEnabled(!needsCode || code.length() > 0);
         }
         footer();
         panel.resizeCompactDialog(dialog);
+    }
+
+    private int ink() {
+        return quick ? Color.WHITE : HomeVisual.INK;
+    }
+
+    private int muted() {
+        return quick ? 0xccffffff : HomeVisual.MUTED;
+    }
+
+    private LinearLayout card() {
+        var card = AlarmLook.card(activity, quick);
+        var placement = new LinearLayout.LayoutParams(-1, -2);
+        placement.topMargin = HomeVisual.dp(activity, 10);
+        (header.getChildCount() == 0 && body.getChildCount() == 0 ? header : body).addView(card, placement);
+        return card;
+    }
+
+    private LinearLayout section(int label) {
+        var card = card();
+        card.addView(AlarmLook.label(activity, activity.getText(label), quick, false));
+        return card;
+    }
+
+    /** Icon in a circle, the state and one line under it, as in the approved card. */
+    private void statusHeader(int icon, CharSequence title, CharSequence hint, boolean armed) {
+        var card = card();
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        int fill = quick ? 0x33ffffff : armed ? HomeVisual.NAVY : AlarmLook.KEY;
+        int tint = quick || armed ? Color.WHITE : HomeVisual.INK;
+        int size = HomeVisual.dp(activity, 56);
+        card.addView(AlarmLook.badge(activity, icon, fill, tint, 56), new LinearLayout.LayoutParams(size, size));
+        var texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        var name = new TextView(activity);
+        name.setText(title);
+        name.setTextSize(20);
+        name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        name.setTextColor(ink());
+        texts.addView(name);
+        if (hint != null && hint.length() > 0) {
+            var line = new TextView(activity);
+            line.setText(hint);
+            line.setTextSize(14);
+            line.setTextColor(message != null && hint.equals(message) ? (quick ? Color.WHITE : ALARM_RED) : muted());
+            texts.addView(line);
+        }
+        texts.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        var placement = new LinearLayout.LayoutParams(0, -2, 1);
+        placement.setMarginStart(HomeVisual.dp(activity, 14));
+        card.addView(texts, placement);
+    }
+
+    /** Exit or entry delay: a ring with the time left, the state and what to do. */
+    private void countdownHeader(String state, String title, JSONObject attributes) {
+        var card = card();
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        double left = Math.max(0, remaining - (android.os.SystemClock.elapsedRealtime() - remainingAt) / 1000.0);
+        int whole = (int) Math.ceil(left);
+        int total = Math.max(attributes.optInt("delay", 0), whole);
+        boolean entry = state.equals("pending");
+        var ring = new AlarmLook.Ring(activity, quick, entry ? ALARM_RED : quick ? Color.WHITE : HomeVisual.NAVY);
+        ring.set(total == 0 ? 0 : (float) (left / total),
+                remaining > 0 ? String.format(java.util.Locale.ROOT, "%d:%02d", whole / 60, whole % 60) : "");
+        int size = HomeVisual.dp(activity, 120);
+        var ringPlacement = new LinearLayout.LayoutParams(size, size);
+        ringPlacement.topMargin = HomeVisual.dp(activity, 4);
+        card.addView(ring, ringPlacement);
+        var name = new TextView(activity);
+        name.setText(title);
+        name.setTextSize(20);
+        name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        name.setTextColor(ink());
+        name.setGravity(Gravity.CENTER);
+        name.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        var namePlacement = new LinearLayout.LayoutParams(-2, -2);
+        namePlacement.topMargin = HomeVisual.dp(activity, 10);
+        card.addView(name, namePlacement);
+        var hint = new TextView(activity);
+        hint.setText(message != null ? message
+                : activity.getString(entry ? R.string.alarm_pending_hint : R.string.alarm_arming_hint));
+        hint.setTextSize(14);
+        hint.setTextColor(muted());
+        hint.setGravity(Gravity.CENTER);
+        card.addView(hint);
+    }
+
+    /** Red card: the alarm is sounding, which sensors set it off and when. */
+    private void triggeredHeader(JSONObject attributes) {
+        var card = card();
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(HomeVisual.shape(ALARM_RED, HomeVisual.dp(activity, HomeVisual.TILE_RADIUS)));
+        int size = HomeVisual.dp(activity, 56);
+        card.addView(AlarmLook.badge(activity, R.drawable.ic_alarm_alert, 0x33ffffff, Color.WHITE, 56),
+                new LinearLayout.LayoutParams(size, size));
+        var texts = new LinearLayout(activity);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        var name = new TextView(activity);
+        name.setText(R.string.alarm_triggered);
+        name.setTextSize(20);
+        name.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        name.setTextColor(Color.WHITE);
+        texts.addView(name);
+        var parts = new ArrayList<String>();
+        String sensors = sensorNames(attributes.optJSONObject("open_sensors"));
+        if (!sensors.isEmpty()) parts.add(sensors);
+        String time = clock(entity.optString("last_changed"));
+        if (!time.isEmpty()) parts.add(time);
+        if (message != null) parts.add(message);
+        if (!parts.isEmpty()) {
+            var line = new TextView(activity);
+            line.setText(String.join(" · ", parts));
+            line.setTextSize(14);
+            line.setTextColor(0xe6ffffff);
+            texts.addView(line);
+        }
+        texts.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        var placement = new LinearLayout.LayoutParams(0, -2, 1);
+        placement.setMarginStart(HomeVisual.dp(activity, 14));
+        card.addView(texts, placement);
+    }
+
+    private String clock(String iso) {
+        try {
+            var at = java.time.OffsetDateTime.parse(iso).atZoneSameInstant(java.time.ZoneId.systemDefault());
+            return android.text.format.DateFormat.getTimeFormat(activity).format(java.util.Date.from(at.toInstant()));
+        } catch (RuntimeException unreadable) {
+            return "";
+        }
+    }
+
+    /** Button text with a small line icon before it, centred like the text. */
+    private CharSequence withIcon(int resource, String text) {
+        var result = new android.text.SpannableStringBuilder("  " + text);
+        result.setSpan(new android.text.style.ImageSpan(AlarmLook.icon(activity, resource, Color.WHITE, 20),
+                android.text.style.DynamicDrawableSpan.ALIGN_CENTER), 0, 1, 0);
+        return result;
     }
 
     private void footer() {
@@ -274,13 +431,13 @@ final class AlarmPanel {
         }
     }
 
-    private void modeGrid(List<Mode> modes) {
+    private void modeGrid(LinearLayout parent, List<Mode> modes) {
         int columns = modes.size() == 3 ? 3 : 2;
         for (int first = 0; first < modes.size(); first += columns) {
             var row = new NordicPanel.EqualHeightRow(activity);
             var placement = new LinearLayout.LayoutParams(-1, -2);
-            placement.topMargin = HomeVisual.dp(activity, 6);
-            body.addView(row, placement);
+            placement.topMargin = HomeVisual.dp(activity, first == 0 ? 2 : 8);
+            parent.addView(row, placement);
             for (int i = first; i < Math.min(modes.size(), first + columns); i++) {
                 Mode mode = modes.get(i);
                 Button button = panel.compactAction(row, mode.label, view -> {
@@ -291,11 +448,14 @@ final class AlarmPanel {
                 });
                 panel.presetIcon(button, mode.icon);
                 button.setGravity(Gravity.CENTER);
-                button.setMinHeight(HomeVisual.dp(activity, 64));
+                button.setMinHeight(HomeVisual.dp(activity, 72));
                 button.setSelected(mode == selected);
-                if (mode == selected && !quick) panel.stylePrimary(button);
-                if (mode == selected) androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(button,
-                        ColorStateList.valueOf(quick ? HomeVisual.INK : Color.WHITE));
+                if (!quick) {
+                    if (mode == selected) AlarmLook.selected(button, 16);
+                    else AlarmLook.key(button, 16);
+                }
+                androidx.core.widget.TextViewCompat.setCompoundDrawableTintList(button, ColorStateList.valueOf(
+                        mode == selected ? (quick ? HomeVisual.INK : Color.WHITE) : quick ? Color.WHITE : HomeVisual.INK));
             }
             if (modes.size() - first < columns) {
                 var spacer = new LinearLayout.LayoutParams(0, 0, 1f);
@@ -305,27 +465,43 @@ final class AlarmPanel {
         }
     }
 
-    private void keypad() {
-        var dots = new TextView(activity);
-        StringBuilder shown = new StringBuilder();
-        for (int i = 0; i < code.length(); i++) shown.append(i == 0 ? "" : " ").append('\u25CF');
-        dots.setText(code.length() == 0 ? activity.getString(R.string.alarm_code) : shown);
-        dots.setTextSize(code.length() == 0 ? 14 : 20);
-        dots.setTextColor(quick ? Color.WHITE : HomeVisual.MUTED);
+    /** Code card: dots for the digits typed and a 3 × 4 pad. Returns the card for the action under it. */
+    private LinearLayout keypad() {
+        var card = card();
+        card.addView(AlarmLook.label(activity, activity.getText(R.string.alarm_code), quick, true),
+                new LinearLayout.LayoutParams(-1, -2));
+        var dots = new LinearLayout(activity);
         dots.setGravity(Gravity.CENTER);
-        dots.setPadding(0, HomeVisual.dp(activity, 12), 0, HomeVisual.dp(activity, 2));
         dots.setContentDescription(activity.getString(R.string.alarm_code));
-        body.addView(dots, new LinearLayout.LayoutParams(-1, -2));
+        int shown = Math.max(4, code.length());
+        int size = HomeVisual.dp(activity, 12);
+        for (int i = 0; i < shown; i++) {
+            var dot = new View(activity);
+            var fill = new GradientDrawable();
+            fill.setShape(GradientDrawable.OVAL);
+            int color = quick ? Color.WHITE : HomeVisual.NAVY;
+            if (i < code.length()) fill.setColor(color);
+            else fill.setStroke(HomeVisual.dp(activity, 2), quick ? 0x99ffffff : 0xff8a8f9c);
+            dot.setBackground(fill);
+            var placement = new LinearLayout.LayoutParams(size, size);
+            placement.setMargins(HomeVisual.dp(activity, 6), 0, HomeVisual.dp(activity, 6), 0);
+            dots.addView(dot, placement);
+        }
+        var dotsPlacement = new LinearLayout.LayoutParams(-1, -2);
+        dotsPlacement.topMargin = HomeVisual.dp(activity, 6);
+        dotsPlacement.bottomMargin = HomeVisual.dp(activity, 6);
+        card.addView(dots, dotsPlacement);
         String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<"};
         for (int first = 0; first < keys.length; first += 3) {
             var row = new NordicPanel.EqualHeightRow(activity);
             var placement = new LinearLayout.LayoutParams(-1, -2);
             placement.topMargin = HomeVisual.dp(activity, 6);
-            body.addView(row, placement);
+            card.addView(row, placement);
             for (int i = first; i < first + 3; i++) {
                 String key = keys[i];
                 Button button = panel.compactAction(row, 0, view -> press(key));
                 button.setGravity(Gravity.CENTER);
+                if (!quick) AlarmLook.key(button, 12);
                 if (key.equals("<")) {
                     // An image in the text keeps the icon centred like the digits.
                     var glyph = new android.text.SpannableString(" ");
@@ -341,6 +517,7 @@ final class AlarmPanel {
                 }
             }
         }
+        return card;
     }
 
     private void press(String key) {
@@ -373,22 +550,23 @@ final class AlarmPanel {
         warning.setText(activity.getString(R.string.alarm_failed) + "\n"
                 + activity.getString(R.string.alarm_failed_open, String.join(", ", openSensors)));
         warning.setTextSize(14);
-        warning.setTextColor(0xff6b4a10);
-        warning.setBackground(HomeVisual.shape(0xfffdf2df, HomeVisual.dp(activity, HomeVisual.TILE_RADIUS)));
+        warning.setTextColor(AlarmLook.WARNING_TEXT);
+        warning.setBackground(HomeVisual.shape(AlarmLook.WARNING_SURFACE, HomeVisual.dp(activity, HomeVisual.TILE_RADIUS)));
         int pad = HomeVisual.dp(activity, 12);
         warning.setPadding(pad, pad, pad, pad);
-        warning.setCompoundDrawablesRelative(tinted(R.drawable.ic_alarm_alert, 0xff6b4a10), null, null, null);
+        warning.setCompoundDrawablesRelative(tinted(R.drawable.ic_alarm_alert, AlarmLook.WARNING_TEXT), null, null, null);
         warning.setCompoundDrawablePadding(HomeVisual.dp(activity, 10));
         warning.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         var placement = new LinearLayout.LayoutParams(-1, -2);
-        placement.topMargin = HomeVisual.dp(activity, 6);
+        placement.topMargin = HomeVisual.dp(activity, 10);
         body.addView(warning, placement);
         var row = new LinearLayout(activity);
         var rowPlacement = new LinearLayout.LayoutParams(-1, -2);
-        rowPlacement.topMargin = HomeVisual.dp(activity, 6);
+        rowPlacement.topMargin = HomeVisual.dp(activity, 4);
         body.addView(row, rowPlacement);
         Button retry = panel.compactAction(row, R.string.alarm_retry, view -> command(selected, false));
         retry.setGravity(Gravity.CENTER);
+        if (!quick && alarmo) AlarmLook.key(retry, HomeVisual.PILL_RADIUS);
         retry.setEnabled(ready);
         if (alarmo) {
             Button force = panel.compactAction(row, R.string.alarm_force, view -> command(selected, true));
@@ -418,11 +596,13 @@ final class AlarmPanel {
             } catch (Exception error) {
                 failed = true;
             }
-            boolean ok = changed;
+            // A refused arm still changes the entity (its open sensors), so judge by the state it is in now.
+            String now = after == null ? "" : after.optString("state");
+            boolean ok = changed && (mode == null ? now.equals("disarmed") : !now.equals("disarmed"));
             boolean error = failed;
             JSONObject latest = after;
             activity.runOnUiThread(() -> {
-                if (!dialog.isShowing() || activity.isDestroyed()) return;
+                if (closed || activity.isDestroyed()) return;
                 busy = false;
                 code.setLength(0);
                 openSensors = List.of();

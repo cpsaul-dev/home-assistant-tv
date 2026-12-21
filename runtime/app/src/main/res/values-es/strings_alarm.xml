@@ -18,6 +18,7 @@
     <string name="alarm_code">Código</string>
     <string name="alarm_delete_digit">Borrar</string>
     <string name="alarm_arm_mode">Activar · %1$s</string>
+    <string name="alarm_activate">Activar</string>
     <string name="alarm_disarm">Desactivar</string>
     <string name="alarm_cancel">Cancelar</string>
     <string name="alarm_no_modes">No hay modos activados</string>

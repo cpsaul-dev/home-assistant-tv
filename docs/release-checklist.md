@@ -959,6 +959,15 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Con la TV, el foco sobre una tarjeta encendida sigue viéndose con su color de foco.
 - Reiniciar Casa Server (o Home Assistant) con Hogar abierto: las tarjetas no desaparecen; pasan a «No disponible» mientras el servidor no responde o arranca, y cada una vuelve a su estado en cuanto su integración carga. Lo mismo con las cámaras.
 
+## Hogar 0.4.19 · Alarma como en la propuesta aprobada
+
+- Ficha: tarjeta de estado con icono en círculo («Desactivada · Lista para activar»), modos en una tarjeta «Activar», teclado en una tarjeta «Código» con el botón dentro, cuenta atrás en anillo al salir y al entrar, tarjeta roja «Alarma disparada» con sensor y hora. La ficha se abre ya completa (no aparecen los botones después); con una conexión lenta se abre a los 1,2 s con el estado conocido.
+- «No se pudo activar» solo aparece tras un intento fallido visto en la ficha; ya no se queda para siempre por los sensores que Alarmo guarda del último fallo. Corregido además que un intento rechazado se diera por bueno cuando cambiaba el sensor abierto.
+- Ajustes de la alarma: filas enteras con icono y flecha (o +) en lugar de un botón «Cambiar»/«Añadir» por fila; tarjetas un tono más claras que la hoja.
+- Sensores: nombre del dispositivo (no el nombre largo de Home Assistant; si un dispositivo tiene dos sensores se añade el del sensor), icono por tipo, sin entidades de configuración, diagnóstico u ocultas (salvo que Alarmo ya las use), y los modos en chips que pasan a otra línea si no caben.
+- Persona: campos en una tarjeta y «Déjalo vacío para no cambiarlo» debajo, sin cortarse.
+- Probado en la nube (21-12-2026) con Robolectric contra Home Assistant 2026.2 + Alarmo 1.10.20 (capturas en la carpeta del proyecto). Sin probar aún en un móvil ni en la TV reales.
+
 ## Casa Server 0.2.29 · Home Assistant ya no se cuelga, avisos sin ntfy aparte
 
 - Cuelgue de 0.2.28: con informes activados en la compilación, Home Assistant dejaba de responder unos segundos después de `core_phase=running`. Causa: el reporter (`casa_reports.py`) leía `state.json` dentro del bucle de eventos mientras tenía su cerrojo cogido; el aviso de llamada bloqueante de Home Assistant volvía a entrar en el reporter y se quedaba esperando ese mismo cerrojo. Probar: arrancar y comprobar durante 10 minutos que Home Assistant sigue respondiendo (Hogar y la interfaz web), y que en `home-assistant.log` aparece como mucho un aviso de llamada bloqueante, sin que el registro se corte después.

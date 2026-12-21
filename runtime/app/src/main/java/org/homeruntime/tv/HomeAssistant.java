@@ -1386,6 +1386,37 @@ final class HomeAssistant {
         return new JSONArray(request("/api/states", null, 4 * 1024 * 1024));
     }
 
+    /**
+     * How the alarm lists a sensor: its device's name, the entity's own name within that device, and whether it
+     * is a setting, diagnostic or hidden entity that belongs to a device without being its main sensor.
+     */
+    record SensorLabel(String device, String own, boolean secondary) {}
+
+    java.util.Map<String, SensorLabel> sensorLabels() throws IOException, org.json.JSONException {
+        var entities = registryList("config/entity_registry/list");
+        var devices = registryList("config/device_registry/list");
+        var deviceNames = new java.util.HashMap<String, String>();
+        for (int i = 0; i < devices.length(); i++) {
+            var device = devices.optJSONObject(i);
+            if (device == null) continue;
+            String name = RoomRegistry.value(device, "name_by_user");
+            if (name.isBlank()) name = RoomRegistry.value(device, "name");
+            deviceNames.put(RoomRegistry.value(device, "id"), name);
+        }
+        var labels = new java.util.HashMap<String, SensorLabel>();
+        for (int i = 0; i < entities.length(); i++) {
+            var entity = entities.optJSONObject(i);
+            if (entity == null) continue;
+            String own = RoomRegistry.value(entity, "name");
+            if (own.isBlank()) own = RoomRegistry.value(entity, "original_name");
+            boolean secondary = !entity.isNull("entity_category") || !entity.isNull("hidden_by")
+                    || !entity.isNull("disabled_by");
+            labels.put(RoomRegistry.value(entity, "entity_id"), new SensorLabel(
+                    deviceNames.getOrDefault(RoomRegistry.value(entity, "device_id"), ""), own, secondary));
+        }
+        return labels;
+    }
+
     static boolean isLock(String entityId) {
         return entityId != null && entityId.matches("lock\\.[a-z0-9_]+");
     }

@@ -65,4 +65,14 @@ public class AlarmTest {
         assertEquals("environmental", smoke.getString("type"));
         assertTrue(smoke.getBoolean("always_on"));
     }
+
+    @Test public void sensorsAreNamedAfterTheirDevice() {
+        String raw = "Sensor de puertas y ventanas Magnet Sensor Contact State";
+        assertEquals("Sensor de puertas y ventanas",
+                AlarmSettings.sensorName("Sensor de puertas y ventanas", "Magnet Sensor Contact State", raw, false));
+        assertEquals("Sensor de puertas y ventanas · Magnet Sensor Contact State",
+                AlarmSettings.sensorName("Sensor de puertas y ventanas", "Magnet Sensor Contact State", raw, true));
+        assertEquals("Puerta · Apertura", AlarmSettings.sensorName("Puerta", "", "Puerta Apertura", true));
+        assertEquals("Puerta terraza", AlarmSettings.sensorName("", "", "Puerta terraza", false));
+    }
 }
