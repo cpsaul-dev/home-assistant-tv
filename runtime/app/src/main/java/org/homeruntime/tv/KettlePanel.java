@@ -221,6 +221,7 @@ final class KettlePanel {
                 } else if (status.getVisibility() == View.VISIBLE
                         && !status.getText().toString().equals(activity.getString(R.string.kettle_write_error))) {
                     status.setVisibility(android.view.View.GONE);
+                    renderTelemetry();
                     panel.resizeCompactDialog(dialog);
                 }
                 panel.resizeCompactDialog(dialog);
@@ -256,8 +257,9 @@ final class KettlePanel {
                 }
             }
         } else {
+            // The badge turns to "Sin conexión": a second line saying the same would repeat it.
             responding = false;
-            sheet.message(R.string.kettle_read_error);
+            sheet.message(0);
         }
         sendingControl = null;
         sendingValue = null;
@@ -278,13 +280,26 @@ final class KettlePanel {
     private void message(int message) {
         NordicPanel.updateText(status, activity.getText(message));
         status.setVisibility(android.view.View.VISIBLE);
+        renderTelemetry();
         panel.resizeCompactDialog(dialog);
     }
 
-    private void render() {
-        NordicPanel.updateText(temperature, display(activity, kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE)));
+    /** One status line only: what the kettle is doing, or "Sin conexión" when no message says it already. */
+    private void renderTelemetry() {
         var action = kettle.entities().get(Kettle.Control.ACTION);
-        NordicPanel.updateText(telemetry, display(activity, action));
+        boolean known = action != null && Kettle.available(action);
+        String text = known ? display(activity, action)
+                : refreshed && status.getVisibility() != View.VISIBLE
+                ? activity.getString(R.string.kettle_sheet_disconnected) : "";
+        NordicPanel.updateText(telemetry, text);
+        telemetry.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    private void render() {
+        var reading = kettle.entities().get(Kettle.Control.CURRENT_TEMPERATURE);
+        NordicPanel.updateText(temperature, reading != null && Kettle.available(reading)
+                ? display(activity, reading) : "—");
+        renderTelemetry();
         buttons.forEach((control, button) -> {
             var entity = kettle.entities().get(control);
             String label = activity.getString(labels.get(control));
@@ -297,9 +312,10 @@ final class KettlePanel {
                     default -> value;
                 };
             }
-            String text = entity == null || push ? label : value + "\n" + label;
+            boolean known = entity != null && Kettle.available(entity);
+            String text = !known || push ? label : value + "\n" + label;
             var caption = new android.text.SpannableString(text);
-            if (!push && entity != null) {
+            if (!push && known) {
                 caption.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
                         0, value.length(), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 caption.setSpan(new android.text.style.RelativeSizeSpan(0.82f), value.length() + 1,
