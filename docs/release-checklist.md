@@ -993,3 +993,11 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Códigos › **Desactivar con huella** (Android 11 o más, huella fuerte, solo si se pide código para desactivar): se escribe el código una vez y se guarda cifrado con una clave del Keystore que solo abre la huella (se invalida si se añade o quita una huella). Solo en ese móvil; apagarlo borra el código guardado.
 - Ficha activada con huella guardada: aparece sola la huella de Android; «Usar código» deja el teclado. Si el código guardado ya no vale, se borra y la ficha pide volver a activarlo en Ajustes. En la TV y el panel rápido no se ofrece.
 - Probado en la nube (21-12-2026) con Robolectric contra Home Assistant 2026.2 + Alarmo 1.10.20 (pantallas; el cifrado y la huella reales no se pueden probar sin un móvil). Sin probar aún en un móvil real.
+
+## Hogar 0.4.27 · Ventilar con temporizador y alarma
+
+- Ajustes › Recordatorios para ventilar: una fila por época con su hora y sus minutos sugeridos (invierno 13:00 · 5 min, primavera 10:30 · 10 min, verano 7:30 · 15 min, otoño 11:30 · 10 min; hemisferio sur desplazado). Tocar una época deja cambiar hora y minutos; «Usar la sugerida» vuelve a la propuesta. Una hora diaria elegida en versiones anteriores se conserva en todas las épocas.
+- El aviso trae «Empezar · N min» (minutos de la época) y «Más tarde» (repite en 30 min). Empezar deja una notificación fija con cuenta atrás (+2 min, Terminar), visible con la pantalla bloqueada.
+- Al acabar, «Cierra las ventanas» en un canal propio con sonido de alarma y vibración que se repite hasta pulsar Hecho, +2 min o descartarla. Ajustes también tiene «Empezar ahora».
+- Si Android no permite alarmas exactas (Android 12+), Ajustes ofrece permitirlas; sin ese permiso la alarma puede llegar algo tarde.
+- Compilado en la nube y 176 pruebas unitarias en verde (21-12-2026). Sin probar aún en un móvil real.

@@ -5278,10 +5278,41 @@ public class HomeActivity extends ComponentActivity {
         var status = panel.status();
         status.setText(R.string.ventilation_description);
         boolean enabled = VentilationReminders.enabled(this);
-        var time = VentilationReminders.dailyTime(this);
-        var timeControl = panel.action(R.string.ventilation_seasonal_time,
-                view -> showVentilationTime(() -> showVentilation(back)));
-        if (time != null) timeControl.setText(getString(R.string.ventilation_fixed_time, formatVentilationTime(time)));
+        var current = VentilationReminders.season(this);
+        for (var season : VentilationReminders.Season.values()) {
+            var row = panel.action(R.string.ventilation_reminders,
+                    view -> showVentilationSeason(season, () -> showVentilation(back)));
+            row.setText(getString(VentilationReminders.isSuggested(this, season)
+                            ? R.string.ventilation_season_row_suggested : R.string.ventilation_season_row,
+                    getString(season.label), formatVentilationTime(VentilationReminders.time(this, season)),
+                    VentilationReminders.minutes(this, season)));
+            if (season == current) row.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        }
+        if (VentilationReminders.timerRunning(this)) {
+            panel.action(R.string.ventilation_stop_now, view -> {
+                VentilationReminders.stop(this);
+                showVentilation(back);
+            });
+        } else {
+            panel.action(R.string.ventilation_start_now, view -> {
+                if (!getSystemService(android.app.NotificationManager.class).areNotificationsEnabled()) {
+                    status.setText(R.string.ventilation_notifications_needed);
+                    return;
+                }
+                VentilationReminders.start(this);
+                showVentilation(back);
+            }).setText(getString(R.string.ventilation_start_now, VentilationReminders.minutes(this, current)));
+        }
+        if (!VentilationReminders.exactAlarmsAllowed(this)) {
+            panel.action(R.string.ventilation_exact_alarms, view -> {
+                try {
+                    startActivity(new android.content.Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            android.net.Uri.parse("package:" + getPackageName())));
+                } catch (android.content.ActivityNotFoundException ignored) {
+                    status.setText(R.string.ventilation_exact_alarms);
+                }
+            });
+        }
         if (enabled) {
             var next = panel.status();
             var format = java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
@@ -5346,11 +5377,12 @@ public class HomeActivity extends ComponentActivity {
         return time.format(format);
     }
 
-    private void showVentilationTime(Runnable back) {
+    private void showVentilationSeason(VentilationReminders.Season season, Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.ventilation_edit_time, true);
-        var initial = VentilationReminders.dailyTime(this);
-        if (initial == null) initial = VentilationReminders.next(this).toLocalTime();
+        var panel = new NordicPanel(this, season.label, true);
+        panel.status().setText(getString(R.string.ventilation_suggested,
+                formatVentilationTime(season.suggestedTime), season.suggestedMinutes));
+        var initial = VentilationReminders.time(this, season);
         var themed = HomeVisual.cream(this).context;
         var picker = (android.widget.TimePicker) android.view.LayoutInflater.from(themed)
                 .inflate(R.layout.ventilation_time, panel.content, false);
@@ -5358,14 +5390,25 @@ public class HomeActivity extends ComponentActivity {
         picker.setHour(initial.getHour());
         picker.setMinute(initial.getMinute());
         panel.content.addView(picker);
-        panel.action(R.string.ventilation_save_time, view -> {
+        panel.section(R.string.ventilation_minutes);
+        var minutes = new android.widget.NumberPicker(themed);
+        minutes.setMinValue(VentilationReminders.MIN_MINUTES);
+        minutes.setMaxValue(VentilationReminders.MAX_MINUTES);
+        minutes.setWrapSelectorWheel(false);
+        minutes.setValue(VentilationReminders.minutes(this, season));
+        var placement = new android.widget.LinearLayout.LayoutParams(-2, -2);
+        placement.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        panel.content.addView(minutes, placement);
+        panel.action(R.string.ventilation_save, view -> {
             picker.clearFocus();
-            VentilationReminders.setDailyTime(this, java.time.LocalTime.of(picker.getHour(), picker.getMinute()));
+            minutes.clearFocus();
+            VentilationReminders.setSeason(this, season,
+                    java.time.LocalTime.of(picker.getHour(), picker.getMinute()), minutes.getValue());
             back.run();
         });
-        if (VentilationReminders.dailyTime(this) != null) {
-            panel.action(R.string.ventilation_use_seasonal, view -> {
-                VentilationReminders.setDailyTime(this, null);
+        if (!VentilationReminders.isSuggested(this, season)) {
+            panel.action(R.string.ventilation_use_suggested, view -> {
+                VentilationReminders.useSuggested(this, season);
                 back.run();
             });
         }
