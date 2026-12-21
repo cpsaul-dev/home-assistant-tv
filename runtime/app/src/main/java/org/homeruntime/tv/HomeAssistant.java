@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 final class HomeAssistant {
@@ -1910,6 +1911,27 @@ final class HomeAssistant {
         if (index == 0 || token.isBlank()) throw new IOException("Vacuum history map unavailable");
         return requestBytes("/api/camera_history_map_proxy/" + entity + "?index=" + index
                 + "&token=" + android.net.Uri.encode(token), null, 6 * 1024 * 1024, "GET");
+    }
+
+    record RobotZoneMap(byte[] image, RobotZones.Snapshot zones) {}
+
+    /** Current map image and restricted areas. The image is fetched first: Dreame computes the
+     *  calibration points only after it renders the map. */
+    RobotZoneMap robotZones(JSONObject camera) throws IOException, org.json.JSONException {
+        String entity = camera == null ? "" : camera.optString("entity_id");
+        if (!isCamera(entity)) throw new IOException("Vacuum map unavailable");
+        byte[] image = requestBytes("/api/camera_proxy/" + entity, null, 6 * 1024 * 1024, "GET");
+        var state = new JSONObject(request("/api/states/" + entity, null, 1024 * 1024));
+        if (!Kettle.available(state)) throw new IOException("Vacuum map unavailable");
+        return new RobotZoneMap(image, RobotZones.read(Kettle.attributes(state)));
+    }
+
+    void saveRobotZones(String vacuum, List<RobotZones.Wall> walls, List<RobotZones.Box> boxes,
+                        List<RobotZones.Rect> zones, List<RobotZones.Rect> noMops)
+            throws IOException, org.json.JSONException {
+        if (vacuum == null || !vacuum.matches("vacuum\\.[a-z0-9_]+")) throw new IOException("Invalid vacuum entity");
+        request("/api/services/dreame_vacuum/vacuum_set_restricted_zone",
+                RobotZones.serviceData(vacuum, walls, boxes, zones, noMops).toString());
     }
 
     JSONObject automationConfig(String id) throws IOException, org.json.JSONException {
