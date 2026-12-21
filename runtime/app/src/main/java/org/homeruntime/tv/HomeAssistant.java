@@ -1653,6 +1653,7 @@ final class HomeAssistant {
 
     /** Use a positive {@code maxAgeMs} only where a catalog a few seconds old is fine. */
     java.util.List<AutomationEntity> automationCatalog(long maxAgeMs) throws IOException, org.json.JSONException {
+        if (registryEntities.length() == 0) refreshRegistryIfNeeded();
         var values = states(maxAgeMs);
         var entries = new java.util.ArrayList<AutomationEntity>();
         for (int i = 0; i < values.length(); i++) {
@@ -1735,11 +1736,35 @@ final class HomeAssistant {
                 new JSONObject().put("type", "trigger_platforms/subscribe"));
     }
 
+    /**
+     * Entities worth offering in automation pickers: drops settings, diagnostics and hidden entities,
+     * which belong to a device without being it, unless {@code keep} names them.
+     */
+    java.util.List<AutomationEntity> primaryEntities(java.util.List<AutomationEntity> catalog,
+                                                     java.util.Set<String> keep) {
+        var registry = registryEntities;
+        var hidden = new java.util.HashSet<>(roomRegistry.hidden());
+        for (int i = 0; i < registry.length(); i++) {
+            var entity = registry.optJSONObject(i);
+            if (entity != null && (!entity.isNull("entity_category") || !entity.isNull("hidden_by"))) {
+                hidden.add(RoomRegistry.value(entity, "entity_id"));
+            }
+        }
+        var result = new java.util.ArrayList<AutomationEntity>();
+        for (var entry : catalog) if (!hidden.contains(entry.id()) || keep.contains(entry.id())) result.add(entry);
+        return result;
+    }
+
     /** Where an entity lives, for pickers that show device and room names instead of entity ids. */
     record Place(String device, String deviceName, String area, String areaName) {}
 
     record Directory(java.util.Map<String, Place> places, java.util.Map<String, JSONObject> attributes,
-                     java.util.Map<String, String> areaNames) {
+                     java.util.Map<String, String> areaNames, java.util.Set<String> secondary) {
+        /** Settings, diagnostics and hidden entities: they belong to a device but are not the device. */
+        boolean secondary(String entity) {
+            return secondary.contains(entity);
+        }
+
         Place place(String entity) {
             var found = places.get(entity);
             return found == null ? new Place("", "", "", "") : found;
@@ -1769,10 +1794,12 @@ final class HomeAssistant {
             deviceInfo.put(RoomRegistry.value(device, "id"), new String[]{name, RoomRegistry.value(device, "area_id")});
         }
         var places = new java.util.HashMap<String, Place>();
+        var secondary = new java.util.HashSet<String>();
         for (int i = 0; i < entities.length(); i++) {
             var entity = entities.optJSONObject(i);
             if (entity == null || !entity.isNull("disabled_by")) continue;
             String id = RoomRegistry.value(entity, "entity_id");
+            if (!entity.isNull("entity_category") || !entity.isNull("hidden_by")) secondary.add(id);
             String device = RoomRegistry.value(entity, "device_id");
             var info = deviceInfo.getOrDefault(device, new String[]{"", ""});
             String area = RoomRegistry.value(entity, "area_id");
@@ -1787,7 +1814,7 @@ final class HomeAssistant {
             if (data != null) attributes.put(value.optString("entity_id"), data);
         }
         return new Directory(java.util.Map.copyOf(places), java.util.Map.copyOf(attributes),
-                java.util.Collections.unmodifiableMap(areaNames));
+                java.util.Collections.unmodifiableMap(areaNames), java.util.Set.copyOf(secondary));
     }
 
     /** Home Assistant's own names for triggers and their options, in the app's language. */

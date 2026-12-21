@@ -1645,13 +1645,15 @@ final class NordicPanel {
         card.setClipToOutline(true);
         var text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
-        text.setGravity(Gravity.CENTER_VERTICAL);
+        text.setGravity(Gravity.TOP);
         text.setPaddingRelative(dp(HomeVisual.SECTION_GAP), dp(HomeVisual.CONTROL_GAP), dp(HomeVisual.SECTION_GAP), 0);
         text.setMinimumHeight(dp(HomeVisual.TOUCH_TARGET));
         text.setBackground(visual.controlBackground(false, false, HomeVisual.TILE_RADIUS));
         text.setFocusable(true);
         text.setOnClickListener(v -> edit.run());
-        var title = deviceTileText(item.label(), 16, 3);
+        // Every card reserves two title lines so all automation cards share one size.
+        var title = deviceTileText(item.label(), 16, 2);
+        title.setMinLines(2);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(visual.ink);
         text.addView(title);
