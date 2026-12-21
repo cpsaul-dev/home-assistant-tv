@@ -936,7 +936,9 @@ final class NordicPanel {
                 : Appliance.icon(device);
         if (!Integer.valueOf(iconId).equals(icon.getTag())) {
             icon.setTag(iconId);
-            icon.setImageDrawable(actionIcon(iconId, 20));
+            var drawable = actionIcon(iconId, 20);
+            if (quickHome) drawable.setTintList(ColorStateList.valueOf(Color.WHITE));
+            icon.setImageDrawable(drawable);
         }
         var description = (LinearLayout) tile.getChildAt(1);
         updateText((TextView) description.getChildAt(0), device.label());
@@ -994,8 +996,9 @@ final class NordicPanel {
         text.setEllipsize(android.text.TextUtils.TruncateAt.END);
         text.setIncludeFontPadding(false);
         text.setDuplicateParentStateEnabled(true);
-        text.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{quickHome ? INK : Color.WHITE, quickHome ? Color.WHITE : INK}));
+        // On the quick panel a focused tile keeps its dark fill and gets a ring, so its text stays white.
+        text.setTextColor(quickHome ? ColorStateList.valueOf(Color.WHITE)
+                : new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}}, new int[]{Color.WHITE, INK}));
         return text;
     }
 
@@ -1380,8 +1383,13 @@ final class NordicPanel {
                 {android.R.attr.state_focused},
                 {android.R.attr.state_activated},
                 {}},
-                new int[]{quickHome ? 0xffffe0ac : 0xff70491e, quickHome ? 0xfff5f5f5 : INK_BLUE,
+                new int[]{quickHome ? 0xff7a5a36 : 0xff70491e, quickHome ? 0x33ffffff : INK_BLUE,
                         quickHome ? 0xff5d452b : 0xffffe0ac, resting}));
+        if (quickHome) {
+            // A white block washed the tile's text out on TV; mark focus with a ring instead.
+            fill.setStroke(dp(2), new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                    new int[]{Color.WHITE, Color.TRANSPARENT}));
+        }
         return new RippleDrawable(ColorStateList.valueOf(0x33416191), fill, null);
     }
 

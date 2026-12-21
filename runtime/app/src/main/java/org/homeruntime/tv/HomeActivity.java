@@ -840,10 +840,9 @@ public class HomeActivity extends ComponentActivity {
         }
         categoryStrip = panel.categoryStrip(categoryRow);
         status = panel.status();
-        if (!isQuickHome()) {
-            panel.foregroundText(status);
-            NordicPanel.hideWhenEmpty(status);
-        }
+        if (!isQuickHome()) panel.foregroundText(status);
+        // An empty status line left a blank band under the quick panel's title on TV.
+        NordicPanel.hideWhenEmpty(status);
         if (dashboardDragMode && !isQuickHome()) {
             panel.content.addView(editBar(), editBarPlacement());
             backAction = this::finishDashboardDrag;
