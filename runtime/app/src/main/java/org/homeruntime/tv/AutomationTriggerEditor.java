@@ -447,7 +447,19 @@ final class AutomationTriggerEditor {
 
     private List<HomeAssistant.AutomationEntity> members(DeviceTypes.Kind kind) {
         var found = new ArrayList<HomeAssistant.AutomationEntity>();
-        for (var entry : entities) if (kind.contains(entry.id())) found.add(entry);
+        for (var entry : entities) {
+            if (kind.contains(entry.id()) && !directory.secondary(entry.id())) found.add(entry);
+        }
+        return found;
+    }
+
+    /** One row per physical device; entities without a device stand on their own. */
+    private LinkedHashMap<String, List<HomeAssistant.AutomationEntity>> devicesOf(DeviceTypes.Kind kind) {
+        var found = new LinkedHashMap<String, List<HomeAssistant.AutomationEntity>>();
+        for (var entry : members(kind)) {
+            String device = directory.place(entry.id()).device();
+            found.computeIfAbsent(device.isBlank() ? entry.id() : device, key -> new ArrayList<>()).add(entry);
+        }
         return found;
     }
 
@@ -455,7 +467,7 @@ final class AutomationTriggerEditor {
     private LinkedHashMap<String, List<HomeAssistant.AutomationEntity>> remotes() {
         var found = new LinkedHashMap<String, List<HomeAssistant.AutomationEntity>>();
         for (var entry : entities) {
-            if (!entry.id().startsWith("event.")) continue;
+            if (!entry.id().startsWith("event.") || directory.secondary(entry.id())) continue;
             String device = directory.place(entry.id()).device();
             if (device.isBlank()) continue;
             found.computeIfAbsent(device, key -> new ArrayList<>()).add(entry);
@@ -475,7 +487,7 @@ final class AutomationTriggerEditor {
             var kinds = new ArrayList<DeviceTypes.Kind>();
             var counts = new java.util.HashMap<String, Integer>();
             for (var kind : DeviceTypes.KINDS) {
-                int count = kind.id().equals(DeviceTypes.REMOTES) ? remotes().size() : members(kind).size();
+                int count = kind.id().equals(DeviceTypes.REMOTES) ? remotes().size() : devicesOf(kind).size();
                 if (count == 0) continue;
                 kinds.add(kind);
                 counts.put(kind.id(), count);
@@ -523,8 +535,29 @@ final class AutomationTriggerEditor {
         var options = new LinearLayout(activity);
         options.setOrientation(LinearLayout.VERTICAL);
         body.content.addView(options);
-        for (var entry : members(kind)) {
-            body.categoryRow(options, placeLabel(entry.id(), entry.label()), view -> {
+        for (var group : devicesOf(kind).values()) {
+            var first = group.get(0);
+            var place = directory.place(first.id());
+            String name = group.size() > 1 && !place.deviceName().isBlank() ? place.deviceName() : first.label();
+            body.categoryRow(options, placeLabel(first.id(), name), view -> {
+                dialog.dismiss();
+                if (group.size() == 1) chooseWhatHappens(first);
+                else choosePart(kind, name, group);
+            });
+        }
+        close(body, dialog);
+    }
+
+    /** A device with several controls of the same kind, such as a power strip with two sockets. */
+    private void choosePart(DeviceTypes.Kind kind, String device, List<HomeAssistant.AutomationEntity> parts) {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, kind.label(), true);
+        body.status().setText(device);
+        var options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(options);
+        for (var entry : parts) {
+            body.categoryRow(options, DeviceTypes.shortName(entry.label(), device), view -> {
                 dialog.dismiss();
                 chooseWhatHappens(entry);
             });

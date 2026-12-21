@@ -8,7 +8,6 @@
     <string name="home_ring_audio_in_app">Atiende las llamadas de voz en la app Ring.</string>
     <string name="home_ring_activity">Actividad</string>
     <string name="home_ring_live_unavailable">Directo no disponible</string>
-    <string name="home_ring_waiting">Esperando datos del dispositivo de Home Assistant.</string>
     <string name="home_smoke">Detector de humo</string>
     <string name="home_smoke_detected">Humo detectado</string>
     <string name="home_smoke_clear">Sin humo</string>

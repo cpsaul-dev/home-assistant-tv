@@ -12,7 +12,7 @@
     <string name="ring_done">Call ended</string>
     <string name="ring_enable">Receive calls</string>
     <string name="ring_disable">Disable calls</string>
-    <string name="ring_missing">Audio unavailable. Check HTTPS and the intercom integration in Home Assistant.</string>
+    <string name="ring_missing">Intercom audio unavailable.</string>
     <string name="ring_available">Intercom available</string>
     <string name="ring_permissions">Check microphone and notification permissions.</string>
     <string name="ring_disabled">Calls disabled</string>

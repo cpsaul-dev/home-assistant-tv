@@ -547,10 +547,10 @@ final class AutomationEditor {
         section(R.string.automation_when);
         JSONArray starts = configuredTriggers(config);
         var triggerEditor = config.has("use_blueprint") || starts == null ? null
-                : new AutomationTriggerEditor(activity, assistant, worker, catalog, panel, starts);
+                : new AutomationTriggerEditor(activity, assistant, worker, choices(config), panel, starts);
         if (triggerEditor != null) {
             triggerEditor.setRemoteEditor((device, directory) -> remoteForm(entry.configId(),
-                    withAlias(config, input(name)), RemoteAutomationForm.create(device, directory, catalog),
+                    withAlias(config, input(name)), RemoteAutomationForm.create(device, directory, choices(config)),
                     directory, previous));
         }
         if (triggerEditor == null) summarize(starts, "trigger", "platform");
@@ -637,15 +637,15 @@ final class AutomationEditor {
         var name = field(R.string.automation_name, false);
         name.setText(config.optString("alias"));
         section(R.string.automation_when);
-        var triggers = new AutomationTriggerEditor(activity, assistant, worker, catalog, panel,
+        var triggers = new AutomationTriggerEditor(activity, assistant, worker, choices(config), panel,
                 configuredTriggers(config));
         if (activity.isPhoneClient() && DoorProximity.supported(activity)) triggers.addMotionPermissionControl();
         triggers.setRemoteEditor((device, directory) -> remoteForm(id, withAlias(config, input(name)),
-                RemoteAutomationForm.create(device, directory, catalog), directory, previous));
+                RemoteAutomationForm.create(device, directory, choices(config)), directory, previous));
         section(R.string.automation_condition);
         var conditions = conditionEditor(config);
         section(R.string.automation_then);
-        var targets = catalog.stream().filter(entry -> switch (domain(entry)) {
+        var targets = choices(config).stream().filter(entry -> switch (domain(entry)) {
             case "lock", "light", "switch", "fan", "input_boolean", "scene", "script" -> true;
             default -> false;
         }).collect(java.util.stream.Collectors.toList());
@@ -710,6 +710,14 @@ final class AutomationEditor {
         finish(previous);
     }
 
+    /** Pickers skip settings and diagnostic entities, but keep any the automation already uses. */
+    private List<HomeAssistant.AutomationEntity> choices(JSONObject config) {
+        var used = new java.util.HashSet<String>();
+        var matcher = java.util.regex.Pattern.compile("[a-z0-9_]+\\.[a-z0-9_]+").matcher(config.toString());
+        while (matcher.find()) used.add(matcher.group());
+        return assistant.primaryEntities(catalog, used);
+    }
+
     private static JSONObject withAlias(JSONObject config, String alias) {
         try {
             var copy = new JSONObject(config.toString());
@@ -742,7 +750,7 @@ final class AutomationEditor {
         var name = field(R.string.automation_name, false);
         String alias = config.optString("alias");
         name.setText(alias.isBlank() ? RemoteAutomationForm.defaultName(remote, directory) : alias);
-        new RemoteAutomationForm(activity, panel, remote, directory, catalog).render();
+        new RemoteAutomationForm(activity, panel, remote, directory, choices(config)).render();
         panel.automationSave(view -> {
             String label = input(name);
             if (label.isEmpty() || !remote.hasTarget() || remote.steps.isEmpty()) {
@@ -767,7 +775,7 @@ final class AutomationEditor {
             summarize(existing, "condition", "condition");
             return null;
         }
-        return new AutomationConditionEditor(activity, panel, catalog, existing, this::chooseOption);
+        return new AutomationConditionEditor(activity, panel, choices(config), existing, this::chooseOption);
     }
 
     private static JSONObject serviceCall(String service, String entity) throws JSONException {
