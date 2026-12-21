@@ -91,6 +91,9 @@ final class AlarmPanel {
     private String message;
     private List<String> openSensors = List.of();
     private boolean busy;
+    /** The fingerprint opens by itself once per card, the first time a code is needed to disarm. */
+    private boolean fingerprintOffered;
+    private boolean viaFingerprint;
     private boolean alarmo;
     private double remaining;
     private long remainingAt;
@@ -262,7 +265,7 @@ final class AlarmPanel {
         } else {
             LinearLayout actions = counting && !needsCode && header.getChildCount() > 0
                     ? (LinearLayout) header.getChildAt(0) : body;
-            if (needsCode) actions = keypad();
+            if (needsCode) actions = keypad(fingerprint());
             Button disarm = panel.compactAction(actions, state.equals("arming") ? R.string.alarm_cancel : R.string.alarm_disarm,
                     view -> command(null, false));
             disarm.setGravity(Gravity.CENTER);
@@ -408,10 +411,7 @@ final class AlarmPanel {
 
     /** Button text with a small line icon before it, centred like the text. */
     private CharSequence withIcon(int resource, String text) {
-        var result = new android.text.SpannableStringBuilder("  " + text);
-        result.setSpan(new android.text.style.ImageSpan(AlarmLook.icon(activity, resource, Color.WHITE, 20),
-                android.text.style.DynamicDrawableSpan.ALIGN_CENTER), 0, 1, 0);
-        return result;
+        return AlarmLook.glyph(activity, resource, Color.WHITE, text);
     }
 
     private void footer() {
@@ -467,9 +467,53 @@ final class AlarmPanel {
 
     /** Code card: dots for the digits typed and a 3 × 4 pad. Returns the card for the action under it. */
     private LinearLayout keypad() {
+        return keypad(false);
+    }
+
+    /** Whether this phone keeps the code behind the fingerprint (phones only, not the TV quick panel). */
+    private boolean fingerprint() {
+        return !quick && activity.isPhoneClient() && AlarmFingerprint.saved(activity);
+    }
+
+    private void disarmWithFingerprint() {
+        if (busy || entity == null || closed) return;
+        String subtitle = stateText(activity, entity.optString("state"),
+                entity.optJSONObject("attributes") == null ? "" : entity.optJSONObject("attributes").optString("arm_mode"));
+        AlarmFingerprint.read(activity, subtitle, result -> {
+            if (closed || activity.isDestroyed()) return;
+            if (result.invalid()) {
+                message = activity.getString(R.string.alarm_fingerprint_stale);
+                render();
+                return;
+            }
+            if (result.code() == null) return;
+            code.setLength(0);
+            code.append(result.code());
+            viaFingerprint = true;
+            command(null, false);
+        });
+    }
+
+    private LinearLayout keypad(boolean fingerprint) {
         var card = card();
-        card.addView(AlarmLook.label(activity, activity.getText(R.string.alarm_code), quick, true),
-                new LinearLayout.LayoutParams(-1, -2));
+        if (fingerprint) {
+            Button finger = panel.compactAction(card, 0, view -> disarmWithFingerprint());
+            finger.setText(AlarmLook.glyph(activity, R.drawable.ic_alarm_fingerprint, Color.WHITE,
+                    activity.getString(R.string.alarm_fingerprint)));
+            finger.setGravity(Gravity.CENTER);
+            panel.stylePrimary(finger);
+            var spacer = new View(activity);
+            card.addView(spacer, new LinearLayout.LayoutParams(-1, HomeVisual.dp(activity, 12)));
+            if (!fingerprintOffered) {
+                fingerprintOffered = true;
+                // After the card is on screen, so the system sheet opens over it.
+                handler.postDelayed(() -> {
+                    if (dialog.isShowing()) disarmWithFingerprint();
+                }, 350);
+            }
+        }
+        card.addView(AlarmLook.label(activity, activity.getText(fingerprint ? R.string.alarm_fingerprint_or_code
+                : R.string.alarm_code), quick, true), new LinearLayout.LayoutParams(-1, -2));
         var dots = new LinearLayout(activity);
         dots.setGravity(Gravity.CENTER);
         dots.setContentDescription(activity.getString(R.string.alarm_code));
@@ -504,10 +548,7 @@ final class AlarmPanel {
                 if (!quick) AlarmLook.key(button, 12);
                 if (key.equals("<")) {
                     // An image in the text keeps the icon centred like the digits.
-                    var glyph = new android.text.SpannableString(" ");
-                    glyph.setSpan(new android.text.style.ImageSpan(icon(R.drawable.ic_alarm_backspace),
-                            android.text.style.DynamicDrawableSpan.ALIGN_CENTER), 0, 1, 0);
-                    button.setText(glyph);
+                    button.setText(AlarmLook.glyph(activity, R.drawable.ic_alarm_backspace, quick ? Color.WHITE : HomeVisual.INK, ""));
                     button.setContentDescription(activity.getString(R.string.alarm_delete_digit));
                 } else if (key.isEmpty()) {
                     button.setVisibility(View.INVISIBLE);
@@ -583,6 +624,8 @@ final class AlarmPanel {
         busy = true;
         message = null;
         String typed = code.toString();
+        boolean fingerprintUsed = viaFingerprint;
+        viaFingerprint = false;
         for (int i = 0; i < body.getChildCount(); i++) disable(body.getChildAt(i));
         handler.removeCallbacks(poll);
         worker.execute(() -> {
@@ -615,7 +658,13 @@ final class AlarmPanel {
                     if (mode != null && open != null && open.length() > 0) {
                         openSensors = names(open);
                     } else {
-                        message = activity.getString(typed.isEmpty() ? R.string.alarm_code_needed : R.string.alarm_wrong_code);
+                        if (fingerprintUsed) {
+                            // The code changed since it was saved: ask for the new one through the settings.
+                            AlarmFingerprint.forget(activity);
+                            message = activity.getString(R.string.alarm_fingerprint_stale);
+                        } else {
+                            message = activity.getString(typed.isEmpty() ? R.string.alarm_code_needed : R.string.alarm_wrong_code);
+                        }
                     }
                 } else {
                     refresh.run();

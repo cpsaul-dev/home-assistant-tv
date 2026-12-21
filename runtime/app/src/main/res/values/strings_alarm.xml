@@ -93,4 +93,13 @@
     <string name="alarm_person_code_of">%1$s\'s code</string>
     <string name="alarm_error_name">That name is empty or already used</string>
     <string name="alarm_error_code">The current code is wrong or someone else uses it</string>
+    <string name="alarm_fingerprint">Disarm with fingerprint</string>
+    <string name="alarm_fingerprint_detail">Only on this phone</string>
+    <string name="alarm_fingerprint_intro">Type your code. It is stored encrypted on this phone and can only be used with your fingerprint.</string>
+    <string name="alarm_fingerprint_save">Save with fingerprint</string>
+    <string name="alarm_fingerprint_or_code">Or with the code</string>
+    <string name="alarm_use_code">Use code</string>
+    <string name="alarm_fingerprint_disarm_title">Disarm the alarm</string>
+    <string name="alarm_fingerprint_stale">The saved code no longer works. Turn the fingerprint on again in the alarm settings.</string>
+    <string name="alarm_fingerprint_failed">Could not save with the fingerprint</string>
 </resources>

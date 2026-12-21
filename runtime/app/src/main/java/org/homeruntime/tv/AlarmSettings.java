@@ -41,6 +41,11 @@ final class AlarmSettings {
     private final Executor worker;
     private final Runnable back;
     private Snapshot data;
+    /** Last settings read, so reopening them shows at once while a fresh copy loads behind. */
+    private static Snapshot cached;
+    private static HomeAssistant cachedFor;
+    /** Counts pages shown; a background read only redraws the page it was started for. */
+    private int screen;
     private boolean busy;
     private boolean reverting;
 
@@ -86,6 +91,12 @@ final class AlarmSettings {
     }
 
     void show() {
+        if (data == null && cachedFor == connection) data = cached;
+        if (data != null) {
+            render();
+            revalidate(this::render);
+            return;
+        }
         var panel = page(R.string.alarm_title, back);
         var status = panel.status();
         status.setText(R.string.checking);
@@ -95,6 +106,7 @@ final class AlarmSettings {
     }
 
     private NordicPanel page(int title, Runnable onBack) {
+        screen++;
         activity.setPanelBack(onBack);
         return new NordicPanel(activity, title, true);
     }
@@ -112,32 +124,50 @@ final class AlarmSettings {
             }
             activity.runOnUiThread(() -> {
                 if (!status.isAttachedToWindow() || activity.isDestroyed()) return;
-                data = read;
+                keep(read);
                 done.run();
             });
         });
     }
 
-    /** Reads Alarmo again and then shows {@code next}; on failure goes back to the main page. */
-    private void refresh(Runnable next) {
+    private void keep(Snapshot read) {
+        data = read;
+        cached = read;
+        cachedFor = connection;
+    }
+
+    /**
+     * Reads Alarmo again behind the page on screen and redraws it only if something changed there
+     * (for example from the web panel), so changes made here never wait for the server.
+     */
+    private void revalidate(Runnable redraw) {
+        int shown = screen;
+        String before = signature(data);
         worker.execute(() -> {
-            Snapshot read = null;
+            Snapshot read;
             try {
                 read = read();
             } catch (Exception error) {
-                // Shown by the main page.
+                return;
             }
-            Snapshot latest = read;
             activity.runOnUiThread(() -> {
                 if (activity.isDestroyed()) return;
-                if (latest == null) {
-                    show();
-                    return;
-                }
-                data = latest;
-                next.run();
+                keep(read);
+                if (screen == shown && !busy && !signature(read).equals(before)) redraw.run();
             });
         });
+    }
+
+    private static String signature(Snapshot snapshot) {
+        if (snapshot == null) return "";
+        return snapshot.config() + "|" + snapshot.modes() + "|" + snapshot.sensors() + "|" + snapshot.users() + "|"
+                + snapshot.automations() + "|" + snapshot.notices();
+    }
+
+    /** Shows {@code next} at once from what Hogar already has, then checks it against Alarmo behind it. */
+    private void refresh(Runnable next) {
+        next.run();
+        revalidate(next);
     }
 
     private Snapshot read() throws Exception {
@@ -199,6 +229,9 @@ final class AlarmSettings {
         boolean hasCode = anyCode;
         configSwitch(panel, codes, R.string.alarm_code_arm, "code_arm_required", hasCode);
         configSwitch(panel, codes, R.string.alarm_code_disarm, "code_disarm_required", hasCode);
+        if (hasCode && data.config().optBoolean("code_disarm_required") && AlarmFingerprint.supported(activity)) {
+            fingerprintRow(panel, codes);
+        }
 
         if (data.notices()) {
             var notices = card(panel, R.string.alarm_notices);
@@ -283,6 +316,98 @@ final class AlarmSettings {
         }
     }
 
+    /** Opt-in on this phone: the code is kept behind the fingerprint so the card can disarm with it. */
+    private void fingerprintRow(NordicPanel panel, LinearLayout card) {
+        boolean on = AlarmFingerprint.saved(activity);
+        var detail = panel.switchRow(card, R.string.alarm_fingerprint, on, (toggle, checked) -> {
+            if (reverting) return;
+            if (checked) {
+                revert(toggle);
+                showFingerprintSetup();
+            } else {
+                AlarmFingerprint.forget(activity);
+            }
+        });
+        detail.setText(R.string.alarm_fingerprint_detail);
+        var row = (LinearLayout) ((View) detail.getParent()).getParent();
+        int size = HomeVisual.dp(activity, 24);
+        var placement = new LinearLayout.LayoutParams(size, size);
+        placement.setMarginEnd(HomeVisual.dp(activity, 14));
+        row.addView(AlarmLook.rowIcon(activity, R.drawable.ic_alarm_fingerprint), 0, placement);
+    }
+
+    private void showFingerprintSetup() {
+        var panel = page(R.string.alarm_fingerprint, this::show);
+        var intro = card(panel, 0);
+        var text = new TextView(activity);
+        text.setText(R.string.alarm_fingerprint_intro);
+        text.setTextSize(15);
+        text.setTextColor(HomeVisual.MUTED);
+        text.setPadding(0, HomeVisual.dp(activity, 6), 0, HomeVisual.dp(activity, 6));
+        intro.addView(text);
+
+        var pad = card(panel, 0);
+        pad.addView(AlarmLook.label(activity, activity.getText(R.string.alarm_code), false, true),
+                new LinearLayout.LayoutParams(-1, -2));
+        var typed = new StringBuilder();
+        var dots = new LinearLayout(activity);
+        dots.setGravity(Gravity.CENTER);
+        var dotsPlacement = new LinearLayout.LayoutParams(-1, -2);
+        dotsPlacement.topMargin = HomeVisual.dp(activity, 6);
+        dotsPlacement.bottomMargin = HomeVisual.dp(activity, 6);
+        pad.addView(dots, dotsPlacement);
+        Button[] save = new Button[1];
+        Runnable update = () -> {
+            AlarmLook.dots(dots, typed.length(), false);
+            if (save[0] != null) save[0].setEnabled(typed.length() > 0);
+        };
+        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<"};
+        for (int first = 0; first < keys.length; first += 3) {
+            var row = new NordicPanel.EqualHeightRow(activity);
+            var placement = new LinearLayout.LayoutParams(-1, -2);
+            placement.topMargin = HomeVisual.dp(activity, 6);
+            pad.addView(row, placement);
+            for (int i = first; i < first + 3; i++) {
+                String key = keys[i];
+                Button button = panel.compactAction(row, 0, view -> {
+                    if (key.equals("<")) {
+                        if (typed.length() > 0) typed.setLength(typed.length() - 1);
+                    } else if (typed.length() < 16) {
+                        typed.append(key);
+                    }
+                    update.run();
+                });
+                button.setGravity(Gravity.CENTER);
+                AlarmLook.key(button, 12);
+                if (key.equals("<")) {
+                    button.setText(AlarmLook.glyph(activity, R.drawable.ic_alarm_backspace, HomeVisual.INK, ""));
+                    button.setContentDescription(activity.getString(R.string.alarm_delete_digit));
+                } else if (key.isEmpty()) {
+                    button.setVisibility(View.INVISIBLE);
+                } else {
+                    button.setText(key);
+                    button.setTextSize(20);
+                }
+            }
+        }
+        save[0] = panel.compactAction(pad, 0, view -> AlarmFingerprint.save(activity, typed.toString(), saved -> {
+            typed.setLength(0);
+            if (saved) {
+                show();
+            } else {
+                update.run();
+                Toast.makeText(activity, R.string.alarm_fingerprint_failed, Toast.LENGTH_LONG).show();
+            }
+        }));
+        save[0].setText(AlarmLook.glyph(activity, R.drawable.ic_alarm_fingerprint, android.graphics.Color.WHITE,
+                activity.getString(R.string.alarm_fingerprint_save)));
+        save[0].setGravity(Gravity.CENTER);
+        panel.stylePrimary(save[0]);
+        update.run();
+        panel.action(R.string.setup_guide_back, view -> show());
+        panel.show();
+    }
+
     private CharSequence modeSummary(JSONObject mode) {
         if (mode == null || !mode.optBoolean("enabled")) return activity.getText(R.string.alarm_mode_off);
         int exit = mode.optInt("exit_time", 0), entry = mode.optInt("entry_time", 0);
@@ -358,7 +483,7 @@ final class AlarmSettings {
             return connection.saveAlarmo("automations", new JSONObject().put("name", name).put("type", "notification")
                     .put("enabled", true).put("triggers", new JSONArray().put(trigger))
                     .put("actions", new JSONArray().put(action)));
-        }, () -> refresh(this::render)));
+        }, () -> revalidate(this::render)));
     }
 
     /** Id of the alert Hogar created for this user, if any. */
@@ -399,7 +524,10 @@ final class AlarmSettings {
                 return;
             }
             save(save, () -> connection.saveAlarmo("area", new JSONObject().put("area_id", data.areaId()).put("modes", modes)),
-                    this::show);
+                    () -> {
+                        data.modes().put(mode.state, modes.getJSONObject(mode.state));
+                        show();
+                    });
         });
         panel.action(R.string.setup_guide_back, view -> show());
         panel.show();
@@ -587,7 +715,11 @@ final class AlarmSettings {
         toggle.setOnCheckedChangeListener((button, checked) -> save(button, () -> {
             var body = checked ? defaults(sensor) : new JSONObject().put("remove", true);
             return connection.saveAlarmo("sensors", body.put("entity_id", sensor.id()));
-        }, () -> refresh(this::showSensors)));
+        }, () -> {
+            if (checked) data.sensors().put(sensor.id(), defaults(sensor).put("entity_id", sensor.id()));
+            else data.sensors().remove(sensor.id());
+            refresh(this::showSensors);
+        }));
         var togglePlacement = new LinearLayout.LayoutParams(-2, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET));
         togglePlacement.setMarginStart(HomeVisual.dp(activity, 8));
         row.addView(toggle, togglePlacement);
@@ -729,13 +861,25 @@ final class AlarmSettings {
                 if (!adding) body.put("old_code", oldCode == null ? "" : oldCode.getText().toString());
             }
             String error = connection.saveAlarmo("users", body);
-            if (error == null) return null;
+            if (error == null) {
+                if (!adding) {
+                    user.put("name", body.getString("name")).put("can_arm", arm[0]).put("can_disarm", disarm[0]);
+                    if (!typed.isEmpty()) user.put("code", "set");
+                }
+                return null;
+            }
             return error.toLowerCase(Locale.ROOT).contains("name") ? activity.getString(R.string.alarm_error_name)
                     : activity.getString(R.string.alarm_error_code);
         }, this::show));
         if (!adding) {
             panel.action(R.string.alarm_person_remove, view -> save(view, () -> connection.saveAlarmo("users",
-                    new JSONObject().put("user_id", user.optString("user_id")).put("remove", true)), this::show));
+                    new JSONObject().put("user_id", user.optString("user_id")).put("remove", true)), () -> {
+                for (String id : keys(data.users())) {
+                    var other = data.users().optJSONObject(id);
+                    if (other != null && user.optString("user_id").equals(other.optString("user_id"))) data.users().remove(id);
+                }
+                show();
+            }));
         }
         panel.action(R.string.setup_guide_back, view -> show());
         panel.show();
