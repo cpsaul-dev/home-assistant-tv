@@ -30,6 +30,7 @@ import java.util.Objects;
 import java.util.concurrent.Executor;
 import java.util.function.BooleanSupplier;
 import org.homeruntime.tv.robot.ui.RobotMapView;
+import org.homeruntime.tv.robot.ui.RobotZoneEditorView;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -443,6 +444,11 @@ final class RobotToolsPanel {
             addWeighted(buttons, zoomIn);
             addWeighted(buttons, refresh);
             add(content, buttons, 8);
+            if (run == null) {
+                var zones = button(activity.getText(R.string.robot_zones), false,
+                        () -> openZones(page, camera, () -> load(true)));
+                add(content, zones, 8);
+            }
         }
 
         void load(boolean refreshMap) {
@@ -487,6 +493,283 @@ final class RobotToolsPanel {
         private void updateZoomButtons() {
             zoomIn.setEnabled(image.canZoomIn());
             zoomOut.setEnabled(image.canZoomOut());
+        }
+    }
+
+    private void openZones(Page parent, JSONObject camera, Runnable saved) {
+        setCovered(parent.dialog, true);
+        var editor = new ZoneEditor(camera);
+        editor.page = new Page(R.string.robot_zones, 680, () -> {
+            setCovered(parent.dialog, false);
+            if (editor.savedOnce) saved.run();
+        });
+        editor.load();
+    }
+
+    /** Edits the robot's no-go areas. Turnable areas are saved as four virtual walls. */
+    private final class ZoneEditor implements RobotZoneEditorView.Model {
+        private final JSONObject camera;
+        private final List<RobotZoneEditorView.Shape> shapes = new ArrayList<>();
+        private final boolean television = (activity.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+        Page page;
+        boolean savedOnce;
+        private RobotZones.Snapshot snapshot;
+        private RobotZones.Calibration calibration;
+        private float sample = 1f;
+        private RobotZoneEditorView view;
+        private Button delete;
+        private Button save;
+        private TextView hint;
+        private TextView feedback;
+        private boolean dirty;
+        private boolean saving;
+
+        ZoneEditor(JSONObject camera) {
+            this.camera = camera;
+        }
+
+        void load() {
+            page.message(R.string.robot_loading, null);
+            worker.execute(() -> {
+                HomeAssistant.RobotZoneMap result = null;
+                Bitmap bitmap = null;
+                float factor = 1f;
+                try {
+                    result = connection.robotZones(camera);
+                    var bounds = new BitmapFactory.Options();
+                    bounds.inJustDecodeBounds = true;
+                    BitmapFactory.decodeByteArray(result.image(), 0, result.image().length, bounds);
+                    bitmap = decodeMap(result.image());
+                    if (bitmap != null && bounds.outWidth > 0) factor = bounds.outWidth / (float) bitmap.getWidth();
+                } catch (IOException | JSONException ignored) {
+                    result = null;
+                }
+                var map = result;
+                var image = bitmap;
+                float scale = factor;
+                activity.runOnUiThread(() -> {
+                    if (!page.active()) return;
+                    if (map == null || image == null) {
+                        page.message(R.string.robot_map_error, this::load);
+                    } else if (!map.zones().editable()) {
+                        page.message(R.string.robot_zones_unavailable, null);
+                    } else {
+                        render(map.zones(), image, scale);
+                    }
+                });
+            });
+        }
+
+        private void render(RobotZones.Snapshot zones, Bitmap image, float factor) {
+            snapshot = zones;
+            calibration = zones.calibration();
+            sample = factor;
+            shapes.clear();
+            for (var wall : zones.walls()) {
+                float[] a = toView(wall.x0(), wall.y0());
+                float[] b = toView(wall.x1(), wall.y1());
+                shapes.add(RobotZoneEditorView.Shape.line(a[0], a[1], b[0], b[1]));
+            }
+            for (var zone : zones.zones()) shapes.add(rect(RobotZoneEditorView.Shape.Kind.ZONE, zone));
+            for (var zone : zones.noMops()) shapes.add(rect(RobotZoneEditorView.Shape.Kind.NO_MOP, zone));
+            for (var box : zones.boxes()) shapes.add(toView(box));
+            page.reset();
+            var surface = new android.widget.FrameLayout(activity);
+            surface.setBackground(RobotToolsPanel.this.shape(visual.tonal, HomeVisual.TILE_RADIUS, Color.TRANSPARENT));
+            surface.setClipToOutline(true);
+            view = new RobotZoneEditorView(activity, visual.primary, visual.errorText, visual.surface);
+            view.setContentDescription(activity.getText(R.string.robot_zones));
+            view.setOnChanged(this::changed);
+            surface.addView(view, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            int height = Math.min(420, activity.getResources().getConfiguration().screenHeightDp - (television ? 290 : 250));
+            page.body.addView(surface, new LinearLayout.LayoutParams(-1, dp(Math.max(200, height))));
+            view.show(image, this);
+            hint = label(television ? R.string.robot_zones_tv_hint : R.string.robot_zones_hint, 13, false, visual.muted);
+            hint.setGravity(Gravity.CENTER);
+            add(page.body, hint, 6);
+            var edit = new LinearLayout(activity);
+            addWeighted(edit, button(activity.getText(R.string.robot_zones_add), false, this::addBox));
+            delete = button(activity.getText(R.string.robot_zones_delete), false, this::deleteSelected);
+            addWeighted(edit, delete);
+            save = button(activity.getText(R.string.robot_zones_save), true, this::save);
+            addWeighted(edit, save);
+            add(page.body, edit, 8);
+            feedback = label(0, 14, false, visual.muted);
+            feedback.setGravity(Gravity.CENTER);
+            feedback.setVisibility(View.GONE);
+            feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            add(page.body, feedback, 6);
+            dirty = false;
+            changed();
+            if (television) view.requestFocus();
+        }
+
+        private RobotZoneEditorView.Shape rect(RobotZoneEditorView.Shape.Kind kind, RobotZones.Rect zone) {
+            float[] a = toView(zone.left(), zone.top());
+            float[] b = toView(zone.right(), zone.bottom());
+            return RobotZoneEditorView.Shape.rect(kind, a[0], a[1], b[0], b[1]);
+        }
+
+        // Robot millimetres <-> pixels of the decoded bitmap.
+        private float[] toView(double x, double y) {
+            double[] image = calibration.toImage(x, y);
+            return new float[]{(float) (image[0] / sample), (float) (image[1] / sample)};
+        }
+
+        private double[] toRobot(float x, float y) {
+            return calibration.toRobot(x * sample, y * sample);
+        }
+
+        private RobotZoneEditorView.Shape toView(RobotZones.Box box) {
+            float[] centre = toView(box.cx(), box.cy());
+            float[] axis = toView(box.cx() + Math.cos(box.angle()) * 1000, box.cy() + Math.sin(box.angle()) * 1000);
+            double perMm = calibration.scale() / sample;
+            float angle = (float) Math.atan2(axis[1] - centre[1], axis[0] - centre[0]);
+            return RobotZoneEditorView.Shape.box(centre[0], centre[1], (float) (box.halfWidth() * perMm),
+                    (float) (box.halfHeight() * perMm), angle);
+        }
+
+        private RobotZones.Box toRobot(RobotZoneEditorView.Shape shape) {
+            double[] centre = toRobot(shape.cx(), shape.cy());
+            double[] axis = toRobot(shape.cx() + (float) Math.cos(shape.angle()) * 100,
+                    shape.cy() + (float) Math.sin(shape.angle()) * 100);
+            double mmPerPx = sample / calibration.scale();
+            return new RobotZones.Box(centre[0], centre[1], shape.halfWidth() * mmPerPx, shape.halfHeight() * mmPerPx,
+                    Math.atan2(axis[1] - centre[1], axis[0] - centre[0]));
+        }
+
+        private void addBox() {
+            float[] centre = view.centre();
+            double perMm = calibration.scale() / sample;
+            // A typical table base: 80 x 50 cm.
+            shapes.add(RobotZoneEditorView.Shape.box(centre[0], centre[1], (float) (400 * perMm), (float) (250 * perMm), 0));
+            dirty = true;
+            view.select(shapes.size() - 1);
+            if (television) view.requestFocus();
+        }
+
+        private void deleteSelected() {
+            int index = view.selected();
+            if (index < 0 || index >= shapes.size()) return;
+            shapes.remove(index);
+            dirty = true;
+            view.select(-1);
+        }
+
+        private void changed() {
+            if (view == null) return;
+            int index = view.selected();
+            boolean box = index >= 0 && index < shapes.size() && shapes.get(index).kind() == RobotZoneEditorView.Shape.Kind.BOX;
+            delete.setEnabled(index >= 0 && !saving);
+            if (television) {
+                hint.setText(!box ? R.string.robot_zones_tv_hint : switch (view.mode()) {
+                    case MOVE -> R.string.robot_zones_mode_move;
+                    case SIZE -> R.string.robot_zones_mode_size;
+                    case TURN -> R.string.robot_zones_mode_turn;
+                });
+            }
+            save.setEnabled(dirty && !saving);
+        }
+
+        private void save() {
+            if (saving || !dirty) return;
+            var walls = new ArrayList<RobotZones.Wall>();
+            var boxes = new ArrayList<RobotZones.Box>();
+            var zones = new ArrayList<RobotZones.Rect>();
+            for (var item : shapes) {
+                switch (item.kind()) {
+                    case WALL -> {
+                        double[] a = toRobot(item.x0(), item.y0());
+                        double[] b = toRobot(item.x1(), item.y1());
+                        walls.add(new RobotZones.Wall((int) Math.round(a[0]), (int) Math.round(a[1]),
+                                (int) Math.round(b[0]), (int) Math.round(b[1])));
+                    }
+                    case ZONE -> {
+                        double[] a = toRobot(item.x0(), item.y0());
+                        double[] b = toRobot(item.x1(), item.y1());
+                        zones.add(RobotZones.Rect.of((int) Math.round(a[0]), (int) Math.round(a[1]),
+                                (int) Math.round(b[0]), (int) Math.round(b[1])));
+                    }
+                    case BOX -> boxes.add(toRobot(item));
+                    default -> { }
+                }
+            }
+            // Unchanged walls and zones are sent with their original coordinates, not converted twice.
+            var keptWalls = keepOriginal(walls, snapshot.walls());
+            var keptZones = keepOriginalRects(zones, snapshot.zones());
+            saving = true;
+            changed();
+            feedback.setVisibility(View.VISIBLE);
+            feedback.setTextColor(visual.muted);
+            feedback.setText(R.string.robot_loading);
+            worker.execute(() -> {
+                boolean ok;
+                try {
+                    connection.saveRobotZones(device.id(), keptWalls, boxes, keptZones, snapshot.noMops());
+                    ok = true;
+                } catch (IOException | JSONException failure) {
+                    ok = false;
+                }
+                boolean done = ok;
+                activity.runOnUiThread(() -> {
+                    if (!page.active()) return;
+                    saving = false;
+                    if (done) {
+                        dirty = false;
+                        savedOnce = true;
+                    }
+                    feedback.setText(done ? R.string.robot_zones_saved : R.string.robot_zones_save_error);
+                    feedback.setTextColor(done ? visual.successText : visual.errorText);
+                    changed();
+                });
+            });
+        }
+
+        private List<RobotZones.Wall> keepOriginal(List<RobotZones.Wall> converted, List<RobotZones.Wall> original) {
+            var result = new ArrayList<RobotZones.Wall>();
+            for (var wall : converted) {
+                RobotZones.Wall match = wall;
+                for (var known : original) {
+                    if (Math.abs(known.x0() - wall.x0()) <= 2 && Math.abs(known.y0() - wall.y0()) <= 2
+                            && Math.abs(known.x1() - wall.x1()) <= 2 && Math.abs(known.y1() - wall.y1()) <= 2) {
+                        match = known;
+                        break;
+                    }
+                }
+                result.add(match);
+            }
+            return result;
+        }
+
+        private List<RobotZones.Rect> keepOriginalRects(List<RobotZones.Rect> converted, List<RobotZones.Rect> original) {
+            var result = new ArrayList<RobotZones.Rect>();
+            for (var zone : converted) {
+                RobotZones.Rect match = zone;
+                for (var known : original) {
+                    if (Math.abs(known.left() - zone.left()) <= 2 && Math.abs(known.top() - zone.top()) <= 2
+                            && Math.abs(known.right() - zone.right()) <= 2 && Math.abs(known.bottom() - zone.bottom()) <= 2) {
+                        match = known;
+                        break;
+                    }
+                }
+                result.add(match);
+            }
+            return result;
+        }
+
+        @Override public int count() {
+            return shapes.size();
+        }
+
+        @Override public RobotZoneEditorView.Shape shape(int index) {
+            return shapes.get(index);
+        }
+
+        @Override public void replace(int index, RobotZoneEditorView.Shape shape) {
+            shapes.set(index, shape);
+            dirty = true;
         }
     }
 
