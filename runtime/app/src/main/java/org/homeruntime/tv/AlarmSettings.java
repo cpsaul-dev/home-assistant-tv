@@ -41,6 +41,11 @@ final class AlarmSettings {
     private final Executor worker;
     private final Runnable back;
     private Snapshot data;
+    /** Last settings read, so reopening them shows at once while a fresh copy loads behind. */
+    private static Snapshot cached;
+    private static HomeAssistant cachedFor;
+    /** Counts pages shown; a background read only redraws the page it was started for. */
+    private int screen;
     private boolean busy;
     private boolean reverting;
 
@@ -86,6 +91,12 @@ final class AlarmSettings {
     }
 
     void show() {
+        if (data == null && cachedFor == connection) data = cached;
+        if (data != null) {
+            render();
+            revalidate(this::render);
+            return;
+        }
         var panel = page(R.string.alarm_title, back);
         var status = panel.status();
         status.setText(R.string.checking);
@@ -95,6 +106,7 @@ final class AlarmSettings {
     }
 
     private NordicPanel page(int title, Runnable onBack) {
+        screen++;
         activity.setPanelBack(onBack);
         return new NordicPanel(activity, title, true);
     }
@@ -112,32 +124,50 @@ final class AlarmSettings {
             }
             activity.runOnUiThread(() -> {
                 if (!status.isAttachedToWindow() || activity.isDestroyed()) return;
-                data = read;
+                keep(read);
                 done.run();
             });
         });
     }
 
-    /** Reads Alarmo again and then shows {@code next}; on failure goes back to the main page. */
-    private void refresh(Runnable next) {
+    private void keep(Snapshot read) {
+        data = read;
+        cached = read;
+        cachedFor = connection;
+    }
+
+    /**
+     * Reads Alarmo again behind the page on screen and redraws it only if something changed there
+     * (for example from the web panel), so changes made here never wait for the server.
+     */
+    private void revalidate(Runnable redraw) {
+        int shown = screen;
+        String before = signature(data);
         worker.execute(() -> {
-            Snapshot read = null;
+            Snapshot read;
             try {
                 read = read();
             } catch (Exception error) {
-                // Shown by the main page.
+                return;
             }
-            Snapshot latest = read;
             activity.runOnUiThread(() -> {
                 if (activity.isDestroyed()) return;
-                if (latest == null) {
-                    show();
-                    return;
-                }
-                data = latest;
-                next.run();
+                keep(read);
+                if (screen == shown && !busy && !signature(read).equals(before)) redraw.run();
             });
         });
+    }
+
+    private static String signature(Snapshot snapshot) {
+        if (snapshot == null) return "";
+        return snapshot.config() + "|" + snapshot.modes() + "|" + snapshot.sensors() + "|" + snapshot.users() + "|"
+                + snapshot.automations() + "|" + snapshot.notices();
+    }
+
+    /** Shows {@code next} at once from what Hogar already has, then checks it against Alarmo behind it. */
+    private void refresh(Runnable next) {
+        next.run();
+        revalidate(next);
     }
 
     private Snapshot read() throws Exception {
@@ -358,7 +388,7 @@ final class AlarmSettings {
             return connection.saveAlarmo("automations", new JSONObject().put("name", name).put("type", "notification")
                     .put("enabled", true).put("triggers", new JSONArray().put(trigger))
                     .put("actions", new JSONArray().put(action)));
-        }, () -> refresh(this::render)));
+        }, () -> revalidate(this::render)));
     }
 
     /** Id of the alert Hogar created for this user, if any. */
@@ -399,7 +429,10 @@ final class AlarmSettings {
                 return;
             }
             save(save, () -> connection.saveAlarmo("area", new JSONObject().put("area_id", data.areaId()).put("modes", modes)),
-                    this::show);
+                    () -> {
+                        data.modes().put(mode.state, modes.getJSONObject(mode.state));
+                        show();
+                    });
         });
         panel.action(R.string.setup_guide_back, view -> show());
         panel.show();
@@ -587,7 +620,11 @@ final class AlarmSettings {
         toggle.setOnCheckedChangeListener((button, checked) -> save(button, () -> {
             var body = checked ? defaults(sensor) : new JSONObject().put("remove", true);
             return connection.saveAlarmo("sensors", body.put("entity_id", sensor.id()));
-        }, () -> refresh(this::showSensors)));
+        }, () -> {
+            if (checked) data.sensors().put(sensor.id(), defaults(sensor).put("entity_id", sensor.id()));
+            else data.sensors().remove(sensor.id());
+            refresh(this::showSensors);
+        }));
         var togglePlacement = new LinearLayout.LayoutParams(-2, HomeVisual.dp(activity, HomeVisual.TOUCH_TARGET));
         togglePlacement.setMarginStart(HomeVisual.dp(activity, 8));
         row.addView(toggle, togglePlacement);
@@ -729,13 +766,25 @@ final class AlarmSettings {
                 if (!adding) body.put("old_code", oldCode == null ? "" : oldCode.getText().toString());
             }
             String error = connection.saveAlarmo("users", body);
-            if (error == null) return null;
+            if (error == null) {
+                if (!adding) {
+                    user.put("name", body.getString("name")).put("can_arm", arm[0]).put("can_disarm", disarm[0]);
+                    if (!typed.isEmpty()) user.put("code", "set");
+                }
+                return null;
+            }
             return error.toLowerCase(Locale.ROOT).contains("name") ? activity.getString(R.string.alarm_error_name)
                     : activity.getString(R.string.alarm_error_code);
         }, this::show));
         if (!adding) {
             panel.action(R.string.alarm_person_remove, view -> save(view, () -> connection.saveAlarmo("users",
-                    new JSONObject().put("user_id", user.optString("user_id")).put("remove", true)), this::show));
+                    new JSONObject().put("user_id", user.optString("user_id")).put("remove", true)), () -> {
+                for (String id : keys(data.users())) {
+                    var other = data.users().optJSONObject(id);
+                    if (other != null && user.optString("user_id").equals(other.optString("user_id"))) data.users().remove(id);
+                }
+                show();
+            }));
         }
         panel.action(R.string.setup_guide_back, view -> show());
         panel.show();
