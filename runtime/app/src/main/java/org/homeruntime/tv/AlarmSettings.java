@@ -229,6 +229,9 @@ final class AlarmSettings {
         boolean hasCode = anyCode;
         configSwitch(panel, codes, R.string.alarm_code_arm, "code_arm_required", hasCode);
         configSwitch(panel, codes, R.string.alarm_code_disarm, "code_disarm_required", hasCode);
+        if (hasCode && data.config().optBoolean("code_disarm_required") && AlarmFingerprint.supported(activity)) {
+            fingerprintRow(panel, codes);
+        }
 
         if (data.notices()) {
             var notices = card(panel, R.string.alarm_notices);
@@ -311,6 +314,98 @@ final class AlarmSettings {
             line.setBackgroundColor(HomeVisual.cream(activity).border);
             card.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, HomeVisual.dp(activity, 1) / 2)));
         }
+    }
+
+    /** Opt-in on this phone: the code is kept behind the fingerprint so the card can disarm with it. */
+    private void fingerprintRow(NordicPanel panel, LinearLayout card) {
+        boolean on = AlarmFingerprint.saved(activity);
+        var detail = panel.switchRow(card, R.string.alarm_fingerprint, on, (toggle, checked) -> {
+            if (reverting) return;
+            if (checked) {
+                revert(toggle);
+                showFingerprintSetup();
+            } else {
+                AlarmFingerprint.forget(activity);
+            }
+        });
+        detail.setText(R.string.alarm_fingerprint_detail);
+        var row = (LinearLayout) ((View) detail.getParent()).getParent();
+        int size = HomeVisual.dp(activity, 24);
+        var placement = new LinearLayout.LayoutParams(size, size);
+        placement.setMarginEnd(HomeVisual.dp(activity, 14));
+        row.addView(AlarmLook.rowIcon(activity, R.drawable.ic_alarm_fingerprint), 0, placement);
+    }
+
+    private void showFingerprintSetup() {
+        var panel = page(R.string.alarm_fingerprint, this::show);
+        var intro = card(panel, 0);
+        var text = new TextView(activity);
+        text.setText(R.string.alarm_fingerprint_intro);
+        text.setTextSize(15);
+        text.setTextColor(HomeVisual.MUTED);
+        text.setPadding(0, HomeVisual.dp(activity, 6), 0, HomeVisual.dp(activity, 6));
+        intro.addView(text);
+
+        var pad = card(panel, 0);
+        pad.addView(AlarmLook.label(activity, activity.getText(R.string.alarm_code), false, true),
+                new LinearLayout.LayoutParams(-1, -2));
+        var typed = new StringBuilder();
+        var dots = new LinearLayout(activity);
+        dots.setGravity(Gravity.CENTER);
+        var dotsPlacement = new LinearLayout.LayoutParams(-1, -2);
+        dotsPlacement.topMargin = HomeVisual.dp(activity, 6);
+        dotsPlacement.bottomMargin = HomeVisual.dp(activity, 6);
+        pad.addView(dots, dotsPlacement);
+        Button[] save = new Button[1];
+        Runnable update = () -> {
+            AlarmLook.dots(dots, typed.length(), false);
+            if (save[0] != null) save[0].setEnabled(typed.length() > 0);
+        };
+        String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "<"};
+        for (int first = 0; first < keys.length; first += 3) {
+            var row = new NordicPanel.EqualHeightRow(activity);
+            var placement = new LinearLayout.LayoutParams(-1, -2);
+            placement.topMargin = HomeVisual.dp(activity, 6);
+            pad.addView(row, placement);
+            for (int i = first; i < first + 3; i++) {
+                String key = keys[i];
+                Button button = panel.compactAction(row, 0, view -> {
+                    if (key.equals("<")) {
+                        if (typed.length() > 0) typed.setLength(typed.length() - 1);
+                    } else if (typed.length() < 16) {
+                        typed.append(key);
+                    }
+                    update.run();
+                });
+                button.setGravity(Gravity.CENTER);
+                AlarmLook.key(button, 12);
+                if (key.equals("<")) {
+                    button.setText(AlarmLook.glyph(activity, R.drawable.ic_alarm_backspace, HomeVisual.INK, ""));
+                    button.setContentDescription(activity.getString(R.string.alarm_delete_digit));
+                } else if (key.isEmpty()) {
+                    button.setVisibility(View.INVISIBLE);
+                } else {
+                    button.setText(key);
+                    button.setTextSize(20);
+                }
+            }
+        }
+        save[0] = panel.compactAction(pad, 0, view -> AlarmFingerprint.save(activity, typed.toString(), saved -> {
+            typed.setLength(0);
+            if (saved) {
+                show();
+            } else {
+                update.run();
+                Toast.makeText(activity, R.string.alarm_fingerprint_failed, Toast.LENGTH_LONG).show();
+            }
+        }));
+        save[0].setText(AlarmLook.glyph(activity, R.drawable.ic_alarm_fingerprint, android.graphics.Color.WHITE,
+                activity.getString(R.string.alarm_fingerprint_save)));
+        save[0].setGravity(Gravity.CENTER);
+        panel.stylePrimary(save[0]);
+        update.run();
+        panel.action(R.string.setup_guide_back, view -> show());
+        panel.show();
     }
 
     private CharSequence modeSummary(JSONObject mode) {

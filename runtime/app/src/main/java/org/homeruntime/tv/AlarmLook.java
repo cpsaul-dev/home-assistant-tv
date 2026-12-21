@@ -92,6 +92,34 @@ final class AlarmLook {
         return drawable;
     }
 
+    /** Text with a small line icon before it, centred like the text; just the icon when {@code text} is empty. */
+    static CharSequence glyph(Context context, int resource, int color, String text) {
+        var result = new android.text.SpannableStringBuilder(text.isEmpty() ? " " : "  " + text);
+        int align = android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.DynamicDrawableSpan.ALIGN_CENTER
+                : android.text.style.DynamicDrawableSpan.ALIGN_BOTTOM;
+        result.setSpan(new android.text.style.ImageSpan(icon(context, resource, color, text.isEmpty() ? 24 : 20), align),
+                0, 1, 0);
+        return result;
+    }
+
+    /** Code dots: filled for digits typed, at least four. */
+    static void dots(LinearLayout row, int typed, boolean quick) {
+        var context = row.getContext();
+        row.removeAllViews();
+        int size = dp(context, 12);
+        for (int i = 0; i < Math.max(4, typed); i++) {
+            var dot = new View(context);
+            var fill = new android.graphics.drawable.GradientDrawable();
+            fill.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+            if (i < typed) fill.setColor(quick ? Color.WHITE : HomeVisual.NAVY);
+            else fill.setStroke(dp(context, 2), quick ? 0x99ffffff : 0xff8a8f9c);
+            dot.setBackground(fill);
+            var placement = new LinearLayout.LayoutParams(size, size);
+            placement.setMargins(dp(context, 6), 0, dp(context, 6), 0);
+            row.addView(dot, placement);
+        }
+    }
+
     /** A line icon in a soft circle, as on the alarm's status card. */
     static View badge(Context context, int resource, int fill, int tint, int sizeDp) {
         var frame = new FrameLayout(context);

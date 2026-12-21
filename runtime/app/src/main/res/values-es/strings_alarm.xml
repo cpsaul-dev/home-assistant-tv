@@ -93,4 +93,13 @@
     <string name="alarm_person_code_of">Código de %1$s</string>
     <string name="alarm_error_name">Ese nombre ya existe o está vacío</string>
     <string name="alarm_error_code">El código actual no es correcto o ya lo usa otra persona</string>
+    <string name="alarm_fingerprint">Desactivar con huella</string>
+    <string name="alarm_fingerprint_detail">Solo en este móvil</string>
+    <string name="alarm_fingerprint_intro">Escribe tu código. Se guarda cifrado en este móvil y solo se puede usar con tu huella.</string>
+    <string name="alarm_fingerprint_save">Guardar con huella</string>
+    <string name="alarm_fingerprint_or_code">O con el código</string>
+    <string name="alarm_use_code">Usar código</string>
+    <string name="alarm_fingerprint_disarm_title">Desactivar la alarma</string>
+    <string name="alarm_fingerprint_stale">El código guardado ya no vale. Vuelve a activar la huella en Ajustes de la alarma.</string>
+    <string name="alarm_fingerprint_failed">No se pudo guardar con la huella</string>
 </resources>

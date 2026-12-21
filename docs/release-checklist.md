@@ -986,3 +986,10 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Probar: con el hervidor y otro dispositivo BLE conectable (o dos sensores) activos, el hervidor se conecta y actualiza la temperatura sin `Android GATT connection failed` en `home-assistant.log`. En logcat (`CasaBluetooth`) no aparece `gatt_slots_full` en uso normal. Reiniciar Home Assistant con los dispositivos conectados: vuelven a conectar.
 - `tests/GattSlotsTest.java` (huecos, reemplazo y cierre) y `tests/gatt_slots_test.py` (cola, reintento con `bridge_busy` y liberación al agotar el tiempo, sin Home Assistant).
 - Pantalla de Casa Server: «Notificaciones» pasa a la primera fila (donde estaba «Actualizar») y «Actualizar» a la última fila (donde estaba «Notificaciones»). Probar en TV que el foco recorre las fichas en ese orden y que cada una abre lo suyo.
+
+## Hogar 0.4.26 · Ajustes de la alarma sin esperas y desactivar con huella
+
+- Ajustes de la alarma: se abren al momento con lo último leído (también al volver a abrirlos) y cada cambio se ve en cuanto se toca; Home Assistant se consulta por detrás y la página solo se redibuja si algo cambió desde fuera. «Consultando con Home Assistant…» solo sale la primera vez tras abrir Hogar.
+- Códigos › **Desactivar con huella** (Android 11 o más, huella fuerte, solo si se pide código para desactivar): se escribe el código una vez y se guarda cifrado con una clave del Keystore que solo abre la huella (se invalida si se añade o quita una huella). Solo en ese móvil; apagarlo borra el código guardado.
+- Ficha activada con huella guardada: aparece sola la huella de Android; «Usar código» deja el teclado. Si el código guardado ya no vale, se borra y la ficha pide volver a activarlo en Ajustes. En la TV y el panel rápido no se ofrece.
+- Probado en la nube (21-12-2026) con Robolectric contra Home Assistant 2026.2 + Alarmo 1.10.20 (pantallas; el cifrado y la huella reales no se pueden probar sin un móvil). Sin probar aún en un móvil real.
