@@ -8,7 +8,6 @@
     <string name="home_ring_audio_in_app">Answer audio calls in the Ring app.</string>
     <string name="home_ring_activity">Activity</string>
     <string name="home_ring_live_unavailable">Live view unavailable</string>
-    <string name="home_ring_waiting">Waiting for device data from Home Assistant.</string>
     <string name="home_smoke">Smoke detector</string>
     <string name="home_smoke_detected">Smoke detected</string>
     <string name="home_smoke_clear">No smoke</string>

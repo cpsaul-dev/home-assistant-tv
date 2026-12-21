@@ -47,7 +47,7 @@ final class RingPanel {
         var dialog = new CardReturn(activity, activity, device.id(), fullPage);
         panel.showDeviceBattery(ring.battery());
         if (ring.camera().isEmpty()) {
-            showAudioAccess();
+            showAudioAccess(dialog);
         } else {
             var live = primaryAction(R.string.home_ring_live, view -> openCamera.accept(
                     new HomeAssistant.Camera(ring.camera(), device.label(), ring.cameraAvailable())));
@@ -67,8 +67,6 @@ final class RingPanel {
             ViewCompat.setAccessibilityHeading(heading, true);
             add(panel.content, heading, HomeVisual.SECTION_GAP);
             add(panel.content, details, HomeVisual.CONTROL_GAP);
-        } else if (ring.camera().isEmpty()) {
-            add(panel.content, label(activity.getText(R.string.home_ring_waiting), false), HomeVisual.SECTION_GAP);
         }
 
         if (activity.isPhoneClient() && ring.camera().isEmpty()) {
@@ -97,7 +95,18 @@ final class RingPanel {
         }
     }
 
-    private void showAudioAccess() {
+    private void showAudioAccess(Dialog dialog) {
+        if (activity.isPhoneClient()) {
+            // Hogar's own call screen: the way to listen when a tap on the tile opens the door.
+            var listen = primaryAction(R.string.ring_answer, view -> {
+                dialog.dismiss();
+                activity.openIntercomCall(device);
+            });
+            var icon = androidx.appcompat.content.res.AppCompatResources.getDrawable(activity, R.drawable.ic_ring_listen).mutate();
+            icon.setTintList(listen.getTextColors());
+            listen.setCompoundDrawablesRelativeWithIntrinsicBounds(icon, null, null, null);
+            listen.setCompoundDrawablePadding(dp(HomeVisual.CONTROL_GAP));
+        }
         var launch = activity.getPackageManager().getLaunchIntentForPackage(RING_APP);
         if (launch != null) {
             panel.action(R.string.home_ring_open_app, button -> {
