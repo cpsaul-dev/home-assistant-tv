@@ -55,7 +55,33 @@ final class AndroidGattBridge implements AutoCloseable {
     /** Android's stack copes badly with several connection attempts at once, so links are opened one by one. */
     private final java.util.concurrent.Semaphore opening = new java.util.concurrent.Semaphore(1, true);
     private final java.util.Set<Socket> peers = new java.util.HashSet<>();
+    /**
+     * Links Home Assistant let go of, kept open for a while so the next request to the same
+     * device skips connecting and discovery. At most two, so with every slot busy and the
+     * Streamer's remote Android stays within its seven LE links.
+     */
+    private final Map<String, Parked> parked = new java.util.LinkedHashMap<>();
+    private final java.util.concurrent.ScheduledExecutorService expiry =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(task -> {
+                var thread = new Thread(task, "casa-gatt-linger");
+                thread.setDaemon(true);
+                return thread;
+            });
+    private static final long LINGER_MS = 120_000;
+    private static final int MAX_PARKED = 2;
     private boolean closed;
+
+    private static final class Parked {
+        private final Session session;
+
+        Parked(Session session) {
+            this.session = session;
+        }
+
+        Session session() {
+            return session;
+        }
+    }
 
     AndroidGattBridge(Context context, BluetoothAdapter adapter, Path endpoint) throws IOException, JSONException {
         this.context = context;
@@ -156,25 +182,111 @@ final class AndroidGattBridge implements AutoCloseable {
         }
         peer.setSoTimeout(25_000);
         long opened = SystemClock.elapsedRealtime();
-        try (var connection = new Session()) {
-            send(output, new JSONObject().put("value", openOneAtATime(connection, address)));
+        Session connection = unpark(address);
+        boolean reusable = false;
+        try {
+            JSONArray services;
+            if (connection != null) {
+                services = connection.services;
+                Log.i(TAG, "gatt_link_reused");
+            } else {
+                connection = new Session();
+                makeRoom();
+                services = openOneAtATime(connection, address);
+            }
+            send(output, new JSONObject().put("value", services));
             while (true) {
                 var request = read(input);
                 String operation = request.getString("operation");
                 if ("close".equals(operation)) {
                     send(output, new JSONObject().put("value", JSONObject.NULL));
+                    reusable = true;
                     return;
                 }
                 send(output, new JSONObject().put("value", connection.perform(operation, request)));
             }
+        } catch (java.io.EOFException finished) {
+            // Home Assistant closed its side after a normal session.
+            reusable = true;
         } catch (IOException | JSONException | SecurityException error) {
-            if (!(error instanceof java.io.EOFException) && !peer.isClosed()) {
-                send(output, new JSONObject().put("error", "gatt_operation_failed"));
-            }
+            if (!peer.isClosed()) send(output, new JSONObject().put("error", "gatt_operation_failed"));
         } finally {
             slots.release(address, peer);
+            if (connection != null) {
+                if (reusable) {
+                    // A connected device stops advertising; count the session as a sighting.
+                    saw(address);
+                    park(address, connection);
+                }
+                else connection.close();
+            }
             Log.i(TAG, "gatt_session_ms=" + (SystemClock.elapsedRealtime() - opened));
         }
+    }
+
+    /** Returns a still-connected link kept for this device, or null. */
+    private Session unpark(String address) {
+        Parked kept;
+        synchronized (this) {
+            kept = parked.remove(address.toUpperCase(java.util.Locale.ROOT));
+        }
+        if (kept == null) return null;
+        if (kept.session().reusable()) return kept.session();
+        kept.session().close();
+        return null;
+    }
+
+    private void park(String address, Session session) {
+        if (!session.reusable()) {
+            session.close();
+            return;
+        }
+        session.forgetNotifications();
+        String key = address.toUpperCase(java.util.Locale.ROOT);
+        var entry = new Parked(session);
+        var evicted = new java.util.ArrayList<Session>();
+        synchronized (this) {
+            if (closed) {
+                evicted.add(session);
+            } else {
+                var previous = parked.put(key, entry);
+                if (previous != null) evicted.add(previous.session());
+                var oldest = parked.entrySet().iterator();
+                while (parked.size() > MAX_PARKED && oldest.hasNext()) {
+                    evicted.add(oldest.next().getValue().session());
+                    oldest.remove();
+                }
+            }
+        }
+        evicted.forEach(Session::close);
+        if (evicted.contains(session)) return;
+        try {
+            expiry.schedule(() -> {
+                boolean expired;
+                synchronized (this) {
+                    expired = parked.remove(key, entry);
+                }
+                if (expired) session.close();
+            }, LINGER_MS, TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+            synchronized (this) {
+                parked.remove(key, entry);
+            }
+            session.close();
+        }
+    }
+
+    /** Before a new link, drops the oldest kept one if Android would otherwise run out of links. */
+    private void makeRoom() {
+        Session oldest = null;
+        synchronized (this) {
+            if (!parked.isEmpty() && slots.inUse() + parked.size() > GattSlots.LIMIT) {
+                var first = parked.entrySet().iterator();
+                oldest = first.next().getValue().session();
+                first.remove();
+            }
+        }
+        if (oldest != null) oldest.close();
     }
 
     private JSONArray openOneAtATime(Session connection, String address) throws IOException, JSONException {
@@ -209,6 +321,9 @@ final class AndroidGattBridge implements AutoCloseable {
 
     @Override public synchronized void close() {
         closed = true;
+        parked.values().forEach(kept -> kept.session().close());
+        parked.clear();
+        expiry.shutdownNow();
         try { server.close(); } catch (IOException ignored) { }
         slots.closeAll();
         for (var peer : peers) {
@@ -227,6 +342,7 @@ final class AndroidGattBridge implements AutoCloseable {
         private volatile CompletableFuture<byte[]> reply = new CompletableFuture<>();
         private volatile boolean connected;
         private BluetoothGatt link;
+        private JSONArray services;
 
         JSONArray open(BluetoothDevice device) throws IOException, JSONException {
             long started = SystemClock.elapsedRealtime();
@@ -260,6 +376,7 @@ final class AndroidGattBridge implements AutoCloseable {
                 result.put(new JSONObject().put("id", serviceHandle).put("uuid", service.getUuid())
                         .put("characteristics", chars));
             }
+            services = result;
             return result;
         }
 
@@ -306,6 +423,16 @@ final class AndroidGattBridge implements AutoCloseable {
                     return JSONObject.NULL;
                 default:
                     throw new IOException("Unknown GATT operation");
+            }
+        }
+
+        boolean reusable() {
+            return connected && link != null && services != null;
+        }
+
+        void forgetNotifications() {
+            synchronized (notifications) {
+                notifications.clear();
             }
         }
 
@@ -375,10 +502,13 @@ final class AndroidGattBridge implements AutoCloseable {
             }
         }
 
-        @Override public void close() {
-            if (link != null) {
-                try { link.disconnect(); }
-                finally { link.close(); }
+        @Override public synchronized void close() {
+            connected = false;
+            var open = link;
+            link = null;
+            if (open != null) {
+                try { open.disconnect(); }
+                finally { open.close(); }
             }
         }
     }
