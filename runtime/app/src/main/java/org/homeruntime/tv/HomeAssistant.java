@@ -918,7 +918,9 @@ final class HomeAssistant {
             case "button" -> "press";
             default -> throw new IllegalArgumentException("Read-only kettle entity");
         };
-        request("/api/services/" + control.domain + "/" + service, data.toString());
+        // The service returns once the kettle confirmed the change over Bluetooth, which takes seconds.
+        new String(requestBytes("/api/services/" + control.domain + "/" + service, data.toString(), 65536,
+                "POST", null, 30_000), StandardCharsets.UTF_8);
     }
 
     private volatile Map<String, JSONObject> dashboardStates = Map.of();
@@ -2085,6 +2087,11 @@ final class HomeAssistant {
 
     private byte[] requestBytes(String path, String body, int maxBytes, String method,
                                 java.util.function.BooleanSupplier valid) throws IOException {
+        return requestBytes(path, body, maxBytes, method, valid, 0);
+    }
+
+    private byte[] requestBytes(String path, String body, int maxBytes, String method,
+                                java.util.function.BooleanSupplier valid, int readTimeout) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) base().resolve(path).toURL().openConnection();
         try {
             connection.setInstanceFollowRedirects(false);
@@ -2093,7 +2100,7 @@ final class HomeAssistant {
             boolean lockService = body != null && path.startsWith("/api/services/lock/");
             // A button press (e.g. the kettle's Refresh) can wait for a whole Bluetooth read.
             boolean buttonPress = body != null && path.equals("/api/services/button/press");
-            connection.setReadTimeout(path.endsWith("/reload") || buttonPress
+            connection.setReadTimeout(readTimeout > 0 ? readTimeout : path.endsWith("/reload") || buttonPress
                     || (body != null && path.startsWith("/api/config/automation/"))
                     ? 30000 : lockService ? 15000 : 5000);
             connection.setRequestMethod(method);

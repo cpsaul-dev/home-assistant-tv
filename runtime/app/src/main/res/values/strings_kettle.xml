@@ -63,5 +63,4 @@
     <string name="kettle_sheet_duration">Keep-warm duration</string>
     <string name="kettle_sheet_continuous">Keep warm continuously</string>
     <string name="kettle_sheet_continuous_unavailable">Continuous warming is unavailable on this device</string>
-    <string name="kettle_tile_not_read">Tap to update</string>
 </resources>
