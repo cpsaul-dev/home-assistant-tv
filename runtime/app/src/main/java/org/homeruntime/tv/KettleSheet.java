@@ -424,8 +424,8 @@ final class KettleSheet {
         }
 
         private void showValue(double reading, boolean onScale) {
-            String label = Double.isFinite(reading) ? KettlePanel.number(reading, unit)
-                    : activity.getString(R.string.home_tile_unavailable);
+            // The connection badge already says the kettle is offline: no second "No disponible" here.
+            String label = Double.isFinite(reading) ? KettlePanel.number(reading, unit) : "—";
             NordicPanel.updateText(value, label);
             ViewCompat.setStateDescription(bar, label);
             showThumb = onScale;

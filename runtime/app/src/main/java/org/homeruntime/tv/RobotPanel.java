@@ -686,7 +686,8 @@ final class RobotPanel {
                     confirmWaterBy = 0;
                 }
                 if (action != null && !sent) setFeedback(R.string.robot_command_error);
-                else if (!reachable) setFeedback(R.string.robot_read_error);
+                // The badge already reads "No disponible" when the robot can't be read.
+                else if (!reachable) setFeedback(0);
                 else if (!hasSelectionHint()) setFeedback(0);
                 render();
                 if (sameConnection && !toolsOpen) handler.postDelayed(poll, sent || requestedMode != null || requestedSpeed != null || requestedWater != null ? 1_500 : 8_000);
@@ -922,7 +923,7 @@ final class RobotPanel {
 
     private void updateWaterLabel(int progress) {
         CharSequence value = progress >= 0 && progress < waterStops.size()
-                ? waterLabel(waterStops.get(progress)) : activity.getText(R.string.home_tile_unavailable);
+                ? waterLabel(waterStops.get(progress)) : "";
         if (numericWater) waterThumb.setReading(progress >= 0 && progress < waterStops.size() ? value.toString() : "");
         else {
             waterThumb.setReading("");

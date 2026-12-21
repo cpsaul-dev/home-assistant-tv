@@ -806,7 +806,7 @@ final class NordicPanel {
             for (int i = 0; i < devices.size(); i++) {
                 if (previous.devices.get(i).equals(devices.get(i))) continue;
                 var row = (LinearLayout) grid.getChildAt(i / columns);
-                bindDeviceTile((LinearLayout) row.getChildAt(i % columns), devices.get(i), selected, menu, moved, dragEnabled);
+                bindDeviceTile((LinearLayout) row.getChildAt(i % columns), devices.get(i), grid == unavailableSection, selected, menu, moved, dragEnabled);
             }
             return;
         }
@@ -845,7 +845,7 @@ final class NordicPanel {
             int textHeight = title.getLineHeight() * title.getMaxLines() + subtitle.getLineHeight();
             tile.setMinimumHeight(Math.max(dp(HomeVisual.TOUCH_TARGET),
                     textHeight + tile.getPaddingTop() + tile.getPaddingBottom()));
-            bindDeviceTile(tile, device, selected, menu, moved, dragEnabled);
+            bindDeviceTile(tile, device, grid == unavailableSection, selected, menu, moved, dragEnabled);
             if (menu != null && isTelevision()) bindRemoteLongPress(tile);
             LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(0, -2, 1);
             if (i % columns != 0) placement.setMarginStart(dp(8));
@@ -895,7 +895,10 @@ final class NordicPanel {
 
     private record DeviceGridLayout(java.util.List<HomeAssistant.Device> devices, int columns, boolean drag) {}
 
-    private void bindDeviceTile(LinearLayout tile, HomeAssistant.Device device,
+    /** Grid shown under the "No disponibles" heading: its tiles don't repeat "No disponible". */
+    LinearLayout unavailableSection;
+
+    private void bindDeviceTile(LinearLayout tile, HomeAssistant.Device device, boolean underUnavailableHeading,
                                 java.util.function.Consumer<HomeAssistant.Device> selected,
                                 java.util.function.BiConsumer<View, HomeAssistant.Device> menu,
                                 java.util.function.BiConsumer<HomeAssistant.Device, HomeAssistant.Device> moved,
@@ -970,7 +973,10 @@ final class NordicPanel {
         }
         var description = (LinearLayout) tile.getChildAt(1);
         updateText((TextView) description.getChildAt(0), device.label());
-        fadeText((TextView) description.getChildAt(1), detail);
+        var subtitle = (TextView) description.getChildAt(1);
+        boolean repeated = unavailable && underUnavailableHeading;
+        subtitle.setVisibility(repeated ? View.GONE : View.VISIBLE);
+        fadeText(subtitle, repeated ? "" : detail);
         if (menu != null) bindTileDrag(tile, device, HomeAssistant.Device.class, menu, moved, dragEnabled);
     }
 

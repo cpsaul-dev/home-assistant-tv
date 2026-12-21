@@ -891,6 +891,7 @@ public class HomeActivity extends ComponentActivity {
         unavailableGrid.setOrientation(LinearLayout.VERTICAL);
         unavailableGrid.setVisibility(View.GONE);
         panel.content.addView(unavailableGrid);
+        panel.unavailableSection = unavailableGrid;
         cameraHeading = panel.section(R.string.home_cameras);
         panel.foregroundText(cameraHeading);
         cameraHeading.setVisibility(android.view.View.GONE);
