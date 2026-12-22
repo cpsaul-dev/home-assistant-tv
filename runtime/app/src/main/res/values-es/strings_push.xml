@@ -28,4 +28,9 @@
     <string name="push_help_fcm">Los avisos llegan por Firebase a través de Casa Server. Hogar no mantiene ninguna conexión abierta, así que no hay aviso fijo.</string>
     <string name="push_option_active">✓ %1$s · Activo</string>
     <string name="push_option_recommended">%1$s · Recomendado</string>
+    <string name="push_ring_sound">Sonido de llamadas de Ring</string>
+    <string name="push_ring_muted">El canal de llamadas está silenciado o desactivado.</string>
+    <string name="push_phone_muted">Revisa el volumen y el modo de sonido del móvil.</string>
+    <string name="push_phone_dnd">No molestar puede silenciar las llamadas.</string>
+    <string name="push_ring_failed">No se pudo verificar Ring por Firebase. Se mantiene la configuración anterior.</string>
 </resources>

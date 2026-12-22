@@ -436,7 +436,7 @@
     <string name="step_numbered">%1$d. %2$s</string>
     <string name="settings_my_devices">Mis dispositivos</string>
     <string name="home_more_options">Más opciones</string>
-    <string name="settings_permissions">Permisos del móvil</string>
+    <string name="settings_permissions">Móvil y permisos</string>
     <string name="permissions_intro">Lo que este móvil puede contar a Home Assistant para lanzar automatizaciones.</string>
     <string name="permission_row">%1$s · %2$s</string>
     <string name="permission_on">Activo</string>

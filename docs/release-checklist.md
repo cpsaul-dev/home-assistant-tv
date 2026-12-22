@@ -1001,3 +1001,11 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - Al acabar, «Cierra las ventanas» en un canal propio con sonido de alarma y vibración que se repite hasta pulsar Hecho, +2 min o descartarla. Ajustes también tiene «Empezar ahora».
 - Si Android no permite alarmas exactas (Android 12+), Ajustes ofrece permitirlas; sin ese permiso la alarma puede llegar algo tarde.
 - Compilado en la nube y 176 pruebas unitarias en verde (21-12-2026). Sin probar aún en un móvil real.
+
+## Hogar 0.4.33 · Avisos y visibilidad
+
+- [ ] Con Ring seleccionado, impedir que llegue la prueba de Firebase y comprobar que el canal anterior sigue activo. Repetir con entrega y comprobar que no se mantienen HomePush ni RingWatch.
+- [ ] Con el móvil bloqueado, comprobar un aviso y una llamada reales, el tono, el rechazo y la caducidad. Repetir en silencio y revisar la advertencia de Ajustes.
+- [ ] Interrumpir la red entre la llegada de la referencia y la consulta del aviso. Verificar recuperación limitada y descarte al cambiar de casa.
+- [ ] Ocultar dispositivo, sensor y cámara, reiniciar sin registro disponible y reconectar. No deben aparecer al recuperar estados ni en No disponibles.
+- [ ] Comparar títulos y estados de Automatizaciones con Dispositivos. Revisar Ajustes con fuente grande y mando.

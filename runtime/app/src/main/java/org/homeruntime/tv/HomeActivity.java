@@ -1277,7 +1277,7 @@ public class HomeActivity extends ComponentActivity {
         var updates = updatesSummary;
         // Updates always sit first so the position never moves; the dot marks pending ones.
         if (updates.admin()) {
-            var button = panel.action(R.string.updates_title, view -> showUpdates(back));
+            var button = panel.setting(R.string.updates_title, view -> showUpdates(back));
             if (updates.attention()) {
                 UpdatesPanel.markButton(button, updates.pending());
                 focus = button;
@@ -1285,7 +1285,7 @@ public class HomeActivity extends ComponentActivity {
         }
         for (var group : SettingsGroup.values()) {
             if (!group.visible(isTvClient())) continue;
-            var button = panel.action(group.title, view -> showSettingsGroup(group, back, 0));
+            var button = panel.setting(group.title, view -> showSettingsGroup(group, back, 0));
             if (focus == null || group == selected && !updates.attention()) focus = button;
         }
         panel.action(R.string.setup_guide_back, view -> back.run());
@@ -1369,7 +1369,6 @@ public class HomeActivity extends ComponentActivity {
                 if (isPhoneClient()) {
                     items.put(R.string.push_title, ignored -> checkNotifications(false));
                     items.put(R.string.battery_alerts_title, this::showBatteryAlerts);
-                    items.put(R.string.phone_data_title, this::showPhoneData);
                 }
                 items.put(R.string.ventilation_reminders, this::showVentilation);
             }
@@ -1413,7 +1412,7 @@ public class HomeActivity extends ComponentActivity {
         Button focus = null;
         for (var entry : items.entrySet()) {
             int label = entry.getKey();
-            var button = panel.action(label, view -> entry.getValue().accept(
+            var button = panel.setting(label, view -> entry.getValue().accept(
                     () -> showSettingsGroup(group, exit, label)));
             if (focus == null || label == selected) focus = button;
         }
@@ -3416,7 +3415,10 @@ public class HomeActivity extends ComponentActivity {
             if (discovered != null && HomeAssistant.missesCards(discovered, known) && !connection.coreRunning()) {
                 discovered = HomeAssistant.keepMissing(discovered, known);
             }
-            HomeAssistant.HomeSnapshot updated = discovered;
+            boolean complete = connection.registryComplete();
+            var hiddenIds = new java.util.HashSet<>(connection.roomRegistry().hidden());
+            hiddenIds.addAll(settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of()));
+            HomeAssistant.HomeSnapshot updated = HomeAssistant.visibleSnapshot(discovered, known, complete, hiddenIds);
             String name = needsName && updated != null ? readHomeName(connection) : "";
             runOnUiThread(() -> {
                 loadingDevices = false;
@@ -3513,7 +3515,7 @@ public class HomeActivity extends ComponentActivity {
                     if (updated!=null && !guideShowing && isPhoneClient() && !isQuickHome()
                             && backAction==null && settings.getBoolean("interface_guide_seen",false))
                         checkNotifications(true);
-                    refreshHandler.postDelayed(refreshVisibleHome, followUp ? 250 : delay);
+                    refreshHandler.postDelayed(refreshVisibleHome, followUp ? 250 : complete ? delay : Math.min(delay,HomeAssistant.REGISTRY_POLL_MS));
                 }
             });
         });
@@ -3719,7 +3721,9 @@ public class HomeActivity extends ComponentActivity {
                 .filter(HomeAssistant.Sensor::environmental)
                 .filter(sensor -> roomMembers == null || roomMembers.contains(sensor.id()))
                 .collect(java.util.stream.Collectors.toList());
+        var hiddenCameras = settings.getStringSet("hidden_dashboard_tiles", java.util.Set.of());
         var roomCameras = home.cameras().stream()
+                .filter(camera -> !hiddenCameras.contains(camera.id()) && !syncedRooms.hidden().contains(camera.id()))
                 .filter(camera -> roomMembers == null || roomMembers.contains(camera.id()))
                 .collect(java.util.stream.Collectors.toList());
         emptyRoom.setVisibility(roomMembers != null && visibleDevices.isEmpty()
@@ -4678,6 +4682,14 @@ public class HomeActivity extends ComponentActivity {
                 if ("fcm".equals(mode) && !RingWatch.selected(settings).isEmpty() && !RingDelivery.active(settings)) {
                     panel.status().setText(R.string.push_ring_unverified);
                 }
+                if (!RingWatch.selected(settings).isEmpty()) {
+                    int warning=RingWatch.soundWarning(this);
+                    if (warning!=0) panel.status().setText(warning);
+                    panel.setting(R.string.push_ring_sound,v -> {
+                        try { startActivity(RingWatch.soundSettings(this)); }
+                        catch (ActivityNotFoundException unavailable) { openAppPermissions(); }
+                    });
+                }
                 // Firebase keeps no connection open (no persistent notification), so it is the
                 // recommended route whenever Casa Server offers it.
                 String recommended=configured ? "fcm" : MobileChannel.MODE;
@@ -4699,15 +4711,15 @@ public class HomeActivity extends ComponentActivity {
                 }).setEnabled(configured);
                 if (!configured) panel.status().setText(R.string.push_fcm_help);
                 if (!automatic && info!=null && !MobileChannel.MODE.equals(mode)) panel.status().setText(getString(R.string.push_user,info.optString("user_id")));
-                if (DeliveryPolicy.socketMode(mode)) panel.action(R.string.push_channel,v -> {
+                if (DeliveryPolicy.socketMode(mode)) panel.setting(R.string.push_channel,v -> {
                     try {
                         startActivity(new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName())
                             .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,HomePush.WATCH));
                     } catch (ActivityNotFoundException ignored) { }
                 });
-                if (!"off".equals(mode)) panel.action(R.string.push_off,v -> { dialog.dismiss(); choosePush(scope,"off",""); });
-                panel.action(R.string.close,v -> dialog.dismiss());
+                if (!"off".equals(mode)) panel.setting(R.string.push_off,v -> { dialog.dismiss(); choosePush(scope,"off",""); });
+                panel.setting(R.string.close,v -> dialog.dismiss());
                 panel.showCompactDialog(dialog);
             });
         });
@@ -4723,7 +4735,7 @@ public class HomeActivity extends ComponentActivity {
         if (current) label=getString(R.string.push_option_active,label);
         else if (option.equals(recommended)) label=getString(R.string.push_option_recommended,label);
         button.setText(label);
-        return button;
+        return panel.compactSetting(button);
     }
 
     private void choosePush(String scope,String mode,String options) {
@@ -4737,14 +4749,15 @@ public class HomeActivity extends ComponentActivity {
                 try {
                     FirebaseAlerts.select(this,scope,mode,options);
                     runOnUiThread(() -> {
-                        RingDelivery.changed(this);
+                        if (!"fcm".equals(mode) || RingWatch.selected(settings).isEmpty()) RingDelivery.changed(this);
                         RingWatch.recover(this);
                         if (DeliveryPolicy.socketMode(mode)) HomePush.recover(this);
                         else stopService(new Intent(this,HomePush.class));
                         android.widget.Toast.makeText(this,R.string.push_saved,android.widget.Toast.LENGTH_SHORT).show();
                     });
                 } catch (Exception error) {
-                    runOnUiThread(() -> android.widget.Toast.makeText(this,R.string.push_failed,android.widget.Toast.LENGTH_LONG).show());
+                    runOnUiThread(() -> android.widget.Toast.makeText(this,"fcm".equals(mode) && !RingWatch.selected(settings).isEmpty()
+                            ? R.string.push_ring_failed : R.string.push_failed,android.widget.Toast.LENGTH_LONG).show());
                 }
             });
         };
@@ -5479,6 +5492,7 @@ public class HomeActivity extends ComponentActivity {
         backAction = back;
         Runnable self = () -> showPhonePermissions(back);
         var panel = new NordicPanel(this, R.string.settings_permissions, true);
+        if (isPhoneClient()) panel.setting(R.string.phone_data_title, ignored -> showPhoneData(self));
         panel.status().setText(R.string.permissions_intro);
         Button focus = null;
         if (isPhoneClient()) {
@@ -5503,7 +5517,7 @@ public class HomeActivity extends ComponentActivity {
 
     private Button permissionRow(NordicPanel panel, int title, int help, boolean active,
                                  View.OnClickListener open) {
-        var button = panel.action(title, open);
+        var button = panel.setting(title, open);
         button.setText(getString(R.string.permission_row, getString(title),
                 getString(active ? R.string.permission_on : R.string.permission_off)));
         panel.status().setText(help);

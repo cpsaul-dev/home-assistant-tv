@@ -401,6 +401,18 @@ final class NordicPanel {
         content.addView(text, placement);
     }
 
+    Button setting(int label, View.OnClickListener listener) {
+        return compactSetting(action(label,listener));
+    }
+
+    Button compactSetting(Button button) {
+        button.setMinimumHeight(0);
+        button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
+        button.setTextSize(HomeVisual.SETTINGS_SP);
+        button.setPaddingRelative(dp(HomeVisual.PAGE_INSET),dp(4),dp(HomeVisual.PAGE_INSET),dp(4));
+        return button;
+    }
+
     Button action(int label, View.OnClickListener listener) {
         Button button = control(label, listener);
         add(content, button);
@@ -837,10 +849,10 @@ final class NordicPanel {
             var descriptionPlacement = new LinearLayout.LayoutParams(0, -2, 1);
             descriptionPlacement.setMarginStart(dp(8));
             tile.addView(description, descriptionPlacement);
-            var title = deviceTileText("", 14, 2);
+            var title = deviceTileText("", HomeVisual.LABEL_SP, 2);
             title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             description.addView(title);
-            var subtitle = deviceTileText("", 13, 1);
+            var subtitle = deviceTileText("", HomeVisual.TILE_DETAIL_SP, 1);
             description.addView(subtitle);
             int textHeight = title.getLineHeight() * title.getMaxLines() + subtitle.getLineHeight();
             tile.setMinimumHeight(Math.max(dp(HomeVisual.TOUCH_TARGET),
@@ -1716,7 +1728,7 @@ final class NordicPanel {
         text.setFocusable(true);
         text.setOnClickListener(v -> edit.run());
         // Every card reserves two title lines so all automation cards share one size.
-        var title = deviceTileText(item.label(), 16, 2);
+        var title = deviceTileText(item.label(), HomeVisual.LABEL_SP, 2);
         title.setMinLines(2);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(visual.ink);
@@ -1725,7 +1737,7 @@ final class NordicPanel {
             case "on" -> R.string.automation_enabled;
             case "off" -> R.string.automation_disabled;
             default -> R.string.automation_unavailable;
-        }), 13, 1);
+        }), HomeVisual.TILE_DETAIL_SP, 1);
         state.setTextColor(visual.muted);
         text.addView(state);
         text.setContentDescription(item.label() + " · " + state.getText());
@@ -1868,7 +1880,7 @@ final class NordicPanel {
             showBackdrop(scroll, landscape);
             return;
         }
-        if (!centered) {
+        if (!centered || fullPage && activity instanceof RingCallActivity) {
             activity.setContentView(scroll);
             return;
         }

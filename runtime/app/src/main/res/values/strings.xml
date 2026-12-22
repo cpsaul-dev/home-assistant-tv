@@ -442,7 +442,7 @@
     <string name="step_numbered">%1$d. %2$s</string>
     <string name="settings_my_devices">My devices</string>
     <string name="home_more_options">More options</string>
-    <string name="settings_permissions">Phone permissions</string>
+    <string name="settings_permissions">Phone and permissions</string>
     <string name="permissions_intro">What this phone can tell Home Assistant to run automations.</string>
     <string name="permission_row">%1$s · %2$s</string>
     <string name="permission_on">On</string>
