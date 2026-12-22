@@ -108,7 +108,7 @@ final class AlarmSettings {
     private NordicPanel page(int title, Runnable onBack) {
         screen++;
         activity.setPanelBack(onBack);
-        return new NordicPanel(activity, title, true);
+        return new NordicPanel(activity, title, true).settingsLayout();
     }
 
     private void reload(TextView status, Runnable done) {
@@ -213,8 +213,7 @@ final class AlarmSettings {
         var sensors = card(panel, R.string.alarm_sensors);
         int watching = data.sensors().length();
         CharSequence count = watching == 0 ? activity.getText(R.string.alarm_sensors_none)
-                : watching == 1 ? activity.getText(R.string.alarm_sensors_one)
-                : activity.getString(R.string.alarm_sensors_count, watching);
+                : activity.getResources().getQuantityString(R.plurals.alarm_sensors_count, watching, watching);
         navRow(sensors, 0, count, sensorSummary(), false, view -> showSensors());
 
         var codes = card(panel, R.string.alarm_codes);

@@ -99,7 +99,8 @@ public final class CoreLab extends Service {
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         TechnicalReports.init(this);
         TechnicalReports.setTags(this::reportTags);
-        TechnicalReports.setAttachments((failure, files) -> ServerDiagnostics.attach(this, failure, files));
+        var reportContext = getApplicationContext();
+        TechnicalReports.setAttachments((failure, files) -> ServerDiagnostics.attach(reportContext, failure, files));
         var manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(CHANNEL, "Casa Core Lab",
                 NotificationManager.IMPORTANCE_LOW));
@@ -128,6 +129,7 @@ public final class CoreLab extends Service {
     }
 
     @Override public void onDestroy() {
+        TechnicalReports.setTags(null);
         stopping = true;
         var alerts = ntfy;
         if (alerts != null) alerts.close();

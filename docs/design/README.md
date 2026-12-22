@@ -17,6 +17,7 @@ El cliente está en [runtime/app](../../runtime/app). Los componentes reutilizab
 
 Los iconos Android van en [drawable](../../runtime/app/src/main/res/drawable), los textos del robot en [values](../../runtime/app/src/main/res/values/strings_robot.xml) y [values-es](../../runtime/app/src/main/res/values-es/strings_robot.xml), y las pruebas junto a las [pruebas Android](../../runtime/app/src/test/java/org/homeruntime/tv). Actualiza este índice y la checklist cuando cambie la estructura o una referencia aprobada.
 
+- [Ajustes de Hogar 0.4.34 y diagnóstico de Casa Server](ajustes-0434.md)
 - [Ajustes de Hogar 0.3.79](ajustes-0379.md)
 
 [Revisión de movimiento de Hogar 0.3.83](animaciones-0383.md)

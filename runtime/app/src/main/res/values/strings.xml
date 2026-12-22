@@ -51,7 +51,7 @@
     <string name="devices_section">Devices</string>
     <string name="home_unavailable_devices">Unavailable devices</string>
     <string name="retry_connection">Retry connection</string>
-    <string name="configure">Home Assistant connection</string>
+    <string name="configure">Change server or sign in</string>
     <string name="diagnostics_export">Export diagnostics</string>
     <string name="diagnostics_share">Share diagnostics</string>
     <string name="diagnostics_share_error">Could not share diagnostics.</string>
@@ -181,7 +181,6 @@
     <string name="home_tile_restore_named">Show %1$s on Home</string>
     <string name="home_finish_editing">Finish editing</string>
     <string name="home_edit_order">Edit order</string>
-    <string name="home_edit_drag_hint">Hold and drag a tile to move it.</string>
     <string name="casa_credits">Home is an independent, unofficial client for Home Assistant. The code is licensed under the European Union Public Licence (EUPL-1.2).</string>
     <string name="third_party_notices">Casa Server component licenses</string>
     <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server and Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>

@@ -1009,3 +1009,12 @@ Acceso rápido con sensores opcionales por perfil local, sin cambiar el panel co
 - [ ] Interrumpir la red entre la llegada de la referencia y la consulta del aviso. Verificar recuperación limitada y descarte al cambiar de casa.
 - [ ] Ocultar dispositivo, sensor y cámara, reiniciar sin registro disponible y reconectar. No deben aparecer al recuperar estados ni en No disponibles.
 - [ ] Comparar títulos y estados de Automatizaciones con Dispositivos. Revisar Ajustes con fuente grande y mando.
+
+## Hogar 0.4.34 y Casa Server 0.2.33
+
+- [x] [Árbol de Ajustes, casos condicionales y evaluación](design/ajustes-0434.md). Raíz y seis grupos en emulador de teléfono.
+- [x] Lint de depuración y publicación sin errores ni advertencias. 187 pruebas correctas.
+- [x] La compilación de Hogar rechaza un destino de informes inválido. Sin destino se permite compilar con informes inactivos. Se validó la configuración de Hogar contra la 0.4.28 firmada, por separado de Casa Server.
+- [x] APK firmada en emulador API 37. Se presentó la pregunta, se eligió «Ahora no» y el arranque en frío conservó la elección.
+- [x] Lectura del estado de informes con el lector de Core en otro proceso local y retirada con datos ficticios. 50 comprobaciones Java del servidor, tres programas Python y 70 recursos y bibliotecas idénticos a 0.2.32.
+- [ ] Confirmar en hardware el acceso de Core al montaje, reinicio de Matter, mando de TV y recorrido con cuenta real. Verificar por separado la recepción en Sentry en una instalación de prueba con consentimiento.

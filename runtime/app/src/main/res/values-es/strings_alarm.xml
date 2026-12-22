@@ -22,8 +22,7 @@
     <string name="alarm_disarm">Desactivar</string>
     <string name="alarm_cancel">Cancelar</string>
     <string name="alarm_no_modes">No hay modos activados</string>
-    <string name="alarm_failed">No se pudo activar</string>
-    <string name="alarm_failed_open">Sin cerrar: %1$s</string>
+    <string name="alarm_failed_open">No se pudo activar\nSin cerrar: %1$s</string>
     <string name="alarm_retry">Volver a probar</string>
     <string name="alarm_force">Activar igualmente</string>
     <string name="alarm_wrong_code">Código incorrecto</string>
@@ -42,12 +41,13 @@
     <string name="alarm_exit_entry">Salida %1$s · Entrada %2$s</string>
     <string name="alarm_exit_only">Salida %1$s</string>
     <string name="alarm_entry_only">Entrada %1$s</string>
-    <string name="alarm_change">Cambiar</string>
-    <string name="alarm_sensors_count">%1$d sensores vigilando</string>
-    <string name="alarm_sensors_one">1 sensor vigilando</string>
+    <plurals name="alarm_sensors_count">
+        <item quantity="one">%1$d sensor vigilando</item>
+        <item quantity="many">%1$d sensores vigilando</item>
+        <item quantity="other">%1$d sensores vigilando</item>
+    </plurals>
     <string name="alarm_sensors_none">Ningún sensor vigilando</string>
     <string name="alarm_add_person">Añadir persona</string>
-    <string name="alarm_add_short">Añadir</string>
     <string name="alarm_person_arm_disarm">Activa y desactiva</string>
     <string name="alarm_person_arm">Solo activa</string>
     <string name="alarm_person_disarm">Solo desactiva</string>
@@ -72,7 +72,6 @@
     <string name="alarm_more">Más</string>
     <string name="alarm_save">Guardar</string>
     <string name="alarm_save_failed">No se pudo guardar</string>
-    <string name="alarm_watching">Vigilando</string>
     <string name="alarm_unused">Sin usar</string>
     <string name="alarm_no_candidates">No hay sensores de puertas, ventanas ni movimiento</string>
     <string name="alarm_kind_door">Puerta</string>

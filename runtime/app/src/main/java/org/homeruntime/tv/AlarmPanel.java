@@ -588,8 +588,7 @@ final class AlarmPanel {
 
     private void failure(boolean ready) {
         var warning = new TextView(activity);
-        warning.setText(activity.getString(R.string.alarm_failed) + "\n"
-                + activity.getString(R.string.alarm_failed_open, String.join(", ", openSensors)));
+        warning.setText(activity.getString(R.string.alarm_failed_open, String.join(", ", openSensors)));
         warning.setTextSize(14);
         warning.setTextColor(AlarmLook.WARNING_TEXT);
         warning.setBackground(HomeVisual.shape(AlarmLook.WARNING_SURFACE, HomeVisual.dp(activity, HomeVisual.TILE_RADIUS)));

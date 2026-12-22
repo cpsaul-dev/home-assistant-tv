@@ -25,7 +25,7 @@ public final class RingSettingsActivity extends Activity {
         super.onCreate(saved);
         prefs = RingWatch.settings(this);
         scope = HomeConnection.scope(prefs);
-        var panel = new NordicPanel(this,R.string.home_ring,true);
+        var panel = new NordicPanel(this,R.string.home_ring,true).settingsLayout();
         status = panel.status();
         status.setText(R.string.checking);
         panel.show();
@@ -63,7 +63,7 @@ public final class RingSettingsActivity extends Activity {
 
     private void show(HomeAssistant server, HomeAssistant.Device device) {
         if (!valid()) return;
-        var panel = new NordicPanel(this,R.string.home_ring,true);
+        var panel = new NordicPanel(this,R.string.home_ring,true).settingsLayout();
         status = panel.status();
         status.setText(device.label());
         toggle = panel.action(R.string.ring_enable,v -> {

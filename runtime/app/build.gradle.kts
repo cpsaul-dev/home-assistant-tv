@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.zip.ZipFile
 
 plugins {
@@ -15,8 +16,16 @@ val reportConfig = tasks.register("prepareTechnicalReports") {
     inputs.property("dsn", sentryDsn)
     outputs.dir(reportDir)
     val file = reportDir.get().file("casa-sentry.dsn").asFile
-    val value = sentryDsn.get()
+    val value = sentryDsn.get().trim()
     doLast {
+        if (value.isNotEmpty()) {
+            val uri = runCatching { URI(value) }.getOrNull()
+            require(uri != null && uri.scheme == "https" && uri.host != null &&
+                uri.userInfo?.matches(Regex("[a-zA-Z0-9]{16,80}")) == true &&
+                uri.path.matches(Regex("/[0-9]+")) && uri.query == null && uri.fragment == null) {
+                "Invalid CASA_SENTRY_DSN. Use an HTTPS ingestion DSN or leave it empty."
+            }
+        }
         file.parentFile.mkdirs()
         if (value.isBlank()) file.delete() else file.writeText(value)
     }
@@ -43,6 +52,7 @@ android {
     }
 
     compileOptions {
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -84,8 +94,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 146
-        versionName = "0.4.33"
+        versionCode = 147
+        versionName = "0.4.34"
     }
 }
 
@@ -123,11 +133,11 @@ dependencies {
     implementation("androidx.camera:camera-view:1.6.2")
     implementation("com.google.android.gms:play-services-home:16.0.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
-    implementation("com.google.zxing:core:3.5.4")
+    implementation("com.google.zxing:core:3.6.0")
     // Pure-Java YAML 1.2 so the advanced automation editor reads what Home Assistant shows.
-    // 3.x needs Java 11 library APIs; 2.10 runs on every Android version Hogar supports.
-    //noinspection NewerVersionAvailable
-    implementation("org.snakeyaml:snakeyaml-engine:2.10")
+    // Backport newer Java library APIs for Android 8+.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    implementation("org.snakeyaml:snakeyaml-engine:3.2")
     implementation("com.google.android.material:material:1.14.0")
     // OkHttp 5.5 requires compileSdk 37. This project builds against SDK 36.
     //noinspection GradleDependency,NewerVersionAvailable

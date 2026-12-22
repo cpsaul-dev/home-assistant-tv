@@ -32,6 +32,13 @@ final class NordicPanel {
     private final Activity activity;
     final LinearLayout content;
     final TextView heading;
+    private boolean settingsLayout;
+
+    NordicPanel settingsLayout() {
+        settingsLayout = true;
+        heading.setTextSize(HomeVisual.TITLE_SP);
+        return this;
+    }
     private final boolean centered;
     private final boolean quickHome;
     private final java.util.List<Button> backButtons = new java.util.ArrayList<>();
@@ -348,7 +355,7 @@ final class NordicPanel {
     TextView status() {
         TextView view = new TextView(activity);
         view.setTextColor(quickHome ? Color.WHITE : INK);
-        view.setTextSize(17);
+        view.setTextSize(settingsLayout ? HomeVisual.SETTINGS_SP : 17);
         if (centered) view.setGravity(Gravity.CENTER);
         view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         view.setPadding(0, dp(6), 0, dp(6));
@@ -402,7 +409,7 @@ final class NordicPanel {
     }
 
     Button setting(int label, View.OnClickListener listener) {
-        return compactSetting(action(label,listener));
+        return settingsLayout ? action(label, listener) : compactSetting(action(label, listener));
     }
 
     Button compactSetting(Button button) {
@@ -1103,8 +1110,10 @@ final class NordicPanel {
         android.graphics.Rect anchor = activity.getIntent() != null ? activity.getIntent().getSourceBounds() : null;
         if (anchor != null && !anchor.isEmpty()) {
             int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
-            window.setGravity(Gravity.TOP | Gravity.LEFT);
-            attributes.x = Math.max(dp(24), Math.min(anchor.centerX() + dp(48) - panelWidth,
+            window.setGravity(Gravity.TOP | Gravity.START);
+            boolean rtl = content.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            int center = rtl ? screenWidth - anchor.centerX() : anchor.centerX();
+            attributes.x = Math.max(dp(24), Math.min(center + dp(48) - panelWidth,
                     screenWidth - panelWidth - dp(24)));
             attributes.y = anchor.bottom + dp(12);
         } else {
@@ -1384,7 +1393,7 @@ final class NordicPanel {
         button.setBackground(buttonBackground());
         button.setTextColor(new ColorStateList(states, quickHome ? new int[]{0xffa4a4ab, INK, Color.WHITE} : new int[]{0xff625a56, Color.WHITE, INK}));
         button.setOnClickListener(listener);
-        return button;
+        return settingsLayout ? compactSetting(button) : button;
     }
 
     static Button backButton(Activity activity, boolean darkSurface, View.OnClickListener listener) {
@@ -1814,7 +1823,8 @@ final class NordicPanel {
         int width = dp(Math.min(maximumWidth, screenWidth - (roomRail == null ? gutter : Math.max(gutter, 86))));
         if (centered && !fullPage) {
             int panelInset = dp(screenWidth >= 720 ? 32 : 24);
-            content.setPadding(panelInset, dp(32), panelInset, dp(32));
+            int verticalInset = dp(settingsLayout ? HomeVisual.PAGE_INSET : 32);
+            content.setPadding(panelInset, verticalInset, panelInset, verticalInset);
             content.setBackground(shape(PAPER));
             frame.setPadding(0, dp(28), 0, dp(28));
         }
@@ -2051,12 +2061,12 @@ final class NordicPanel {
         var visual = HomeVisual.cream(activity);
         var row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(56));
+        row.setMinimumHeight(dp(settingsLayout ? HomeVisual.TOUCH_TARGET : 56));
         var text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
         var title = new TextView(activity);
         title.setText(label);
-        title.setTextSize(16);
+        title.setTextSize(settingsLayout ? HomeVisual.SETTINGS_SP : 16);
         title.setTextColor(visual.ink);
         text.addView(title);
         var detail = new TextView(activity);
@@ -2100,13 +2110,13 @@ final class NordicPanel {
         var visual = HomeVisual.cream(activity);
         var row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(56));
+        row.setMinimumHeight(dp(settingsLayout ? HomeVisual.TOUCH_TARGET : 56));
         row.setPadding(0, dp(6), 0, dp(6));
         var text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
         var title = new TextView(activity);
         title.setText(label);
-        title.setTextSize(16);
+        title.setTextSize(settingsLayout ? HomeVisual.SETTINGS_SP : 16);
         title.setTextColor(visual.ink);
         text.addView(title);
         if (detailText != null && detailText.length() > 0) {

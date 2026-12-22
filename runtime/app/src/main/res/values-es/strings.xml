@@ -51,7 +51,7 @@
     <string name="devices_section">Dispositivos</string>
     <string name="home_unavailable_devices">No disponibles</string>
     <string name="retry_connection">Reintentar conexión</string>
-    <string name="configure">Conexión con Home Assistant</string>
+    <string name="configure">Cambiar servidor o iniciar sesión</string>
     <string name="diagnostics_export">Exportar diagnóstico</string>
     <string name="diagnostics_share">Compartir diagnóstico</string>
     <string name="diagnostics_share_error">No se pudo compartir el diagnóstico.</string>
@@ -176,7 +176,6 @@
     <string name="home_tile_restore_named">Mostrar %1$s en Casa</string>
     <string name="home_finish_editing">Terminar edición</string>
     <string name="home_edit_order">Editar orden</string>
-    <string name="home_edit_drag_hint">Mantén pulsada una tarjeta y arrástrala para moverla.</string>
     <string name="casa_credits">Hogar es un cliente independiente y no oficial para Home Assistant. El código se distribuye bajo la Licencia Pública de la Unión Europea (EUPL-1.2).</string>
     <string name="third_party_notices">Licencias de los componentes de Casa Server</string>
     <string name="third_party_summary">Home Assistant Core · Apache-2.0\nShroot · GNU GPL v3\nMatter Server y Matter.js · Apache-2.0\ncloudflared · Apache-2.0</string>
@@ -472,6 +471,7 @@
     <string name="remote_area_lights">Luces de %1$s</string>
     <plurals name="remote_some_lights">
         <item quantity="one">%1$d luz</item>
+        <item quantity="many">%1$d luces</item>
         <item quantity="other">%1$d luces</item>
     </plurals>
     <string name="remote_place">%1$s · %2$s</string>

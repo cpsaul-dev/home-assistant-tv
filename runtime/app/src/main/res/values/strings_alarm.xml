@@ -22,8 +22,7 @@
     <string name="alarm_disarm">Disarm</string>
     <string name="alarm_cancel">Cancel</string>
     <string name="alarm_no_modes">No modes are turned on</string>
-    <string name="alarm_failed">Could not arm</string>
-    <string name="alarm_failed_open">Still open: %1$s</string>
+    <string name="alarm_failed_open">Could not arm\nStill open: %1$s</string>
     <string name="alarm_retry">Try again</string>
     <string name="alarm_force">Arm anyway</string>
     <string name="alarm_wrong_code">Wrong code</string>
@@ -42,12 +41,12 @@
     <string name="alarm_exit_entry">Exit %1$s · Entry %2$s</string>
     <string name="alarm_exit_only">Exit %1$s</string>
     <string name="alarm_entry_only">Entry %1$s</string>
-    <string name="alarm_change">Change</string>
-    <string name="alarm_sensors_count">%1$d sensors watching</string>
-    <string name="alarm_sensors_one">1 sensor watching</string>
+    <plurals name="alarm_sensors_count">
+        <item quantity="one">%1$d sensor watching</item>
+        <item quantity="other">%1$d sensors watching</item>
+    </plurals>
     <string name="alarm_sensors_none">No sensors watching</string>
     <string name="alarm_add_person">Add person</string>
-    <string name="alarm_add_short">Add</string>
     <string name="alarm_person_arm_disarm">Arms and disarms</string>
     <string name="alarm_person_arm">Arms only</string>
     <string name="alarm_person_disarm">Disarms only</string>
@@ -72,7 +71,6 @@
     <string name="alarm_more">More</string>
     <string name="alarm_save">Save</string>
     <string name="alarm_save_failed">Could not save</string>
-    <string name="alarm_watching">Watching</string>
     <string name="alarm_unused">Not used</string>
     <string name="alarm_no_candidates">No door, window or motion sensors</string>
     <string name="alarm_kind_door">Door</string>

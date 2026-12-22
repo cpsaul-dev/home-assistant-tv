@@ -201,6 +201,10 @@ final class AlarmLook {
         private float fraction;
         private String time = "";
 
+        public Ring(Context context) {
+            this(context, false, HomeVisual.NAVY);
+        }
+
         Ring(Context context, boolean quick, int color) {
             super(context);
             float stroke = dp(context, 6);

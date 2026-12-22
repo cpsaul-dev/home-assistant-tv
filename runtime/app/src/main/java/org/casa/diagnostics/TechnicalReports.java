@@ -75,7 +75,7 @@ public final class TechnicalReports {
     /** The same failure code is reported at most once every ten minutes. */
     static final long CODE_INTERVAL_MS = 10 * 60_000L;
     static final long ANR_MS = 5_000;
-    private final Context context;
+    private final Application context;
     private final android.content.SharedPreferences preferences;
     private final URI endpoint;
     private final String dsn, key, release, build;
@@ -96,7 +96,9 @@ public final class TechnicalReports {
         if (current!=null) return;
         TechnicalReports t;
         try (var input=c.getAssets().open("casa-sentry.dsn")) {
-            t=new TechnicalReports(c.getApplicationContext(),new java.io.BufferedReader(new java.io.InputStreamReader(input,StandardCharsets.UTF_8)).readLine().trim());
+            Context app=c.getApplicationContext();
+            if (!(app instanceof Application)) return;
+            t=new TechnicalReports((Application)app,new java.io.BufferedReader(new java.io.InputStreamReader(input,StandardCharsets.UTF_8)).readLine().trim());
         } catch (Exception absent) { return; /* Unconfigured installations never contact Sentry. */ }
         current=t;
         var previous=Thread.getDefaultUncaughtExceptionHandler();
@@ -104,12 +106,12 @@ public final class TechnicalReports {
             try { crashed(error); } catch (Throwable ignored) { /* Never hide the original crash. */ }
             if (previous!=null) previous.uncaughtException(thread,error);
         });
-        if (t.context instanceof Application) ((Application)t.context).registerActivityLifecycleCallbacks(new Screens());
+        t.context.registerActivityLifecycleCallbacks(new Screens());
         t.startWatchdog();
         sender.execute(() -> { t.closePreviousSession(); t.flush(); });
     }
 
-    private TechnicalReports(Context context,String dsn) throws Exception {
+    private TechnicalReports(Application context,String dsn) throws Exception {
         this.context=context;
         preferences=context.getSharedPreferences("technical",0);
         URI uri=URI.create(dsn);
@@ -138,10 +140,10 @@ public final class TechnicalReports {
         return t!=null && t.preferences.getBoolean(t.choice,false);
     }
 
-    public static void setEnabled(boolean enabled) {
+    public static synchronized void setEnabled(boolean enabled) {
         var t=current;
         if (t==null) return;
-        t.preferences.edit().remove(t.key).putBoolean(t.choice,enabled).putLong(t.choice+"_at",System.currentTimeMillis()).commit();
+        t.preferences.edit().remove(t.key).putBoolean(t.choice,enabled).putLong(t.choice+"_at",System.currentTimeMillis()).apply();
         t.writeMirror();
         if (enabled) sender.execute(t::flush);
         else { t.clearPending(); t.sessionFile.delete(); }
@@ -243,10 +245,10 @@ public final class TechnicalReports {
      * Keeps a small file that a sandboxed process (Home Assistant in Casa Server) reads before each
      * report. It exists only while reporting is on, so turning it off stops that process at once.
      */
-    public static void mirrorTo(File file) {
+    public static synchronized void mirrorTo(File file) {
         var t=current;
         if (t==null) {
-            try { Files.deleteIfExists(file.toPath()); } catch (Exception ignored) { /* Best effort. */ }
+            try { Mirror.replace(file.toPath(),null); } catch (Exception ignored) { /* Best effort. */ }
             return;
         }
         t.mirror=file;
@@ -257,18 +259,39 @@ public final class TechnicalReports {
         File target=mirror;
         if (target==null) return;
         try {
-            if (!enabled()) { Files.deleteIfExists(target.toPath()); return; }
-            target.getParentFile().mkdirs();
-            File temp=new File(target.getParentFile(),target.getName()+".tmp");
+            if (!enabled()) { Mirror.replace(target.toPath(),null); return; }
             var device=deviceContext();
-            Files.write(temp.toPath(),new JSONObject().put("dsn",dsn).put("release",release)
+            Mirror.replace(target.toPath(),new JSONObject().put("dsn",dsn).put("release",release)
                     .put("tags",new JSONObject().put("casa_build",build).put("android_api",String.valueOf(Build.VERSION.SDK_INT))
                             .put("device",device.optString("model","")))
                     .put("contexts",new JSONObject().put("device",device).put("os",osContext()))
                     .toString().getBytes(StandardCharsets.UTF_8));
-            temp.setReadable(true,false);
-            Files.move(temp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
-        } catch (Exception ignored) { /* Python reporting simply stays off. */ }
+        } catch (Exception failed) {
+            // Never leave an old opt-in active when the new state cannot be written.
+            try { Files.deleteIfExists(target.toPath()); } catch (Exception ignored) { }
+        }
+    }
+
+    /** Private directory mounted read-only by the guest, under the same Android UID. */
+    static final class Mirror {
+        static void replace(java.nio.file.Path target, byte[] bytes) throws java.io.IOException {
+            var dir=target.getParent();
+            var temp=target.resolveSibling(target.getFileName()+".tmp");
+            if (bytes==null) {
+                Files.deleteIfExists(target);
+                Files.deleteIfExists(temp);
+                return;
+            }
+            Files.createDirectories(dir);
+            Files.setPosixFilePermissions(dir,java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+            Files.deleteIfExists(temp);
+            try {
+                Files.createFile(temp);
+                Files.setPosixFilePermissions(temp,java.nio.file.attribute.PosixFilePermissions.fromString("rw-------"));
+                Files.write(temp,bytes);
+                Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+            } finally { Files.deleteIfExists(temp); }
+        }
     }
 
     // ---------------------------------------------------------------- breadcrumbs

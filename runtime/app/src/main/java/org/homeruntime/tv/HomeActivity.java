@@ -649,7 +649,7 @@ public class HomeActivity extends ComponentActivity {
         discoveryScreen(back);
         stopDiscovery = scanNetwork(true, result -> {
             stopDiscovery = null;
-            if (result.homes().isEmpty()) configureDiscovered("");
+            if (result.homes().isEmpty()) configureDiscovered("", back, true);
             else if (result.homes().size() == 1) resolveHome(result.homes().get(0), back);
             else showNetworkChoices(result.homes(), back);
         });
@@ -678,7 +678,7 @@ public class HomeActivity extends ComponentActivity {
             use.setText(server.getServiceName());
             if (first == null) first = use;
         }
-        panel.action(R.string.manual_address, view -> configure("", !settings.contains("url")));
+        panel.action(R.string.manual_address, view -> configureDiscovered("", back, false));
         panel.show();
         if (first != null) first.requestFocus();
     }
@@ -1272,7 +1272,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showSettings(Runnable back, SettingsGroup selected) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.home_settings, true);
+        var panel = new NordicPanel(this, R.string.home_settings, true).settingsLayout();
         Button focus = null;
         var updates = updatesSummary;
         // Updates always sit first so the position never moves; the dot marks pending ones.
@@ -1286,7 +1286,7 @@ public class HomeActivity extends ComponentActivity {
         for (var group : SettingsGroup.values()) {
             if (!group.visible(isTvClient())) continue;
             var button = panel.setting(group.title, view -> showSettingsGroup(group, back, 0));
-            if (focus == null || group == selected && !updates.attention()) focus = button;
+            if (focus == null || group == selected) focus = button;
         }
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
@@ -1341,7 +1341,7 @@ public class HomeActivity extends ComponentActivity {
     private void showSettingsGroup(SettingsGroup group, Runnable exit, int selected) {
         Runnable back = () -> showSettings(exit, group);
         backAction = back;
-        var panel = new NordicPanel(this, group.title, true);
+        var panel = new NordicPanel(this, group.title, true).settingsLayout();
         status = panel.status();
         NordicPanel.hideWhenEmpty(status);
         var items = new java.util.LinkedHashMap<Integer, java.util.function.Consumer<Runnable>>();
@@ -1380,13 +1380,11 @@ public class HomeActivity extends ComponentActivity {
                 if (assistant != null) items.put(R.string.home_rename, this::showHomeNameSettings);
                 if (settings.contains("url") && !TvRuntime.local(settings.getString("url", ""))) {
                     items.put(R.string.connection_title, this::showConnection);
+                } else {
+                    items.put(R.string.configure, this::configureFromSettings);
+                    if (!usesLocalRuntime()) items.put(R.string.home_search_server, this::discoverExisting);
                 }
                 items.put(R.string.homes_title, this::showHomes);
-                items.put(R.string.configure, next -> {
-                    configureLocal();
-                    backAction = next;
-                });
-                if (!usesLocalRuntime()) items.put(R.string.home_search_server, this::discoverExisting);
                 if (isTvClient()) {
                     try {
                         Intent server = serverIntent();
@@ -1453,7 +1451,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showClientDiagnostics() {
         var dialog = new android.app.Dialog(this);
-        var options = new NordicPanel(this, R.string.diagnostic, true);
+        var options = new NordicPanel(this, R.string.diagnostic, true).settingsLayout();
         options.status().setText(R.string.diagnostics_summary);
         options.action(Diagnostics.enabled(this) ? R.string.diagnostics_disable : R.string.diagnostics_enable,
                 button -> {
@@ -1479,7 +1477,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showAbout(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.about, true);
+        var panel = new NordicPanel(this, R.string.about, true).settingsLayout();
         panel.status().setText(R.string.app_name);
         try {
             String version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
@@ -1500,7 +1498,7 @@ public class HomeActivity extends ComponentActivity {
     private void showHomeNameSettings(Runnable back) {
         backAction = back;
         HomeAssistant connection = assistant;
-        var panel = new NordicPanel(this, R.string.home_rename, true);
+        var panel = new NordicPanel(this, R.string.home_rename, true).settingsLayout();
         var name = field(panel, R.string.home_rename, "", InputType.TYPE_CLASS_TEXT);
         var message = panel.status();
         message.setText(R.string.checking);
@@ -1611,7 +1609,7 @@ public class HomeActivity extends ComponentActivity {
     /** Creates (id null) or edits a category made by the user: a name and the devices in it. */
     private void showCustomCategoryEditor(String id, Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, id == null ? R.string.home_category_create : R.string.home_category_edit, true);
+        var panel = new NordicPanel(this, id == null ? R.string.home_category_create : R.string.home_category_edit, true).settingsLayout();
         var name = field(panel, R.string.home_category_name, id == null ? "" : customCategoryName(id), InputType.TYPE_CLASS_TEXT);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
         var heading = panel.status();
@@ -1717,7 +1715,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showCategorySettings(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.home_edit_categories, true);
+        var panel = new NordicPanel(this, R.string.home_edit_categories, true).settingsLayout();
         for (Category option : Category.values()) {
             if (option == Category.ALL) continue;
             panel.categoryRow(panel.content, categoryLabel(option),
@@ -1729,7 +1727,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showCategoryEditor(Category option, Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, option.label, true);
+        var panel = new NordicPanel(this, option.label, true).settingsLayout();
         var name = field(panel, option.label, categoryLabel(option), InputType.TYPE_CLASS_TEXT);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(32)});
         var visible = categoryCheckbox(panel, getString(R.string.home_category_visible), categoryEnabled(option));
@@ -2089,7 +2087,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showRoomList(Runnable back, Room focusRoom) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.home_rooms_edit, true);
+        var panel = new NordicPanel(this, R.string.home_rooms_edit, true).settingsLayout();
         panel.headerAction(R.string.home_room_create, R.drawable.ic_home_add,
                 view -> showRoomPresets(() -> showRoomList(back, null)));
         var rooms = rooms();
@@ -2141,7 +2139,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showRoomPresets(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.home_room_create, true);
+        var panel = new NordicPanel(this, R.string.home_room_create, true).settingsLayout();
         RoomIcon[] options = {RoomIcon.LIVING, RoomIcon.BEDROOM, RoomIcon.KITCHEN,
                 RoomIcon.BATHROOM, RoomIcon.GARAGE, RoomIcon.HOME};
         for (int i = 0; i < options.length; i += 2) {
@@ -2163,7 +2161,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showRoomEditor(Room room, RoomIcon preset, boolean customNew, Runnable back, Runnable afterSave) {
         backAction = back;
-        var panel = new NordicPanel(this, room == null ? R.string.home_room_create : R.string.home_rooms_edit, true);
+        var panel = new NordicPanel(this, room == null ? R.string.home_room_create : R.string.home_rooms_edit, true).settingsLayout();
         RoomIcon[] selectedIcon = {preset};
         var suggested = new TextView(this);
         if (room != null || customNew) {
@@ -2290,7 +2288,7 @@ public class HomeActivity extends ComponentActivity {
         });
         if (room != null) {
             panel.action(R.string.home_room_delete, view -> {
-                var confirm = new NordicPanel(this, R.string.home_room_delete, true);
+                var confirm = new NordicPanel(this, R.string.home_room_delete, true).settingsLayout();
                 confirm.status().setText(getString(R.string.home_room_delete_confirm, room.label()));
                 Runnable cancel = () -> showRoomEditor(room, room.icon(), false, back, afterSave);
                 backAction = cancel;
@@ -2389,7 +2387,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showBackgrounds(Runnable back) {
         backAction = back;
-        NordicPanel panel = new NordicPanel(this, R.string.home_background, true);
+        NordicPanel panel = new NordicPanel(this, R.string.home_background, true).settingsLayout();
         var choices = new java.util.EnumMap<Background, Button>(Background.class);
         Background selected = background();
         for (Background item : Background.values()) {
@@ -2547,7 +2545,7 @@ public class HomeActivity extends ComponentActivity {
     private void showIntegrations(Runnable back) {
         backAction = back;
         HomeAssistant connection = assistant;
-        var panel = new NordicPanel(this, R.string.home_integrations, true);
+        var panel = new NordicPanel(this, R.string.home_integrations, true).settingsLayout();
         var message = panel.status();
         message.setText(connection == null ? R.string.setup_required : R.string.checking);
         var ring = isPhoneClient() && connection != null ? panel.action(R.string.home_ring, v ->
@@ -2656,7 +2654,7 @@ public class HomeActivity extends ComponentActivity {
     void showDeviceRegistry(Runnable back) {
         backAction = back;
         HomeAssistant connection = assistant;
-        var panel = new NordicPanel(this, R.string.devices_section, true);
+        var panel = new NordicPanel(this, R.string.devices_section, true).settingsLayout();
         TextView message = panel.status();
         message.setText(connection == null ? R.string.setup_required : R.string.checking);
         if (connection != null) panel.action(R.string.home_add_device, view -> addDevice());
@@ -2685,7 +2683,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void editRegisteredDevice(HomeAssistant connection, HomeAssistant.RegisteredDevice device, Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.device_edit, true);
+        var panel = new NordicPanel(this, R.string.device_edit, true).settingsLayout();
         var name = field(panel, R.string.device_name, device.name(), InputType.TYPE_CLASS_TEXT);
         var message = panel.status();
         Button save = panel.action(R.string.save, view -> {
@@ -2699,7 +2697,7 @@ public class HomeActivity extends ComponentActivity {
         if (!device.configEntry().isEmpty()) {
             panel.action(R.string.device_remove, view -> {
                 var dialog = new android.app.Dialog(this);
-                var confirmation = new NordicPanel(this, R.string.device_remove, true);
+                var confirmation = new NordicPanel(this, R.string.device_remove, true).settingsLayout();
                 confirmation.status().setText(getString(R.string.device_remove_confirm, device.name()));
                 var cancel = confirmation.action(R.string.setup_guide_back, button -> dialog.dismiss());
                 confirmation.action(R.string.device_remove, button -> {
@@ -2955,7 +2953,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void networkSetup() {
         var dialog = new android.app.Dialog(this);
-        var panel = new NordicPanel(this, R.string.network_setup, true);
+        var panel = new NordicPanel(this, R.string.network_setup, true).settingsLayout();
         TextView results = panel.status();
         panel.action(R.string.close, view -> dialog.dismiss());
         panel.showDialog(dialog);
@@ -3057,7 +3055,7 @@ public class HomeActivity extends ComponentActivity {
             if (isDestroyed() || !pending[0]) return;
             pending[0] = false;
             stopDiscovery = null;
-            configureDiscovered(address);
+            configureDiscovered(address, back, address.isEmpty());
         };
         Runnable timeout = () -> finish.accept("");
         stopDiscovery = () -> {
@@ -3117,8 +3115,10 @@ public class HomeActivity extends ComponentActivity {
         configure(suggestedAddress, status == null);
     }
 
-    private void configureDiscovered(String address) {
-        configure(address, !settings.contains("url"), address.isEmpty());
+    private void configureDiscovered(String address, Runnable back, boolean notFound) {
+        boolean onboarding = !settings.contains("url");
+        configure(address, onboarding, notFound);
+        if (!onboarding) backAction = back;
     }
 
     private void configure(String suggestedAddress, boolean onboarding) {
@@ -3130,6 +3130,7 @@ public class HomeActivity extends ComponentActivity {
         else if (settings.getBoolean("local_ready", false)) backAction = this::showLocalHome;
         else backAction = this::showWelcome;
         NordicPanel form = new NordicPanel(this, R.string.connection, true);
+        if (!onboarding) form.settingsLayout();
         if (noServerFound) {
             form.status().setText(R.string.home_search_no_server);
             if (onboarding) form.action(R.string.setup_server_title,view -> offerServer());
@@ -3211,10 +3212,13 @@ public class HomeActivity extends ComponentActivity {
             view.setVisibility(View.GONE);
             token.requestFocus();
         });
-        if ((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
-                == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) {
+        if (isTvClient()) {
+            Runnable returnTo = backAction;
             form.action(R.string.pair_phone, view -> showPhonePairing(url, allowHttp.isChecked(),
-                    () -> configure(url.getText().toString(), onboarding), onboarding));
+                    () -> {
+                        configure(url.getText().toString(), onboarding);
+                        backAction = returnTo;
+                    }, onboarding));
         }
         form.show();
         if (suggestedAddress.isEmpty()) url.requestFocus();
@@ -3582,7 +3586,7 @@ public class HomeActivity extends ComponentActivity {
     private void chooseQuickActions() {
         if (assistant == null) return;
         var dialog = new android.app.Dialog(this);
-        var panel = new NordicPanel(this,R.string.tv_actions,true,isQuickHome());
+        var panel = new NordicPanel(this,R.string.tv_actions,true,isQuickHome()).settingsLayout();
         String key = actionKey();
         var selected = new java.util.HashSet<>(settings.getStringSet(key,java.util.Set.of()));
         panel.status().setText(R.string.tv_safe);
@@ -3609,7 +3613,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void chooseQuickSensors() {
         var dialog = new android.app.Dialog(this);
-        var panel = new NordicPanel(this, R.string.quick_sensors, true, isQuickHome());
+        var panel = new NordicPanel(this, R.string.quick_sensors, true, isQuickHome()).settingsLayout();
         var sensors = displayedSnapshot == null ? java.util.List.<HomeAssistant.Sensor>of()
                 : visibleSensors(displayedSnapshot.sensors());
         String key = quickSensorsKey();
@@ -4182,7 +4186,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showHiddenTiles(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.home_hidden_tiles, true);
+        var panel = new NordicPanel(this, R.string.home_hidden_tiles, true).settingsLayout();
         var message = panel.status();
         var rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -4674,7 +4678,7 @@ public class HomeActivity extends ComponentActivity {
                         || !hasWindowFocus())) return;
                 settings.edit().putBoolean("push_asked_"+scope,true).apply();
                 var dialog=new android.app.Dialog(this);
-                var panel=new NordicPanel(this,R.string.push_title,true);
+                var panel=new NordicPanel(this,R.string.push_title,true).settingsLayout();
                 String mode=HomePush.mode(settings);
                 int active=DeliveryPolicy.socketMode(mode) ? (HomePush.connected() ? R.string.push_live : R.string.push_connecting)
                         : "fcm".equals(mode) ? R.string.push_fcm_enabled : R.string.push_inactive;
@@ -4770,7 +4774,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showBatteryAlerts(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.battery_alerts_title, true);
+        var panel = new NordicPanel(this, R.string.battery_alerts_title, true).settingsLayout();
         var message = panel.status();
         message.setText(R.string.battery_alerts_description);
         if (BatteryAlerts.enabled(this)) {
@@ -4800,7 +4804,7 @@ public class HomeActivity extends ComponentActivity {
     private void showHomes(Runnable back) {
         backAction = back;
         Runnable self = () -> showHomes(back);
-        var panel = new NordicPanel(this, R.string.homes_title, true);
+        var panel = new NordicPanel(this, R.string.homes_title, true).settingsLayout();
         var homes = Homes.list(this);
         var card = panel.settingsCard(0);
         for (var home : homes) {
@@ -4842,7 +4846,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void confirmRemoveHome(Homes.Home home, String name, Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.homes_remove, true);
+        var panel = new NordicPanel(this, R.string.homes_remove, true).settingsLayout();
         panel.status().setText(getString(R.string.homes_remove_confirm, name));
         panel.primaryAction(R.string.homes_remove, view -> {
             Homes.remove(this, home.id());
@@ -4865,10 +4869,15 @@ public class HomeActivity extends ComponentActivity {
         }, "presence-home").start();
     }
 
+    private void configureFromSettings(Runnable back) {
+        configureLocal();
+        backAction = back;
+    }
+
     private void showConnection(Runnable back) {
         backAction = back;
         Runnable self = () -> showConnection(back);
-        var panel = new NordicPanel(this, R.string.connection_title, true);
+        var panel = new NordicPanel(this, R.string.connection_title, true).settingsLayout();
         var now = panel.status();
         now.setText(R.string.connection_now_checking);
         String internal = settings.getString("url", "");
@@ -4907,6 +4916,8 @@ public class HomeActivity extends ComponentActivity {
             panel.infoRow(homeWifi, getString(R.string.connection_wifi_hidden), "", R.string.connection_change, false,
                     view -> openAppPermissions());
         }
+        panel.action(R.string.configure, view -> configureFromSettings(self));
+        if (!usesLocalRuntime()) panel.action(R.string.home_search_server, view -> discoverExisting(self));
         panel.action(R.string.setup_guide_back, view -> back.run());
         panel.show();
 
@@ -4924,7 +4935,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void editExternal(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.connection_outside, true);
+        var panel = new NordicPanel(this, R.string.connection_outside, true).settingsLayout();
         String saved = settings.getString(RemoteAccess.EXTERNAL, "");
         var address = field(panel, R.string.connection_external_hint, saved, InputType.TYPE_TEXT_VARIATION_URI);
         var id = field(panel, R.string.connection_access_id, settings.getString(RemoteAccess.ACCESS_ID, ""),
@@ -4984,7 +4995,7 @@ public class HomeActivity extends ComponentActivity {
     private void showQuickAccess(Runnable back) {
         backAction = back;
         Runnable self = () -> showQuickAccess(back);
-        var panel = new NordicPanel(this, R.string.quick_access_title, true);
+        var panel = new NordicPanel(this, R.string.quick_access_title, true).settingsLayout();
         panel.status().setText(R.string.quick_access_intro);
         var targets = QuickTargets.cached(this);
         if (targets.isEmpty()) panel.status().setText(R.string.quick_access_empty);
@@ -5076,7 +5087,7 @@ public class HomeActivity extends ComponentActivity {
     private void showPhoneData(Runnable back) {
         backAction = back;
         Runnable self = () -> showPhoneData(back);
-        var panel = new NordicPanel(this, R.string.phone_data_title, true);
+        var panel = new NordicPanel(this, R.string.phone_data_title, true).settingsLayout();
         panel.status().setText(R.string.phone_data_intro);
 
         var presence = panel.settingsCard(R.string.phone_presence_section);
@@ -5203,7 +5214,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showPresencePermission(Runnable back) {
         var dialog = new android.app.Dialog(this);
-        var panel = new NordicPanel(this, R.string.phone_presence_home, true);
+        var panel = new NordicPanel(this, R.string.phone_presence_home, true).settingsLayout();
         panel.status().setText(R.string.phone_presence_permission);
         panel.primaryAction(R.string.phone_presence_allow, view -> {
             dialog.dismiss();
@@ -5243,7 +5254,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showPresencePerson(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.phone_person_title, true);
+        var panel = new NordicPanel(this, R.string.phone_person_title, true).settingsLayout();
         var status = panel.status();
         status.setText(R.string.checking);
         panel.action(R.string.setup_guide_back, view -> back.run());
@@ -5275,7 +5286,7 @@ public class HomeActivity extends ComponentActivity {
                     status.setText(text);
                     return;
                 }
-                var choose = new NordicPanel(this, R.string.phone_person_title, true);
+                var choose = new NordicPanel(this, R.string.phone_person_title, true).settingsLayout();
                 choose.status().setText(R.string.phone_person_help);
                 for (var person : found) {
                     var button = choose.action(R.string.phone_person_choose, view -> {
@@ -5312,7 +5323,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showVentilation(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.ventilation_reminders, true);
+        var panel = new NordicPanel(this, R.string.ventilation_reminders, true).settingsLayout();
         var status = panel.status();
         status.setText(R.string.ventilation_description);
         boolean enabled = VentilationReminders.enabled(this);
@@ -5417,7 +5428,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showVentilationSeason(VentilationReminders.Season season, Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, season.label, true);
+        var panel = new NordicPanel(this, season.label, true).settingsLayout();
         panel.status().setText(getString(R.string.ventilation_suggested,
                 formatVentilationTime(season.suggestedTime), season.suggestedMinutes));
         var initial = VentilationReminders.time(this, season);
@@ -5466,7 +5477,7 @@ public class HomeActivity extends ComponentActivity {
 
     private void showHomeLocation(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.home_location, true);
+        var panel = new NordicPanel(this, R.string.home_location, true).settingsLayout();
         panel.status().setText(R.string.home_location_explanation);
         boolean active = settings.getBoolean("use_home_location", false)
                 && checkSelfPermission(LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED;
@@ -5491,12 +5502,12 @@ public class HomeActivity extends ComponentActivity {
     private void showPhonePermissions(Runnable back) {
         backAction = back;
         Runnable self = () -> showPhonePermissions(back);
-        var panel = new NordicPanel(this, R.string.settings_permissions, true);
-        if (isPhoneClient()) panel.setting(R.string.phone_data_title, ignored -> showPhoneData(self));
+        var panel = new NordicPanel(this, R.string.settings_permissions, true).settingsLayout();
         panel.status().setText(R.string.permissions_intro);
         Button focus = null;
         if (isPhoneClient()) {
-            focus = permissionRow(panel, R.string.zone_alert_settings, R.string.permission_zone_help,
+            focus = panel.setting(R.string.phone_data_title, ignored -> showPhoneData(self));
+            permissionRow(panel, R.string.zone_alert_settings, R.string.permission_zone_help,
                     HomeZoneAlerts.enabled(this) && HomeZoneAlerts.permitted(this), view -> showHomeZoneAlerts(self));
         }
         var location = permissionRow(panel, R.string.home_location, R.string.permission_location_help,
@@ -5541,7 +5552,7 @@ public class HomeActivity extends ComponentActivity {
         if (!isPhoneClient() || HomeZoneAlerts.enabled(this) && HomeZoneAlerts.register(this)) return;
         if (!HomeZoneAlerts.permitted(this)) {
             var dialog = new android.app.Dialog(this);
-            var panel = new NordicPanel(this, R.string.zone_alert_settings, true);
+            var panel = new NordicPanel(this, R.string.zone_alert_settings, true).settingsLayout();
             panel.status().setText(R.string.zone_alert_explanation);
             panel.status().setText(R.string.zone_alert_permissions);
             panel.primaryAction(R.string.door_proximity_settings, view -> {
@@ -5575,7 +5586,7 @@ public class HomeActivity extends ComponentActivity {
 
     void showHomeZoneAlerts(Runnable back) {
         backAction = back;
-        var panel = new NordicPanel(this, R.string.zone_alert_settings, true);
+        var panel = new NordicPanel(this, R.string.zone_alert_settings, true).settingsLayout();
         boolean enabled = HomeZoneAlerts.register(this);
         panel.status().setText(enabled ? R.string.zone_alert_active : R.string.zone_alert_explanation);
         if (HomeZoneAlerts.enabled(this)) {
