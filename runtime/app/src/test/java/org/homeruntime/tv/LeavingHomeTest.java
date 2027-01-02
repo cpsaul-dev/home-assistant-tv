@@ -41,19 +41,40 @@ public final class LeavingHomeTest {
     }
 
     @Test public void noticeReadsNewAndOlderAutomations() throws Exception {
-        assertEquals(new LeavingHome.Notice(2, 0, 0, 5), LeavingHome.Notice.read(new JSONObject("{\"count\":2}")));
+        assertEquals(new LeavingHome.Notice(2, 0, 0, java.util.List.of(), 5), LeavingHome.Notice.read(new JSONObject("{\"count\":2}")));
         var door = LeavingHome.Notice.read(new JSONObject("{\"count\":0,\"lights\":0,\"outlets\":0,\"doors\":1,\"minutes\":30}"));
         assertEquals(0, door.on());
         assertFalse(door.empty());
         assertTrue(LeavingHome.Notice.read(new JSONObject("{\"count\":0}")).empty());
     }
 
-    @Test public void nothingChosenIsEmpty() {
+    @Test public void nothingChosenIsEmpty() throws Exception {
         var choices = new LeavingHome();
         assertFalse(choices.empty());
         choices.lights = choices.doors = false;
         assertTrue(choices.empty());
         choices.outlets.add("switch.a");
         assertFalse(choices.empty());
+    }
+
+    @Test public void locatorsSurviveAndCountAsAChoice() throws Exception {
+        var choices = new LeavingHome();
+        choices.lights = choices.doors = false;
+        choices.locators.add("00112233445566aa");
+        choices.locatorNames.put("00112233445566aa", "Llaves");
+        assertFalse(choices.empty());
+        var saved = new JSONObject(choices.applyTo(new JSONObject(), "a", "d").toString());
+        assertEquals(2, saved.getJSONArray("triggers").length());
+        var read = LeavingHome.read(saved);
+        assertEquals(choices.locators, read.locators);
+        assertEquals("Llaves", read.locatorNames.get("00112233445566aa"));
+        assertEquals(1, new LeavingHome().applyTo(new JSONObject(), "a", "d").getJSONArray("triggers").length());
+    }
+
+    @Test public void aForgottenObjectIsANoticeByItself() throws Exception {
+        var notice = LeavingHome.Notice.read(new JSONObject("{\"count\":0,\"lights\":0,\"locators\":[\"Llaves\"],\"minutes\":30}"));
+        assertFalse(notice.empty());
+        assertEquals(0, notice.on());
+        assertEquals(java.util.List.of("Llaves"), notice.locators());
     }
 }

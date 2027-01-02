@@ -73,6 +73,25 @@ public final class HomeZoneAlerts extends JobService {
         return false;
     }
 
+    /** The Home zone that is being watched, or null. */
+    static HomeAssistant.HomeZone home(Context context) {
+        var preferences = settings(context);
+        if (!enabled(context) || !preferences.contains("latitude")) return null;
+        return new HomeAssistant.HomeZone(Double.longBitsToDouble(preferences.getLong("latitude", 0)),
+                Double.longBitsToDouble(preferences.getLong("longitude", 0)), preferences.getFloat("radius", 0));
+    }
+
+    /** Whether the phone is at home, or null while Android has not said. */
+    static Boolean inside(Context context) {
+        var preferences = settings(context);
+        return enabled(context) && preferences.contains("inside") ? (Boolean) preferences.getBoolean("inside", false) : null;
+    }
+
+    /** When the phone last left home, by the wall clock; 0 if unknown. */
+    static long departedAt(Context context) {
+        return settings(context).getLong("departed", 0);
+    }
+
     @SuppressLint("MissingPermission")
     static boolean register(Context context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || !enabled(context)) return false;
@@ -116,7 +135,7 @@ public final class HomeZoneAlerts extends JobService {
     }
 
     private static void clearNotice(Context context) {
-        settings(context).edit().remove("request").remove("expires").apply();
+        settings(context).edit().remove("request").remove("expires").remove("locators").apply();
         var notifications = context.getSystemService(NotificationManager.class);
         if (notifications != null) notifications.cancel(DEPARTURE);
         var scheduler = context.getSystemService(JobScheduler.class);
@@ -135,8 +154,12 @@ public final class HomeZoneAlerts extends JobService {
             return;
         }
         if (preferences.getBoolean("inside", false) == entering) return;
-        preferences.edit().putBoolean("inside", entering).apply();
+        var crossing = preferences.edit().putBoolean("inside", entering);
+        if (entering) crossing.remove("departed");
+        else crossing.putLong("departed", System.currentTimeMillis());
+        crossing.apply();
         clearNotice(context);
+        Locators.crossed(context, entering);
         var id = UUID.randomUUID().toString().replace("-", "");
         preferences.edit().remove("question").putString("request", id)
                 .putLong("expires", SystemClock.elapsedRealtime() + REPORT_LIMIT).apply();
@@ -190,7 +213,7 @@ public final class HomeZoneAlerts extends JobService {
             } else {
                 registered = false;
                 clearNotice(context);
-                settings(context).edit().remove("inside").apply();
+                settings(context).edit().remove("inside").remove("departed").apply();
                 register(context);
             }
         }
@@ -212,7 +235,7 @@ public final class HomeZoneAlerts extends JobService {
                     var left = assistant.leaveHomeZone(id);
                     if (!left.empty() && jobs.containsKey(parameters)) {
                         new android.os.Handler(getMainLooper()).post(() -> {
-                            if (current(this, id, false)) notifyLeft(id, left);
+                            if (current(this, id, false)) notifyLeft(this, id, left);
                         });
                     }
                 }
@@ -233,51 +256,96 @@ public final class HomeZoneAlerts extends JobService {
         return false;
     }
 
-    private void notifyLeft(String id, LeavingHome.Notice left) {
-        var manager = getSystemService(NotificationManager.class);
-        if (manager == null || !permitted(this)) return;
+    /** Home Assistant answers with one notice that also has what is still on, and it takes the place of the earlier one. */
+    static void forgotten(Context context, HomeAssistant assistant, java.util.List<Locators.Left> items) throws Exception {
+        if (!enabled(context) || !permitted(context) || !Boolean.FALSE.equals(inside(context))) return;
+        var id = UUID.randomUUID().toString().replace("-", "");
+        var left = assistant.forgetLocators(id, items);
+        if (left.locators().isEmpty()) return;
+        new android.os.Handler(context.getMainLooper()).post(() -> {
+            if (!enabled(context) || !Boolean.FALSE.equals(inside(context))) return;
+            settings(context).edit().putString("request", id).apply();
+            notifyLeft(context, id, left);
+            // With nothing to turn off, the notice goes away when these are heard again.
+            if (left.on() == 0) settings(context).edit().putStringSet("locators", items.stream()
+                    .map(Locators.Left::key).collect(java.util.stream.Collectors.toSet())).apply();
+        });
+    }
+
+    static void locatorBack(Context context, String key) {
+        var preferences = settings(context);
+        var shown = new java.util.HashSet<>(preferences.getStringSet("locators", java.util.Set.of()));
+        if (!shown.remove(key)) return;
+        preferences.edit().putStringSet("locators", shown).apply();
+        var notifications = context.getSystemService(NotificationManager.class);
+        if (shown.isEmpty() && notifications != null) notifications.cancel(DEPARTURE);
+    }
+
+    private static void notifyLeft(Context context, String id, LeavingHome.Notice left) {
+        var manager = context.getSystemService(NotificationManager.class);
+        if (manager == null || !permitted(context)) return;
+        settings(context).edit().remove("locators").apply();
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
-                getText(R.string.zone_alert_settings), NotificationManager.IMPORTANCE_DEFAULT));
-        var open = PendingIntent.getActivity(this, DEPARTURE, new Intent(this, HomeActivity.class)
+                context.getText(R.string.zone_alert_settings), NotificationManager.IMPORTANCE_DEFAULT));
+        var open = PendingIntent.getActivity(context, DEPARTURE, new Intent(context, HomeActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
-        var notice = new Notification.Builder(this, CHANNEL)
+        var notice = new Notification.Builder(context, CHANNEL)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open);
+        var text = context.getResources();
+        boolean locators = !left.locators().isEmpty();
+        String title = locators ? text.getString(R.string.leaving_locators_title, names(text, left.locators()))
+                : left.on() > 0 ? text.getString(R.string.leaving_notice_title)
+                : text.getQuantityString(R.plurals.leaving_doors, left.doors(), left.doors());
         if (left.on() == 0) {
-            // Nothing to turn off: the door is only reported, until the phone comes back home.
-            settings(this).edit().remove("question").apply();
-            manager.notify(DEPARTURE, notice.setSmallIcon(R.drawable.ic_home_lock_open).setAutoCancel(true)
-                    .setContentTitle(getResources().getQuantityString(R.plurals.leaving_doors, left.doors(), left.doors()))
-                    .setContentText(getText(R.string.leaving_door_detail)).build());
+            // Nothing to turn off: it is only reported, until the phone comes back home.
+            settings(context).edit().remove("question").apply();
+            manager.notify(DEPARTURE, notice.setAutoCancel(true).setContentTitle(title)
+                    .setSmallIcon(locators ? R.drawable.ic_robot_pin : R.drawable.ic_home_lock_open)
+                    .setContentText(locators ? summary(text, left) : context.getText(R.string.leaving_door_detail)).build());
             return;
         }
         // Home Assistant stops waiting for the answer a minute after the question disappears.
         long limit = TimeUnit.MINUTES.toMillis(left.minutes() - 1);
-        settings(this).edit().putString("question", id).putLong("expires", SystemClock.elapsedRealtime() + limit).apply();
-        var intent = new Intent(this, Signals.class).setAction(APPROVE).putExtra("request", id);
-        var confirm = PendingIntent.getBroadcast(this, APPROVAL, intent,
+        settings(context).edit().putString("question", id).putLong("expires", SystemClock.elapsedRealtime() + limit).apply();
+        var intent = new Intent(context, Signals.class).setAction(APPROVE).putExtra("request", id);
+        var confirm = PendingIntent.getBroadcast(context, APPROVAL, intent,
                 PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
-        var decline = PendingIntent.getBroadcast(this, DEPARTURE,
-                new Intent(this, Signals.class).setAction(DECLINE).putExtra("request", id),
+        var decline = PendingIntent.getBroadcast(context, DEPARTURE,
+                new Intent(context, Signals.class).setAction(DECLINE).putExtra("request", id),
                 PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
         var yes = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
-                getText(R.string.leaving_turn_off), confirm);
+                context.getText(R.string.leaving_turn_off), confirm);
         if (Build.VERSION.SDK_INT >= 31) yes.setAuthenticationRequired(true);
         var no = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
-                getText(R.string.leaving_keep), decline).build();
-        manager.notify(DEPARTURE, notice.setSmallIcon(R.drawable.ic_home_bulb)
-                .setContentTitle(getText(R.string.leaving_notice_title))
-                .setContentText(summary(getResources(), left))
+                context.getText(R.string.leaving_keep), decline).build();
+        manager.notify(DEPARTURE, notice.setSmallIcon(locators ? R.drawable.ic_robot_pin : R.drawable.ic_home_bulb)
+                .setContentTitle(title)
+                .setContentText(summary(text, left))
                 .setDeleteIntent(decline).setTimeoutAfter(limit)
                 .addAction(yes.build()).addAction(no).build());
     }
 
-    /** «2 luces y 1 enchufe · Puerta sin cerrar» */
+    /** «Llaves» y «Mochila» */
+    private static String names(android.content.res.Resources text, java.util.List<String> names) {
+        String result = "«" + names.get(0) + "»";
+        for (int i = 1; i < names.size(); i++) {
+            String name = "«" + names.get(i) + "»";
+            result = i == names.size() - 1 ? text.getString(R.string.leaving_both, result, name) : result + ", " + name;
+        }
+        return result;
+    }
+
+    /** «2 luces y 1 enchufe · Puerta sin cerrar», after «En casa» when an object was left there. */
     static String summary(android.content.res.Resources text, LeavingHome.Notice left) {
-        String lights = text.getQuantityString(R.plurals.leaving_lights, left.lights(), left.lights());
-        String outlets = text.getQuantityString(R.plurals.leaving_outlets, left.outlets(), left.outlets());
-        String on = left.lights() == 0 ? outlets : left.outlets() == 0 ? lights
-                : text.getString(R.string.leaving_both, lights, outlets);
-        return left.doors() == 0 ? on
-                : on + " · " + text.getQuantityString(R.plurals.leaving_doors, left.doors(), left.doors());
+        var parts = new java.util.ArrayList<String>();
+        if (!left.locators().isEmpty()) parts.add(text.getString(R.string.leaving_locators_place));
+        if (left.on() > 0) {
+            String lights = text.getQuantityString(R.plurals.leaving_lights, left.lights(), left.lights());
+            String outlets = text.getQuantityString(R.plurals.leaving_outlets, left.outlets(), left.outlets());
+            parts.add(left.lights() == 0 ? outlets : left.outlets() == 0 ? lights
+                    : text.getString(R.string.leaving_both, lights, outlets));
+        }
+        if (left.doors() > 0) parts.add(text.getQuantityString(R.plurals.leaving_doors, left.doors(), left.doors()));
+        return String.join(" · ", parts);
     }
 }

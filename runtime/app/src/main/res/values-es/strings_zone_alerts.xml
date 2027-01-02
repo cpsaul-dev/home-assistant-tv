@@ -23,7 +23,7 @@
     <string name="leaving_doors_detail">Solo avisa</string>
     <string name="leaving_empty_row">Solo si no queda nadie</string>
     <string name="leaving_empty_detail">Según las personas de la casa</string>
-    <string name="leaving_choose_something">Activa al menos luces, enchufes o puerta.</string>
+    <string name="leaving_choose_something">Activa al menos una opción.</string>
     <string name="leaving_replaces">Al guardar se desactiva %s, que hace lo mismo solo con las luces.</string>
     <string name="leaving_notice_title">Te has dejado algo encendido</string>
     <plurals name="leaving_lights">
@@ -45,4 +45,13 @@
     <string name="leaving_door_detail">Toca para abrir Hogar.</string>
     <string name="leaving_turn_off">Apagar</string>
     <string name="leaving_keep">Dejar así</string>
+    <string name="leaving_locators_row">Localizadores</string>
+    <string name="leaving_locators_none">Activa antes un aviso en NovaLocate.</string>
+    <string name="leaving_locators_open">Abrir</string>
+    <string name="leaving_empty_locators">No afecta a los localizadores</string>
+    <string name="leaving_locators_title">Te has dejado %s</string>
+    <string name="leaving_locators_place">En casa</string>
+    <string name="locator_trigger_row">Un localizador se queda atrás</string>
+    <string name="locator_trigger_name">Se queda atrás · %s</string>
+    <string name="locators_unavailable">NovaLocate no ha respondido. Ábrela y vuelve a probar.</string>
 </resources>
