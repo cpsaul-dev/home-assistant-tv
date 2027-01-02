@@ -5,14 +5,44 @@
     <string name="zone_alert_explanation">Activa esta opción para que Hogar comunique a tus automatizaciones las entradas y salidas de la zona Casa.</string>
     <string name="zone_alert_permissions">Permite la ubicación precisa todo el tiempo y las notificaciones en los ajustes de Android.</string>
     <string name="zone_alert_unavailable">No se pudieron activar los avisos. Revisa la ubicación y la conexión con Home Assistant.</string>
-    <string name="zone_alert_question">¿Apagar las luces?</string>
-    <string name="zone_alert_turn_off">Sí, apagar</string>
-    <string name="zone_alert_keep_on">No, dejar encendidas</string>
-    <plurals name="zone_alert_lights_on">
-        <item quantity="one">Queda una luz encendida.</item>
-        <item quantity="many">Quedan %d luces encendidas.</item>
-        <item quantity="other">Quedan %d luces encendidas.</item>
-    </plurals>
     <string name="zone_trigger_enter">Entrar en la zona Casa</string>
     <string name="zone_trigger_leave">Salir de la zona Casa</string>
+    <string name="leaving_title">Al salir de casa</string>
+    <string name="leaving_card_detail">Avisa si queda algo encendido</string>
+    <string name="leaving_description">Hogar avisa de lo que queda encendido o sin cerrar y lo apaga si lo confirmas.</string>
+    <string name="leaving_lights_row">Luces</string>
+    <string name="leaving_lights_detail">Todas las visibles</string>
+    <string name="leaving_outlets_row">Enchufes</string>
+    <string name="leaving_outlets_choose">Elegir cuáles</string>
+    <plurals name="leaving_outlets_chosen">
+        <item quantity="one">%d elegido</item>
+        <item quantity="many">%d elegidos</item>
+        <item quantity="other">%d elegidos</item>
+    </plurals>
+    <string name="leaving_doors_row">Puerta sin cerrar</string>
+    <string name="leaving_doors_detail">Solo avisa</string>
+    <string name="leaving_empty_row">Solo si no queda nadie</string>
+    <string name="leaving_empty_detail">Según las personas de la casa</string>
+    <string name="leaving_choose_something">Activa al menos luces, enchufes o puerta.</string>
+    <string name="leaving_replaces">Al guardar se desactiva %s, que hace lo mismo solo con las luces.</string>
+    <string name="leaving_notice_title">Te has dejado algo encendido</string>
+    <plurals name="leaving_lights">
+        <item quantity="one">%d luz</item>
+        <item quantity="many">%d luces</item>
+        <item quantity="other">%d luces</item>
+    </plurals>
+    <plurals name="leaving_outlets">
+        <item quantity="one">%d enchufe</item>
+        <item quantity="many">%d enchufes</item>
+        <item quantity="other">%d enchufes</item>
+    </plurals>
+    <string name="leaving_both">%1$s y %2$s</string>
+    <plurals name="leaving_doors">
+        <item quantity="one">Puerta sin cerrar</item>
+        <item quantity="many">%d puertas sin cerrar</item>
+        <item quantity="other">%d puertas sin cerrar</item>
+    </plurals>
+    <string name="leaving_door_detail">Toca para abrir Hogar.</string>
+    <string name="leaving_turn_off">Apagar</string>
+    <string name="leaving_keep">Dejar así</string>
 </resources>

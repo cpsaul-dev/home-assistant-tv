@@ -34,7 +34,7 @@ public final class HomeZoneAlerts extends JobService {
     private static final int APPROVAL = 38105;
     private static final int ARRIVAL = 38106;
     private static final long REPORT_LIMIT = TimeUnit.MINUTES.toMillis(2);
-    private static final long NOTICE_LIMIT = TimeUnit.MINUTES.toMillis(4);
+    private static final long NOTICE_LIMIT = TimeUnit.MINUTES.toMillis(60);
     private final ConcurrentHashMap<JobParameters, Thread> jobs = new ConcurrentHashMap<>();
     private static boolean registered;
 
@@ -209,10 +209,10 @@ public final class HomeZoneAlerts extends JobService {
                     else assistant.confirmZoneNotice(id);
                     if (current(this, id, entering)) settings(this).edit().remove("request").remove("expires").apply();
                 } else {
-                    int count = assistant.leaveHomeZone(id);
-                    if (count > 0 && jobs.containsKey(parameters)) {
+                    var left = assistant.leaveHomeZone(id);
+                    if (!left.empty() && jobs.containsKey(parameters)) {
                         new android.os.Handler(getMainLooper()).post(() -> {
-                            if (current(this, id, false)) notifyLights(id, count);
+                            if (current(this, id, false)) notifyLeft(id, left);
                         });
                     }
                 }
@@ -233,12 +233,26 @@ public final class HomeZoneAlerts extends JobService {
         return false;
     }
 
-    private void notifyLights(String id, int count) {
+    private void notifyLeft(String id, LeavingHome.Notice left) {
         var manager = getSystemService(NotificationManager.class);
         if (manager == null || !permitted(this)) return;
         manager.createNotificationChannel(new NotificationChannel(CHANNEL,
                 getText(R.string.zone_alert_settings), NotificationManager.IMPORTANCE_DEFAULT));
-        settings(this).edit().putString("question", id).putLong("expires", SystemClock.elapsedRealtime() + NOTICE_LIMIT).apply();
+        var open = PendingIntent.getActivity(this, DEPARTURE, new Intent(this, HomeActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
+        var notice = new Notification.Builder(this, CHANNEL)
+                .setVisibility(Notification.VISIBILITY_PRIVATE).setContentIntent(open);
+        if (left.on() == 0) {
+            // Nothing to turn off: the door is only reported, until the phone comes back home.
+            settings(this).edit().remove("question").apply();
+            manager.notify(DEPARTURE, notice.setSmallIcon(R.drawable.ic_home_lock_open).setAutoCancel(true)
+                    .setContentTitle(getResources().getQuantityString(R.plurals.leaving_doors, left.doors(), left.doors()))
+                    .setContentText(getText(R.string.leaving_door_detail)).build());
+            return;
+        }
+        // Home Assistant stops waiting for the answer a minute after the question disappears.
+        long limit = TimeUnit.MINUTES.toMillis(left.minutes() - 1);
+        settings(this).edit().putString("question", id).putLong("expires", SystemClock.elapsedRealtime() + limit).apply();
         var intent = new Intent(this, Signals.class).setAction(APPROVE).putExtra("request", id);
         var confirm = PendingIntent.getBroadcast(this, APPROVAL, intent,
                 PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
@@ -246,16 +260,24 @@ public final class HomeZoneAlerts extends JobService {
                 new Intent(this, Signals.class).setAction(DECLINE).putExtra("request", id),
                 PendingIntent.FLAG_CANCEL_CURRENT | PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_ONE_SHOT);
         var yes = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
-                getText(R.string.zone_alert_turn_off), confirm);
+                getText(R.string.leaving_turn_off), confirm);
         if (Build.VERSION.SDK_INT >= 31) yes.setAuthenticationRequired(true);
         var no = new Notification.Action.Builder((android.graphics.drawable.Icon) null,
-                getText(R.string.zone_alert_keep_on), decline).build();
-        manager.notify(DEPARTURE, new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_home_bulb)
-                .setContentTitle(getText(R.string.zone_alert_question))
-                .setContentText(getResources().getQuantityString(R.plurals.zone_alert_lights_on, count, count))
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setDeleteIntent(decline).setTimeoutAfter(NOTICE_LIMIT)
+                getText(R.string.leaving_keep), decline).build();
+        manager.notify(DEPARTURE, notice.setSmallIcon(R.drawable.ic_home_bulb)
+                .setContentTitle(getText(R.string.leaving_notice_title))
+                .setContentText(summary(getResources(), left))
+                .setDeleteIntent(decline).setTimeoutAfter(limit)
                 .addAction(yes.build()).addAction(no).build());
+    }
+
+    /** «2 luces y 1 enchufe · Puerta sin cerrar» */
+    static String summary(android.content.res.Resources text, LeavingHome.Notice left) {
+        String lights = text.getQuantityString(R.plurals.leaving_lights, left.lights(), left.lights());
+        String outlets = text.getQuantityString(R.plurals.leaving_outlets, left.outlets(), left.outlets());
+        String on = left.lights() == 0 ? outlets : left.outlets() == 0 ? lights
+                : text.getString(R.string.leaving_both, lights, outlets);
+        return left.doors() == 0 ? on
+                : on + " · " + text.getQuantityString(R.plurals.leaving_doors, left.doors(), left.doors());
     }
 }

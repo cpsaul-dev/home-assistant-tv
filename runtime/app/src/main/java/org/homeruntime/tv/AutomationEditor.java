@@ -247,43 +247,173 @@ final class AutomationEditor {
             updateListStatus(status, R.string.home_automations_empty);
         }
         filters.clear();
-        if (!manual.isEmpty() || !automatic.isEmpty() || !unclassified.isEmpty()) {
-            var search = field(R.string.automation_search, false);
-            search.setSingleLine(true);
-            if (searchText.isEmpty()) {
-                search.setVisibility(View.GONE);
-                androidx.core.view.OneShotPreDrawListener.add(panel.content, () -> {
-                    var scroll = listScroll();
-                    if (scroll != null && (scroll.canScrollVertically(1) || scroll.canScrollVertically(-1))) {
-                        search.setVisibility(View.VISIBLE);
-                    }
-                });
-            }
-            search.setText(searchText);
-            search.setSelection(search.length());
-            showGroup(R.string.automation_automatic_controls, automatic);
-            showGroup(R.string.automation_manual_controls, manual);
-            showGroup(R.string.automation_other_controls, unclassified);
-            var empty = panel.status();
-            if (activity.savedBackdrop() != 0) panel.foregroundText(empty);
-            empty.setText(R.string.automation_no_matches);
-            applySearch(empty);
-            search.addTextChangedListener(new android.text.TextWatcher() {
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-                public void onTextChanged(CharSequence s, int start, int before, int count) {}
-                public void afterTextChanged(android.text.Editable s) {
-                    if (!search.isAttachedToWindow()) return;
-                    searchText = s.toString();
-                    applySearch(empty);
+        var starting = withLeavingHome();
+        var search = field(R.string.automation_search, false);
+        search.setSingleLine(true);
+        if (searchText.isEmpty()) {
+            search.setVisibility(View.GONE);
+            androidx.core.view.OneShotPreDrawListener.add(panel.content, () -> {
+                var scroll = listScroll();
+                if (scroll != null && (scroll.canScrollVertically(1) || scroll.canScrollVertically(-1))) {
+                    search.setVisibility(View.VISIBLE);
                 }
             });
         }
+        search.setText(searchText);
+        search.setSelection(search.length());
+        showGroup(R.string.automation_automatic_controls, starting);
+        showGroup(R.string.automation_manual_controls, manual);
+        showGroup(R.string.automation_other_controls, unclassified);
+        var empty = panel.status();
+        if (activity.savedBackdrop() != 0) panel.foregroundText(empty);
+        empty.setText(R.string.automation_no_matches);
+        applySearch(empty);
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable s) {
+                if (!search.isAttachedToWindow()) return;
+                searchText = s.toString();
+                applySearch(empty);
+            }
+        });
         finish(back);
         scheduleListRefresh(listAnchor);
         if (activity.isTvClient()) {
             create.setFocusableInTouchMode(true);
             create.post(create::requestFocus);
         }
+    }
+
+    /** The ready-made «Al salir de casa» card goes first, also before it exists in Home Assistant. */
+    private List<HomeAssistant.AutomationEntity> withLeavingHome() {
+        var items = new ArrayList<>(automatic);
+        var saved = catalog.stream().filter(entry -> LeavingHome.ID.equals(entry.configId())).findFirst().orElse(null);
+        if (saved == null) {
+            items.add(0, new HomeAssistant.AutomationEntity("automation." + LeavingHome.ID,
+                    activity.getString(R.string.leaving_title), "off", LeavingHome.ID, false));
+        } else if (items.remove(saved)) items.add(0, saved);
+        return items;
+    }
+
+    private void openLeavingHome(boolean created, Runnable previous) {
+        var feedback = status;
+        task(feedback, () -> {
+            var config = created ? assistant.automationConfig(LeavingHome.ID) : new JSONObject();
+            var choices = created ? LeavingHome.read(config) : new LeavingHome();
+            var replaced = choices == null ? List.<HomeAssistant.AutomationEntity>of() : otherLeavingNotices();
+            return () -> {
+                if (choices == null) {
+                    // Rewritten by hand in Home Assistant: the general editor keeps those changes.
+                    catalog.stream().filter(entry -> LeavingHome.ID.equals(entry.configId())).findFirst()
+                            .ifPresent(entry -> editGraphically(entry, config));
+                } else leavingForm(config, choices, replaced, previous);
+            };
+        }, R.string.automation_read_error);
+    }
+
+    private List<HomeAssistant.AutomationEntity> otherLeavingNotices() {
+        var found = new ArrayList<HomeAssistant.AutomationEntity>();
+        for (var entry : catalog) {
+            if (!HomeAssistant.isAutomation(entry.id()) || !"on".equals(entry.state())
+                    || entry.configId().isEmpty() || LeavingHome.ID.equals(entry.configId())) continue;
+            try {
+                if (LeavingHome.asksAboutLights(assistant.automationConfig(entry.configId()))) found.add(entry);
+            } catch (java.io.IOException | JSONException unreadable) {
+                // An automation that cannot be read is left alone.
+            }
+        }
+        return found;
+    }
+
+    private void leavingForm(JSONObject config, LeavingHome choices,
+                             List<HomeAssistant.AutomationEntity> replaced, Runnable previous) {
+        screen(R.string.leaving_title, previous);
+        NordicPanel.hideWhenEmpty(status);
+        panel.switchCard(R.drawable.ic_home_bulb, R.string.leaving_lights_row, choices.lights, null,
+                (view, checked) -> choices.lights = checked).setText(R.string.leaving_lights_detail);
+        var available = choices(config).stream().filter(entry -> LeavingHome.isOutlet(entry.id()))
+                .collect(java.util.stream.Collectors.toList());
+        if (!available.isEmpty()) {
+            var toggle = new android.widget.CompoundButton[1];
+            var detail = new TextView[1];
+            Runnable refresh = () -> {
+                int count = choices.outlets.size();
+                detail[0].setText(count == 0 ? activity.getString(R.string.leaving_outlets_choose)
+                        : activity.getResources().getQuantityString(R.plurals.leaving_outlets_chosen, count, count));
+                if (toggle[0] != null && toggle[0].isChecked() != count > 0) toggle[0].setChecked(count > 0);
+            };
+            Runnable choose = () -> chooseOutlets(available, choices, refresh);
+            detail[0] = panel.switchCard(R.drawable.ic_home_outlet, R.string.leaving_outlets_row,
+                    !choices.outlets.isEmpty(), choose, (view, checked) -> {
+                        toggle[0] = view;
+                        if (checked && choices.outlets.isEmpty()) choose.run();
+                        else if (!checked && !choices.outlets.isEmpty()) {
+                            choices.outlets.clear();
+                            refresh.run();
+                        }
+                    });
+            toggle[0] = (android.widget.CompoundButton) ((android.view.ViewGroup) detail[0].getParent().getParent())
+                    .getChildAt(2);
+            refresh.run();
+        }
+        if (catalog.stream().anyMatch(entry -> HomeAssistant.isLock(entry.id()))) {
+            panel.switchCard(R.drawable.ic_home_lock, R.string.leaving_doors_row, choices.doors, null,
+                    (view, checked) -> choices.doors = checked).setText(R.string.leaving_doors_detail);
+        } else choices.doors = false;
+        panel.switchCard(R.drawable.ic_home_phone, R.string.leaving_empty_row, choices.onlyWhenEmpty, null,
+                (view, checked) -> choices.onlyWhenEmpty = checked).setText(R.string.leaving_empty_detail);
+        if (!replaced.isEmpty()) {
+            var note = panel.status();
+            if (activity.savedBackdrop() != 0) panel.foregroundText(note);
+            note.setText(activity.getString(R.string.leaving_replaces, replaced.stream()
+                    .map(entry -> "«" + entry.label() + "»").collect(java.util.stream.Collectors.joining(", "))));
+        }
+        panel.automationSave(view -> {
+            if (choices.empty()) {
+                updateListStatus(status, R.string.leaving_choose_something);
+                status.announceForAccessibility(status.getText());
+                return;
+            }
+            try {
+                var updated = choices.applyTo(config, activity.getString(R.string.leaving_title),
+                        activity.getString(R.string.leaving_description));
+                saveLeavingHome(updated, replaced, (Button) view);
+            } catch (JSONException invalid) {
+                updateListStatus(status, R.string.automation_check_fields);
+            }
+        });
+        finish(previous);
+    }
+
+    private void saveLeavingHome(JSONObject config, List<HomeAssistant.AutomationEntity> replaced, Button button) {
+        button.setEnabled(false);
+        updateListStatus(status, R.string.automation_saving);
+        task(status, () -> {
+            assistant.saveAutomation(LeavingHome.ID, config);
+            for (var entry : replaced) assistant.setAutomationEnabled(entry.id(), false);
+            triggerKinds.remove(LeavingHome.ID);
+            return () -> {
+                lastSavedId = LeavingHome.ID;
+                show();
+                activity.ensureHomeZoneReporting();
+            };
+        }, R.string.automation_write_error, button);
+    }
+
+    private void chooseOutlets(List<HomeAssistant.AutomationEntity> available, LeavingHome choices, Runnable changed) {
+        var dialog = new android.app.Dialog(activity);
+        var options = new NordicPanel(activity, R.string.leaving_outlets_row, true);
+        var card = options.settingsCard(0);
+        for (var entry : available) {
+            options.switchRow(card, entry.label(), choices.outlets.contains(entry.id()), (view, checked) -> {
+                if (checked) choices.outlets.add(entry.id());
+                else choices.outlets.remove(entry.id());
+            });
+        }
+        options.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
+        dialog.setOnDismissListener(closed -> changed.run());
+        options.showCompactDialog(dialog);
     }
 
     private void showGroup(int heading, List<HomeAssistant.AutomationEntity> items) {
@@ -296,6 +426,19 @@ final class AutomationEditor {
         var cards = new ArrayList<View>();
         var layout = panel;
         for (var item : items) {
+            if (LeavingHome.ID.equals(item.configId())) {
+                boolean created = catalog.stream().anyMatch(entry -> LeavingHome.ID.equals(entry.configId()));
+                Runnable open = () -> openLeavingHome(created, this::showList);
+                cards.add(panel.automationTile(item, R.string.leaving_card_detail, open,
+                        created ? () -> details(item) : open, button -> {
+                            if (created) changeEnabled(item, button);
+                            else {
+                                button.setChecked(false);
+                                open.run();
+                            }
+                        }));
+                continue;
+            }
             cards.add(panel.automationTile(item, () -> {
                 if (item.configId().isEmpty()) details(item);
                 else editItem(item);
@@ -530,6 +673,10 @@ final class AutomationEditor {
 
     private void editGraphically(HomeAssistant.AutomationEntity entry, JSONObject config) {
         Runnable previous = () -> details(entry);
+        if (LeavingHome.read(config) != null && LeavingHome.ID.equals(entry.configId())) {
+            openLeavingHome(true, previous);
+            return;
+        }
         if (RemoteAutomation.isRemote(config)) {
             remoteForm(entry.configId(), config, RemoteAutomation.read(config), null, previous);
             return;
@@ -606,7 +753,7 @@ final class AutomationEditor {
         if (type.startsWith("lock.") && List.of("lock.unlock", "lock.lock", "lock.open", "lock.unlock_and_open").contains(type))
             return activity.getString(actionLabel(type));
         if (!type.isBlank()) return type.replace('_', ' ');
-        if ("hogar_aviso_luces".equals(item.optString("event"))) return activity.getString(R.string.step_light_notice);
+        if (HomeSocket.LEAVING_NOTICE.equals(item.optString("event"))) return activity.getString(R.string.step_light_notice);
         if (item.has("wait_for_trigger") || item.has("wait_template")) {
             String timeout = item.optString("timeout");
             return activity.getString(R.string.step_wait) + (timeout.matches("[0-9]+:[0-9]{2}:[0-9]{2}") ? " · " + timeout : "");

@@ -1734,7 +1734,7 @@ final class HomeAssistant {
                         && DoorProximity.usesAutomation(context, lock));
     }
 
-    int leaveHomeZone(String requestId) throws IOException, org.json.JSONException {
+    LeavingHome.Notice leaveHomeZone(String requestId) throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
         String data = zoneTransitionData("leave").put("request_id", requestId).toString();
@@ -1748,7 +1748,7 @@ final class HomeAssistant {
             if (Thread.currentThread().isInterrupted()) throw unavailable;
             // Zone automations still receive the event if the session cannot listen for an answer.
             if (!attempted.get()) request("/api/events/" + HOME_ZONE_EVENT, data, 16384);
-            return 0;
+            return LeavingHome.Notice.NONE;
         }
     }
 
