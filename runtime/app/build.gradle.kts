@@ -94,8 +94,8 @@ android {
         applicationId = "org.homeruntime.tv"
         minSdk = 26
         targetSdk = 36
-        versionCode = 148
-        versionName = "0.4.35"
+        versionCode = 149
+        versionName = "0.4.36"
     }
 }
 
@@ -147,5 +147,5 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // This host-test dependency supplies the Android org.json API subset used by the fixture.
     //noinspection NewerVersionAvailable
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20261213")
 }

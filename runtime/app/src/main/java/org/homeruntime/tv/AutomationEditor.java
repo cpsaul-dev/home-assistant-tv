@@ -302,12 +302,15 @@ final class AutomationEditor {
             var config = created ? assistant.automationConfig(LeavingHome.ID) : new JSONObject();
             var choices = created ? LeavingHome.read(config) : new LeavingHome();
             var replaced = choices == null ? List.<HomeAssistant.AutomationEntity>of() : otherLeavingNotices();
+            var objects = activity.isPhoneClient() ? NovaLocate.list(activity, null, null, null) : null;
+            // After reinstalling Hogar, opening the form is enough to follow them again.
+            if (objects != null && created && choices != null) Locators.followLeaving(activity, choices.locators);
             return () -> {
                 if (choices == null) {
                     // Rewritten by hand in Home Assistant: the general editor keeps those changes.
                     catalog.stream().filter(entry -> LeavingHome.ID.equals(entry.configId())).findFirst()
                             .ifPresent(entry -> editGraphically(entry, config));
-                } else leavingForm(config, choices, replaced, previous);
+                } else leavingForm(config, choices, replaced, objects, previous);
             };
         }, R.string.automation_read_error);
     }
@@ -327,42 +330,48 @@ final class AutomationEditor {
     }
 
     private void leavingForm(JSONObject config, LeavingHome choices,
-                             List<HomeAssistant.AutomationEntity> replaced, Runnable previous) {
+                             List<HomeAssistant.AutomationEntity> replaced,
+                             List<NovaLocate.Item> objects, Runnable previous) {
         screen(R.string.leaving_title, previous);
         NordicPanel.hideWhenEmpty(status);
         panel.switchCard(R.drawable.ic_home_bulb, R.string.leaving_lights_row, choices.lights, null,
                 (view, checked) -> choices.lights = checked).setText(R.string.leaving_lights_detail);
-        var available = choices(config).stream().filter(entry -> LeavingHome.isOutlet(entry.id()))
-                .collect(java.util.stream.Collectors.toList());
+        var available = new java.util.LinkedHashMap<String, String>();
+        for (var entry : choices(config)) if (LeavingHome.isOutlet(entry.id())) available.put(entry.id(), entry.label());
         if (!available.isEmpty()) {
-            var toggle = new android.widget.CompoundButton[1];
-            var detail = new TextView[1];
-            Runnable refresh = () -> {
-                int count = choices.outlets.size();
-                detail[0].setText(count == 0 ? activity.getString(R.string.leaving_outlets_choose)
-                        : activity.getResources().getQuantityString(R.plurals.leaving_outlets_chosen, count, count));
-                if (toggle[0] != null && toggle[0].isChecked() != count > 0) toggle[0].setChecked(count > 0);
-            };
-            Runnable choose = () -> chooseOutlets(available, choices, refresh);
-            detail[0] = panel.switchCard(R.drawable.ic_home_outlet, R.string.leaving_outlets_row,
-                    !choices.outlets.isEmpty(), choose, (view, checked) -> {
-                        toggle[0] = view;
-                        if (checked && choices.outlets.isEmpty()) choose.run();
-                        else if (!checked && !choices.outlets.isEmpty()) {
-                            choices.outlets.clear();
-                            refresh.run();
-                        }
-                    });
-            toggle[0] = (android.widget.CompoundButton) ((android.view.ViewGroup) detail[0].getParent().getParent())
-                    .getChildAt(2);
-            refresh.run();
+            choiceCard(R.drawable.ic_home_outlet, R.string.leaving_outlets_row, available, choices.outlets,
+                    () -> activity.getResources().getQuantityString(R.plurals.leaving_outlets_chosen,
+                            choices.outlets.size(), choices.outlets.size()), () -> {});
         }
         if (catalog.stream().anyMatch(entry -> HomeAssistant.isLock(entry.id()))) {
             panel.switchCard(R.drawable.ic_home_lock, R.string.leaving_doors_row, choices.doors, null,
                     (view, checked) -> choices.doors = checked).setText(R.string.leaving_doors_detail);
         } else choices.doors = false;
-        panel.switchCard(R.drawable.ic_home_phone, R.string.leaving_empty_row, choices.onlyWhenEmpty, null,
-                (view, checked) -> choices.onlyWhenEmpty = checked).setText(R.string.leaving_empty_detail);
+        var empty = new TextView[1];
+        Runnable explain = () -> {
+            if (empty[0] != null) empty[0].setText(choices.locators.isEmpty() ? R.string.leaving_empty_detail
+                    : R.string.leaving_empty_locators);
+        };
+        if (objects != null) {
+            if (objects.isEmpty() && choices.locators.isEmpty()) {
+                var card = panel.settingsCard(0);
+                panel.infoRow(card, activity.getText(R.string.leaving_locators_row),
+                        activity.getText(R.string.leaving_locators_none), R.string.leaving_locators_open, false, view -> {
+                            var open = NovaLocate.open(activity);
+                            if (open != null) activity.startActivity(open);
+                        });
+            } else {
+                var names = new java.util.LinkedHashMap<>(choices.locatorNames);
+                for (var item : objects) names.put(item.key(), item.name());
+                choices.locatorNames.putAll(names);
+                choiceCard(R.drawable.ic_robot_pin, R.string.leaving_locators_row, names, choices.locators,
+                        () -> choices.locators.stream().map(names::get).sorted(String.CASE_INSENSITIVE_ORDER)
+                                .collect(java.util.stream.Collectors.joining(", ")), explain);
+            }
+        }
+        empty[0] = panel.switchCard(R.drawable.ic_home_phone, R.string.leaving_empty_row, choices.onlyWhenEmpty, null,
+                (view, checked) -> choices.onlyWhenEmpty = checked);
+        explain.run();
         if (!replaced.isEmpty()) {
             var note = panel.status();
             if (activity.savedBackdrop() != 0) panel.foregroundText(note);
@@ -378,7 +387,7 @@ final class AutomationEditor {
             try {
                 var updated = choices.applyTo(config, activity.getString(R.string.leaving_title),
                         activity.getString(R.string.leaving_description));
-                saveLeavingHome(updated, replaced, (Button) view);
+                saveLeavingHome(updated, replaced, objects == null ? null : List.copyOf(choices.locators), (Button) view);
             } catch (JSONException invalid) {
                 updateListStatus(status, R.string.automation_check_fields);
             }
@@ -386,11 +395,13 @@ final class AutomationEditor {
         finish(previous);
     }
 
-    private void saveLeavingHome(JSONObject config, List<HomeAssistant.AutomationEntity> replaced, Button button) {
+    private void saveLeavingHome(JSONObject config, List<HomeAssistant.AutomationEntity> replaced,
+                                 List<String> locators, Button button) {
         button.setEnabled(false);
         updateListStatus(status, R.string.automation_saving);
         task(status, () -> {
             assistant.saveAutomation(LeavingHome.ID, config);
+            if (locators != null) Locators.followLeaving(activity, locators);
             for (var entry : replaced) assistant.setAutomationEnabled(entry.id(), false);
             triggerKinds.remove(LeavingHome.ID);
             return () -> {
@@ -401,14 +412,38 @@ final class AutomationEditor {
         }, R.string.automation_write_error, button);
     }
 
-    private void chooseOutlets(List<HomeAssistant.AutomationEntity> available, LeavingHome choices, Runnable changed) {
+    /** A switch that stands for a list of choices: turning it on opens the list, turning it off clears it. */
+    private void choiceCard(int icon, int label, java.util.Map<String, String> options, java.util.Set<String> chosen,
+                            java.util.function.Supplier<String> summary, Runnable changed) {
+        var toggle = new android.widget.CompoundButton[1];
+        var detail = new TextView[1];
+        Runnable refresh = () -> {
+            detail[0].setText(chosen.isEmpty() ? activity.getString(R.string.leaving_outlets_choose) : summary.get());
+            if (toggle[0] != null && toggle[0].isChecked() == chosen.isEmpty()) toggle[0].setChecked(!chosen.isEmpty());
+            changed.run();
+        };
+        Runnable choose = () -> chooseFrom(label, options, chosen, refresh);
+        detail[0] = panel.switchCard(icon, label, !chosen.isEmpty(), choose, (view, checked) -> {
+            toggle[0] = view;
+            if (checked && chosen.isEmpty()) choose.run();
+            else if (!checked && !chosen.isEmpty()) {
+                chosen.clear();
+                refresh.run();
+            }
+        });
+        toggle[0] = (android.widget.CompoundButton) ((android.view.ViewGroup) detail[0].getParent().getParent())
+                .getChildAt(2);
+        refresh.run();
+    }
+
+    private void chooseFrom(int title, java.util.Map<String, String> available, java.util.Set<String> chosen, Runnable changed) {
         var dialog = new android.app.Dialog(activity);
-        var options = new NordicPanel(activity, R.string.leaving_outlets_row, true);
+        var options = new NordicPanel(activity, title, true);
         var card = options.settingsCard(0);
-        for (var entry : available) {
-            options.switchRow(card, entry.label(), choices.outlets.contains(entry.id()), (view, checked) -> {
-                if (checked) choices.outlets.add(entry.id());
-                else choices.outlets.remove(entry.id());
+        for (var entry : available.entrySet()) {
+            options.switchRow(card, entry.getValue(), chosen.contains(entry.getKey()), (view, checked) -> {
+                if (checked) chosen.add(entry.getKey());
+                else chosen.remove(entry.getKey());
             });
         }
         options.navigationAction(R.string.setup_guide_back, view -> dialog.dismiss());
@@ -673,7 +708,8 @@ final class AutomationEditor {
 
     private void editGraphically(HomeAssistant.AutomationEntity entry, JSONObject config) {
         Runnable previous = () -> details(entry);
-        if (LeavingHome.read(config) != null && LeavingHome.ID.equals(entry.configId())) {
+        if (LeavingHome.ID.equals(entry.configId()) && config.optJSONObject("variables") != null
+                && config.optJSONObject("variables").has("al_salir")) {
             openLeavingHome(true, previous);
             return;
         }

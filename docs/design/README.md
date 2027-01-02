@@ -23,3 +23,4 @@ Los iconos Android van en [drawable](../../runtime/app/src/main/res/drawable), l
 [Revisión de movimiento de Hogar 0.3.83](animaciones-0383.md)
 
 - [Al salir de casa, Hogar 0.4.35](../pruebas/hogar-0435.md)
+- [Localizadores de NovaLocate, Hogar 0.4.36](../pruebas/hogar-0436.md)

@@ -1735,9 +1735,28 @@ final class HomeAssistant {
     }
 
     LeavingHome.Notice leaveHomeZone(String requestId) throws IOException, org.json.JSONException {
+        return askZoneNotice(requestId, zoneTransitionData("leave"));
+    }
+
+    /** Says which objects stayed at home. The notice comes back only if «Al salir de casa» asks about them. */
+    LeavingHome.Notice forgetLocators(String requestId, java.util.List<Locators.Left> items)
+            throws IOException, org.json.JSONException {
+        var objects = new JSONArray();
+        for (var item : items) objects.put(new JSONObject().put("key", item.key()).put("name", item.name()));
+        return askZoneNotice(requestId, zoneTransitionData(LeavingHome.FORGOTTEN).put("locators", objects));
+    }
+
+    /** For the automations about one object. */
+    void locatorLeft(Locators.Left item) throws IOException, org.json.JSONException {
+        request("/api/events/" + Locators.EVENT, new JSONObject().put("key", item.key()).put("name", item.name())
+                .put("state", "left").put("at_home", item.atHome()).toString(), 16384);
+    }
+
+    private LeavingHome.Notice askZoneNotice(String requestId, JSONObject transition)
+            throws IOException, org.json.JSONException {
         String token = credential.access();
         if (!validToken(token)) throw new IOException("Invalid access token");
-        String data = zoneTransitionData("leave").put("request_id", requestId).toString();
+        String data = transition.put("request_id", requestId).toString();
         var attempted = new java.util.concurrent.atomic.AtomicBoolean();
         try {
             return HomeSocket.zoneNotice(base().resolve("/api/websocket").toString(), token, requestId, () -> {

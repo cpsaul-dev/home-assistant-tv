@@ -23,7 +23,7 @@
     <string name="leaving_doors_detail">Notice only</string>
     <string name="leaving_empty_row">Only if nobody is left</string>
     <string name="leaving_empty_detail">Based on the people in your home</string>
-    <string name="leaving_choose_something">Turn on at least lights, outlets or door.</string>
+    <string name="leaving_choose_something">Turn on at least one option.</string>
     <string name="leaving_replaces">Saving turns off %s, which does the same for lights only.</string>
     <string name="leaving_notice_title">You left something on</string>
     <plurals name="leaving_lights">
@@ -45,4 +45,13 @@
     <string name="leaving_door_detail">Tap to open Hogar.</string>
     <string name="leaving_turn_off">Turn off</string>
     <string name="leaving_keep">Leave as is</string>
+    <string name="leaving_locators_row">Locators</string>
+    <string name="leaving_locators_none">Turn on an alert in NovaLocate first.</string>
+    <string name="leaving_locators_open">Open</string>
+    <string name="leaving_empty_locators">Does not affect locators</string>
+    <string name="leaving_locators_title">You left %s behind</string>
+    <string name="leaving_locators_place">At home</string>
+    <string name="locator_trigger_row">A locator is left behind</string>
+    <string name="locator_trigger_name">Left behind · %s</string>
+    <string name="locators_unavailable">NovaLocate did not answer. Open it and try again.</string>
 </resources>

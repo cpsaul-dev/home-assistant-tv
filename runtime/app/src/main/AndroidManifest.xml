@@ -38,6 +38,7 @@
     <queries>
         <package android:name="com.google.android.gms" />
         <package android:name="com.ringapp" />
+        <package android:name="com.cpsaul.novalocate" />
         <package android:name="org.homeruntime.tv.server" />
         <package android:name="org.casa.runtimecore" />
     </queries>
@@ -175,6 +176,11 @@
                 <action android:name="android.app.action.NEXT_ALARM_CLOCK_CHANGED" />
             </intent-filter>
         </receiver>
+        <service android:name=".Locators" android:exported="true"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Exported for NovaLocate alone: the provider checks the certificate of whoever calls. -->
+        <provider xmlns:tools="http://schemas.android.com/tools" android:name=".Locators$Inbox"
+            android:authorities="${applicationId}.locators" android:exported="true" tools:ignore="ExportedContentProvider" />
         <receiver android:name=".HomePresence$Transitions" android:exported="false" />
         <receiver android:name=".QuickWidget" android:exported="false" android:label="@string/quick_widget_row_label">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

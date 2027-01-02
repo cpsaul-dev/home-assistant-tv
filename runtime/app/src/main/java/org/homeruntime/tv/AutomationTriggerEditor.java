@@ -346,6 +346,12 @@ final class AutomationTriggerEditor {
         });
         addZoneChoice(body, choices, dialog, R.string.zone_trigger_enter, "enter");
         addZoneChoice(body, choices, dialog, R.string.zone_trigger_leave, "leave");
+        if (activity.isPhoneClient() && NovaLocate.available(activity)) {
+            body.categoryRow(choices, activity.getString(R.string.locator_trigger_row), view -> {
+                dialog.dismiss();
+                chooseLocator();
+            });
+        }
         body.categoryRow(choices, activity.getString(R.string.automation_trigger_more), view -> {
             dialog.dismiss();
             chooseMore();
@@ -651,6 +657,36 @@ final class AutomationTriggerEditor {
             } catch (JSONException invalid) {
                 throw new IllegalStateException(invalid);
             }
+        });
+    }
+
+    private void chooseLocator() {
+        var dialog = new Dialog(activity);
+        var body = new NordicPanel(activity, R.string.locator_trigger_row, true);
+        var status = body.status();
+        var options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.VERTICAL);
+        body.content.addView(options);
+        close(body, dialog);
+        request(dialog, status, () -> {
+            var items = NovaLocate.list(activity, null, null, null);
+            return () -> {
+                status.setVisibility(items == null || items.isEmpty() ? View.VISIBLE : View.GONE);
+                status.setText(items == null ? R.string.locators_unavailable : R.string.leaving_locators_none);
+                if (items != null) for (var item : items) body.categoryRow(options, item.name(), view -> {
+                    try {
+                        add(new JSONObject().put("trigger", "event").put("event_type", Locators.EVENT)
+                                .put("event_data", new JSONObject().put("key", item.key()).put("state", "left"))
+                                .put("alias", activity.getString(R.string.locator_trigger_name, item.name())));
+                    } catch (JSONException invalid) {
+                        throw new IllegalStateException(invalid);
+                    }
+                    dialog.dismiss();
+                    worker.execute(() -> Locators.followTrigger(activity.getApplicationContext(), item.key()));
+                    activity.ensureHomeZoneReporting();
+                });
+                body.resizeCompactDialog(dialog);
+            };
         });
     }
 
