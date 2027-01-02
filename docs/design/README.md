@@ -21,3 +21,5 @@ Los iconos Android van en [drawable](../../runtime/app/src/main/res/drawable), l
 - [Ajustes de Hogar 0.3.79](ajustes-0379.md)
 
 [Revisión de movimiento de Hogar 0.3.83](animaciones-0383.md)
+
+- [Al salir de casa, Hogar 0.4.35](../pruebas/hogar-0435.md)

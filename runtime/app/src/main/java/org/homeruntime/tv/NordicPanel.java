@@ -1723,6 +1723,12 @@ final class NordicPanel {
 
     View automationTile(HomeAssistant.AutomationEntity item, Runnable edit,
                        Runnable manage, java.util.function.Consumer<android.widget.CompoundButton> toggle) {
+        return automationTile(item, 0, edit, manage, toggle);
+    }
+
+    /** {@code detail} replaces the state line when not 0; the switch still shows the state. */
+    View automationTile(HomeAssistant.AutomationEntity item, int detail, Runnable edit,
+                       Runnable manage, java.util.function.Consumer<android.widget.CompoundButton> toggle) {
         var visual = HomeVisual.cream(activity);
         var card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1737,16 +1743,19 @@ final class NordicPanel {
         text.setFocusable(true);
         text.setOnClickListener(v -> edit.run());
         // Every card reserves two title lines so all automation cards share one size.
-        var title = deviceTileText(item.label(), HomeVisual.LABEL_SP, 2);
-        title.setMinLines(2);
+        // A card with its own detail text takes the second line for that text instead.
+        int titleLines = detail != 0 ? 1 : 2;
+        var title = deviceTileText(item.label(), HomeVisual.LABEL_SP, titleLines);
+        title.setMinLines(titleLines);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(visual.ink);
         text.addView(title);
-        var state = deviceTileText(activity.getString(switch (item.state()) {
+        var state = deviceTileText(activity.getString(detail != 0 ? detail : switch (item.state()) {
             case "on" -> R.string.automation_enabled;
             case "off" -> R.string.automation_disabled;
             default -> R.string.automation_unavailable;
-        }), HomeVisual.TILE_DETAIL_SP, 1);
+        }), HomeVisual.TILE_DETAIL_SP, detail != 0 ? 2 : 1);
+        if (detail != 0) state.setMinLines(2);
         state.setTextColor(visual.muted);
         text.addView(state);
         text.setContentDescription(item.label() + " · " + state.getText());
@@ -2098,6 +2107,27 @@ final class NordicPanel {
             card.addView(divider, new LinearLayout.LayoutParams(-1, Math.max(1, dp(1) / 2)));
         }
         card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        return detail;
+    }
+
+    /** A card with an icon, a title, a detail line and a switch. {@code open} replaces the tap on the row when not null. */
+    TextView switchCard(int image, int label, boolean checked, Runnable open,
+                        android.widget.CompoundButton.OnCheckedChangeListener listener) {
+        var card = settingsCard(0);
+        card.setPaddingRelative(dp(16), dp(8), dp(12), dp(8));
+        var detail = switchRow(card, label, checked, listener);
+        var row = (LinearLayout) card.getChildAt(card.getChildCount() - 1);
+        var icon = new android.widget.ImageView(activity);
+        icon.setImageResource(image);
+        icon.setColorFilter(HomeVisual.INK);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        var place = new LinearLayout.LayoutParams(dp(24), dp(24));
+        place.setMarginEnd(dp(14));
+        row.addView(icon, 0, place);
+        if (open != null) {
+            row.setFocusable(true);
+            row.setOnClickListener(view -> open.run());
+        }
         return detail;
     }
 

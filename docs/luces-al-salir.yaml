@@ -1,3 +1,5 @@
+# Desde Hogar 0.4.35 no hace falta copiar este archivo: usa Automatizaciones > Al salir de casa.
+# Se conserva como referencia de la versión que solo avisa de las luces.
 alias: Avisar de luces encendidas al salir de casa
 description: Hogar comunica la salida de la zona Casa y pide confirmación antes de apagar las luces.
 mode: parallel

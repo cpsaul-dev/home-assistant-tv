@@ -5,13 +5,44 @@
     <string name="zone_alert_explanation">Enable to let Hogar share Home zone arrivals and departures with your automations.</string>
     <string name="zone_alert_permissions">Allow precise location all the time and notifications in Android settings.</string>
     <string name="zone_alert_unavailable">Could not activate notices. Check location and the connection with Home Assistant.</string>
-    <string name="zone_alert_question">Turn off the lights?</string>
-    <string name="zone_alert_turn_off">Yes, turn off</string>
-    <string name="zone_alert_keep_on">No, leave on</string>
-    <plurals name="zone_alert_lights_on">
-        <item quantity="one">One light is still on.</item>
-        <item quantity="other">%d lights are still on.</item>
-    </plurals>
     <string name="zone_trigger_enter">Enter the Home zone</string>
     <string name="zone_trigger_leave">Leave the Home zone</string>
+    <string name="leaving_title">When leaving home</string>
+    <string name="leaving_card_detail">Tells you if something is still on</string>
+    <string name="leaving_description">Hogar tells you what is still on or unlocked and turns it off if you confirm.</string>
+    <string name="leaving_lights_row">Lights</string>
+    <string name="leaving_lights_detail">All visible lights</string>
+    <string name="leaving_outlets_row">Outlets</string>
+    <string name="leaving_outlets_choose">Choose which</string>
+    <plurals name="leaving_outlets_chosen">
+        <item quantity="one">%d chosen</item>
+        <item quantity="many">%d chosen</item>
+        <item quantity="other">%d chosen</item>
+    </plurals>
+    <string name="leaving_doors_row">Unlocked door</string>
+    <string name="leaving_doors_detail">Notice only</string>
+    <string name="leaving_empty_row">Only if nobody is left</string>
+    <string name="leaving_empty_detail">Based on the people in your home</string>
+    <string name="leaving_choose_something">Turn on at least lights, outlets or door.</string>
+    <string name="leaving_replaces">Saving turns off %s, which does the same for lights only.</string>
+    <string name="leaving_notice_title">You left something on</string>
+    <plurals name="leaving_lights">
+        <item quantity="one">%d light</item>
+        <item quantity="many">%d lights</item>
+        <item quantity="other">%d lights</item>
+    </plurals>
+    <plurals name="leaving_outlets">
+        <item quantity="one">%d outlet</item>
+        <item quantity="many">%d outlets</item>
+        <item quantity="other">%d outlets</item>
+    </plurals>
+    <string name="leaving_both">%1$s and %2$s</string>
+    <plurals name="leaving_doors">
+        <item quantity="one">Door unlocked</item>
+        <item quantity="many">%d doors unlocked</item>
+        <item quantity="other">%d doors unlocked</item>
+    </plurals>
+    <string name="leaving_door_detail">Tap to open Hogar.</string>
+    <string name="leaving_turn_off">Turn off</string>
+    <string name="leaving_keep">Leave as is</string>
 </resources>

@@ -184,16 +184,17 @@ final class HomeSocket {
         });
     }
 
-    static int zoneNotice(String address, String token, String requestId, Publish publish)
+    static final String LEAVING_NOTICE = "hogar_aviso_luces";
+
+    static LeavingHome.Notice zoneNotice(String address, String token, String requestId, Publish publish)
             throws IOException, JSONException {
-        var command = new JSONObject().put("type", "subscribe_events").put("event_type", "hogar_aviso_luces");
+        var command = new JSONObject().put("type", "subscribe_events").put("event_type", LEAVING_NOTICE);
         var response = exchange(address, token, command, 5, publish, message -> {
             var data = message.optJSONObject("data");
             if (data == null || !requestId.equals(data.optString("request_id"))) return null;
-            int count = data.optInt("count", 0);
-            return count > 0 ? data : null;
+            return LeavingHome.Notice.read(data).empty() ? null : data;
         });
-        return response.getInt("count");
+        return LeavingHome.Notice.read(response);
     }
 
     private interface EventResult {
