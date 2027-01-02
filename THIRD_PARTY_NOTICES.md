@@ -22,6 +22,21 @@ Keep their original license files with the corresponding artifacts.
 For redistribution, provide the corresponding source for the Shroot
 binaries, including the exact modifications and build scripts used.
 
+## Hogar
+
+| Component | License |
+| --- | --- |
+| AndroidX CameraX, Material Components, OkHttp, ZXing core and SnakeYAML Engine | Apache-2.0. |
+| Firebase Cloud Messaging for Android | Apache-2.0. It depends on Google Play services libraries. |
+| Google Play services (Home and Location) | [Android Software Development Kit License](https://developer.android.com/studio/terms.html). Proprietary, not covered by the EUPL. |
+| desugar_jdk_libs | GPL-2.0 with the Classpath Exception. [Source](https://github.com/google/desugar_jdk_libs). |
+
+## Optional Ring audio component
+
+`runtime/shroot-probe/kirkwood/ring_intercom_camera` is adapted from
+[ring-intercom-video](https://github.com/cmos486/ring-intercom-video/tree/aff35327cc4b7fe216848fa4b1c420d995b78c81),
+Apache-2.0, with its LICENSE. See [the adaptation notes](docs/ring-audio.md).
+
 ## Launcher integration
 
 The Clean Your TV launcher code retains its [MIT license](docs/clean-your-tv-LICENSE.txt).
