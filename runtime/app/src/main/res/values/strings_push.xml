@@ -28,4 +28,9 @@
     <string name="push_help_fcm">Alerts arrive through Firebase via Casa Server. Hogar keeps no connection open, so there is no persistent notification.</string>
     <string name="push_option_active">✓ %1$s · Active</string>
     <string name="push_option_recommended">%1$s · Recommended</string>
+    <string name="push_ring_sound">Ring call sound</string>
+    <string name="push_ring_muted">The call channel is muted or disabled.</string>
+    <string name="push_phone_muted">Check your phone’s ring volume and sound mode.</string>
+    <string name="push_phone_dnd">Do Not Disturb may silence calls.</string>
+    <string name="push_ring_failed">Could not verify Ring via Firebase. Your previous settings are unchanged.</string>
 </resources>

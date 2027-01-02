@@ -34,7 +34,45 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         return p.getString(key,"");
     }
 
-    static synchronized void select(Context context,String scope,String mode,String options) throws Exception {
+    record Check(String scope,String sender,String device,String bell,String challenge,
+                         java.util.concurrent.CountDownLatch received) {
+        boolean matches(JSONObject message) {
+            return challenge.equals(message.optString("probe")) && bell.equals(message.optString("bell"))
+                    && device.equals(message.optString("device"));
+        }
+    }
+    private static volatile Check pending;
+
+    private static void verify(Context c,SharedPreferences p,String scope,String options,String token) throws Exception {
+        String bell=RingWatch.selected(p);
+        String device=device(p);
+        var ha=HomeConnection.open(p);
+        ha.pushToken(device,token);
+        if (bell.isEmpty()) return;
+        var check=new Check(scope,new JSONObject(options).getString("sender"),device,bell,
+                UUID.randomUUID().toString(),new java.util.concurrent.CountDownLatch(1));
+        pending=check;
+        boolean passed=false;
+        try {
+            ha.bindBell(device,bell,"fcm",check.challenge());
+            passed=check.received().await(12,TimeUnit.SECONDS) && scope.equals(HomeConnection.scope(p))
+                    && bell.equals(RingWatch.selected(p));
+            if (!passed) throw new java.io.IOException("Ring probe failed");
+        } finally {
+            pending=null;
+            if (!passed && scope.equals(HomeConnection.scope(p)) && !"fcm".equals(HomePush.mode(p))) {
+                try { ha.pushToken(device,""); } catch (Exception offline) { Diagnostics.record(c,"fcm_remove_pending"); }
+                RingDelivery.changed(c);
+            }
+        }
+    }
+
+    private static final Object selectionLock=new Object();
+    static void select(Context context,String scope,String mode,String options) throws Exception {
+        synchronized (selectionLock) { selectChannel(context,scope,mode,options); }
+    }
+
+    private static void selectChannel(Context context,String scope,String mode,String options) throws Exception {
         var p=RingWatch.settings(context);
         if (!HomeConnection.scope(p).equals(scope)) return;
 
@@ -48,8 +86,8 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         if ("fcm".equals(mode)) {
             initialize(context,options);
             String token=Tasks.await(FirebaseMessaging.getInstance().getToken(),20,TimeUnit.SECONDS);
-            if (!scope.equals(HomeConnection.scope(p))) return;
-            HomeConnection.open(p).pushToken(device(p),token);
+            if (!scope.equals(HomeConnection.scope(p))) throw new IllegalStateException();
+            verify(context,p,scope,options,token);
         } else if ("fcm".equals(HomePush.mode(p))) {
             try { HomeConnection.open(p).pushToken(device(p),""); } catch (Exception offline) { Diagnostics.record(context,"fcm_remove_pending"); }
             try {
@@ -60,7 +98,10 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         if (!scope.equals(HomeConnection.scope(p))) return;
         p.edit().putString(HomePush.MODE,mode).putString(HomePush.SCOPE,scope)
                 .putString(HomePush.OPTIONS,"fcm".equals(mode) ? options : "").apply();
-        if ("fcm".equals(mode)) FirebaseMessaging.getInstance().setAutoInitEnabled(true);
+        if ("fcm".equals(mode)) {
+            FirebaseMessaging.getInstance().setAutoInitEnabled(true);
+            RingDelivery.confirmed(p);
+        }
     }
 
     @Override public void onNewToken(String token) {
@@ -78,15 +119,39 @@ public final class FirebaseAlerts extends FirebaseMessagingService {
         var p=RingWatch.settings(context);
         String scope=HomeConnection.scope(p);
         String ref=event.getData().get("notice");
-        if (!"fcm".equals(HomePush.mode(p)) || ref==null || !ref.matches("[a-f0-9]{48}")) return;
+        if (ref==null || !ref.matches("[a-f0-9]{48}")) return;
+        Check check=pending;
+        if (check!=null && check.scope().equals(scope) && check.sender().equals(event.getFrom())) {
+            try {
+                var message=HomeConnection.open(p).pushMessage(ref);
+                if (check.matches(message)) {
+                    check.received().countDown();
+                    return;
+                }
+            } catch (Exception ignored) { /* Active channels can retry below. */ }
+        }
+        if (!"fcm".equals(HomePush.mode(p))) return;
         try {
             var options=new JSONObject(p.getString(HomePush.OPTIONS,""));
             if (!options.getString("sender").equals(event.getFrom())) return;
+        } catch (Exception invalid) { return; }
+        long start=android.os.SystemClock.elapsedRealtime();
+        if (fetch(context,scope,ref)) PushRetry.schedule(context,scope,ref,start,0);
+    }
+
+    static boolean fetch(Context context,String scope,String ref) {
+        var p=RingWatch.settings(context);
+        if (!scope.equals(HomeConnection.scope(p)) || !"fcm".equals(HomePush.mode(p))) return false;
+        try {
             JSONObject message=HomeConnection.open(p).pushMessage(ref);
             if (scope.equals(HomeConnection.scope(p)) && "fcm".equals(HomePush.mode(p))) {
                 if (message.has("bell")) RingDelivery.receive(context,message,"fcm");
                 else HomePush.show(context,message,"fcm");
             }
-        } catch (Exception error) { Diagnostics.record(context,"fcm_notice_unavailable"); }
+        } catch (Exception error) {
+            Diagnostics.record(context,"fcm_notice_unavailable");
+            return HomeAssistant.retryNotice(error);
+        }
+        return false;
     }
 }

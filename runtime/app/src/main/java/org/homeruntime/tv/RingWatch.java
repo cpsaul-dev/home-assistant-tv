@@ -74,6 +74,28 @@ public final class RingWatch extends Service {
         callChannel(this);
     }
 
+    static int soundWarning(Context c) {
+        callChannel(c);
+        var manager=c.getSystemService(NotificationManager.class);
+        var channel=manager.getNotificationChannel(CALLS);
+        var audio=c.getSystemService(android.media.AudioManager.class);
+        if (!manager.areNotificationsEnabled() || channel==null ||
+                channel.getImportance()<NotificationManager.IMPORTANCE_DEFAULT || channel.getSound()==null)
+            return R.string.push_ring_muted;
+        if (audio.getRingerMode()!=android.media.AudioManager.RINGER_MODE_NORMAL ||
+                audio.getStreamVolume(android.media.AudioManager.STREAM_RING)==0)
+            return R.string.push_phone_muted;
+        if (manager.getCurrentInterruptionFilter()!=NotificationManager.INTERRUPTION_FILTER_ALL)
+            return R.string.push_phone_dnd;
+        return 0;
+    }
+
+    static Intent soundSettings(Context c) {
+        return new Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,c.getPackageName())
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID,CALLS);
+    }
+
     private static void callChannel(Context context) {
         var manager=context.getSystemService(NotificationManager.class);
         var incoming = new NotificationChannel(CALLS, context.getString(R.string.ring_calls), NotificationManager.IMPORTANCE_HIGH);

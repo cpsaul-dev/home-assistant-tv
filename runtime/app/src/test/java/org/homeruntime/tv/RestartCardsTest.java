@@ -39,4 +39,16 @@ public class RestartCardsTest {
         assertEquals(offline, HomeAssistant.allUnavailable(offline));
         assertFalse(HomeAssistant.missesCards(before, null));
     }
+
+    @Test public void partialRegistryCannotExposeNewEntitiesOrRestoreHiddenCards() {
+        var before=snapshot(List.of(light("light.a","on"),light("light.hidden","on")),List.of());
+        var fresh=snapshot(List.of(light("light.a","off"),light("light.aux","on")),
+                List.of(new HomeAssistant.Camera("camera.hidden","Door",true)));
+        var merged=HomeAssistant.keepMissing(fresh,before);
+        var visible=HomeAssistant.visibleSnapshot(merged,before,false,java.util.Set.of("light.hidden"));
+        assertEquals(List.of(light("light.a","off")),visible.devices());
+        assertTrue(visible.cameras().isEmpty());
+        assertTrue(HomeAssistant.visibleSnapshot(fresh,null,false,java.util.Set.of()).devices().isEmpty());
+        assertEquals(2,HomeAssistant.visibleSnapshot(merged,before,true,java.util.Set.of("light.hidden")).devices().size());
+    }
 }

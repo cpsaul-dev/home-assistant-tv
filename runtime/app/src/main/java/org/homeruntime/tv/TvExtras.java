@@ -31,7 +31,7 @@ public final class TvExtras extends Service {
     }
     static void options(Activity c){
         var dialog=new Dialog(c);
-        var panel=new NordicPanel(c,R.string.tv_extras,true,false);
+        var panel=new NordicPanel(c,R.string.tv_extras,true,false).settingsLayout();
         panel.status().setText(R.string.tv_explain);
         boolean enabled=prefs(c).getBoolean(key(c),false);
         panel.primaryAction(enabled?R.string.tv_disable:R.string.tv_enable,v -> {

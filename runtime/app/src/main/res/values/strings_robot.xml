@@ -103,4 +103,16 @@
     <string name="robot_sweeping">Vacuuming</string>
     <string name="robot_mopping">Mopping</string>
     <string name="robot_sweeping_and_mopping">Vacuuming and mopping</string>
+    <string name="robot_zones">No-go areas</string>
+    <string name="robot_zones_add">Add area</string>
+    <string name="robot_zones_delete">Delete</string>
+    <string name="robot_zones_save">Save</string>
+    <string name="robot_zones_saved">Saved. The robot will avoid these areas.</string>
+    <string name="robot_zones_save_error">Could not save. Try again.</string>
+    <string name="robot_zones_unavailable">This robot\'s map cannot be edited from Hogar.</string>
+    <string name="robot_zones_hint">Tap an area. Drag to move it, use the corners to resize and ○ to turn it.</string>
+    <string name="robot_zones_mode_move">Arrows move · OK changes</string>
+    <string name="robot_zones_mode_size">Arrows resize · OK changes</string>
+    <string name="robot_zones_mode_turn">Arrows turn · OK changes</string>
+    <string name="robot_zones_tv_hint">OK chooses an area.</string>
 </resources>

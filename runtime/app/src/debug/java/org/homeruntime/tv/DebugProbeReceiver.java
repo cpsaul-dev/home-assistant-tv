@@ -11,6 +11,22 @@ import java.util.concurrent.TimeUnit;
 
 public final class DebugProbeReceiver extends BroadcastReceiver {
     @Override public void onReceive(Context context, Intent intent) {
+        if ("org.homeruntime.tv.TEST_PUSH".equals(intent.getAction())) {
+            var p=RingWatch.settings(context);
+            if (p.contains("url")) return;
+            String scope=HomeConnection.scope(p);
+            p.edit().putString(HomePush.MODE,"fcm").putString(HomePush.SCOPE,scope)
+                    .putString(RingWatch.SCOPE,scope).putString(RingWatch.EVENT,"event.test_ring").apply();
+            try {
+                var msg=new org.json.JSONObject();
+                if (intent.getBooleanExtra("bell",false))
+                    RingDelivery.receive(context,msg.put("bell","event.test_ring").put("at",System.currentTimeMillis()),"fcm");
+                else HomePush.show(context,msg.put("message","Hogar test").put("data",new org.json.JSONObject().put("priority",4)),"fcm");
+                setResultData("locked="+context.getSystemService(android.app.KeyguardManager.class).isDeviceLocked()
+                        +" warning="+RingWatch.soundWarning(context));
+            } catch (Exception failed) {setResultData("failure");}
+            return;
+        }
         if ("org.homeruntime.tv.ARM64_PREFLIGHT".equals(intent.getAction())) {
             PendingResult result = goAsync();
             new Thread(() -> runArm64Preflight(context, result), "arm64-preflight").start();

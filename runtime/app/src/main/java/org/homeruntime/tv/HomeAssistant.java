@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Map;
 
 final class HomeAssistant {
@@ -656,6 +657,8 @@ final class HomeAssistant {
     private JSONArray kettleRegistry = new JSONArray();
     private JSONArray registryEntities = new JSONArray();
     private JSONArray registryDevices = new JSONArray();
+    private volatile boolean registryComplete;
+    boolean registryComplete() { return registryComplete; }
     private long registryNextCheck;
     /** Set by a registry event; the next snapshot reads the registries again. */
     private volatile boolean registryChanged;
@@ -683,6 +686,7 @@ final class HomeAssistant {
     }
 
     synchronized RoomRegistry refreshRooms() throws IOException, org.json.JSONException {
+        registryComplete = false;
         var entities = registryList("config/entity_registry/list");
         registryEntities = entities;
         var entries = new JSONArray();
@@ -694,14 +698,17 @@ final class HomeAssistant {
         try {
             registryDevices = registryList("config/device_registry/list");
             var areas = registryList("config/area_registry/list");
+            if (entities.length()==0 && (!roomRegistry.hidden().isEmpty() || !roomRegistry.assignments().isEmpty()))
+                throw new IOException("Registry not ready");
             roomRegistry = RoomRegistry.read(entities, registryDevices, areas);
+            registryComplete = true;
         } catch (IOException | org.json.JSONException failure) {
             // Preserve the last complete rooms list and apply any new visibility restrictions.
             var partial = RoomRegistry.read(entities, registryDevices, new JSONArray());
             roomRegistry = roomRegistry.withAdditionalHidden(partial.hidden());
             throw failure;
         } finally {
-            registryNextCheck = android.os.SystemClock.elapsedRealtime() + registryInterval();
+            registryNextCheck = android.os.SystemClock.elapsedRealtime() + (registryComplete ? registryInterval() : REGISTRY_POLL_MS);
         }
         return roomRegistry;
     }
@@ -715,7 +722,7 @@ final class HomeAssistant {
             try {
                 refreshRooms();
             } catch (IOException | org.json.JSONException ignored) {
-                // Keep the most recent metadata if the server is temporarily unreachable.
+                registryNextCheck = android.os.SystemClock.elapsedRealtime() + REGISTRY_POLL_MS;
             }
         }
     }
@@ -1912,6 +1919,27 @@ final class HomeAssistant {
                 + "&token=" + android.net.Uri.encode(token), null, 6 * 1024 * 1024, "GET");
     }
 
+    record RobotZoneMap(byte[] image, RobotZones.Snapshot zones) {}
+
+    /** Current map image and restricted areas. The image is fetched first: Dreame computes the
+     *  calibration points only after it renders the map. */
+    RobotZoneMap robotZones(JSONObject camera) throws IOException, org.json.JSONException {
+        String entity = camera == null ? "" : camera.optString("entity_id");
+        if (!isCamera(entity)) throw new IOException("Vacuum map unavailable");
+        byte[] image = requestBytes("/api/camera_proxy/" + entity, null, 6 * 1024 * 1024, "GET");
+        var state = new JSONObject(request("/api/states/" + entity, null, 1024 * 1024));
+        if (!Kettle.available(state)) throw new IOException("Vacuum map unavailable");
+        return new RobotZoneMap(image, RobotZones.read(Kettle.attributes(state)));
+    }
+
+    void saveRobotZones(String vacuum, List<RobotZones.Wall> walls, List<RobotZones.Box> boxes,
+                        List<RobotZones.Rect> zones, List<RobotZones.Rect> noMops)
+            throws IOException, org.json.JSONException {
+        if (vacuum == null || !vacuum.matches("vacuum\\.[a-z0-9_]+")) throw new IOException("Invalid vacuum entity");
+        request("/api/services/dreame_vacuum/vacuum_set_restricted_zone",
+                RobotZones.serviceData(vacuum, walls, boxes, zones, noMops).toString());
+    }
+
     JSONObject automationConfig(String id) throws IOException, org.json.JSONException {
         return new JSONObject(request(automationPath(id), null, 1024 * 1024));
     }
@@ -1985,7 +2013,22 @@ final class HomeAssistant {
                 fresh.weather());
     }
 
-    /** True when a fresh snapshot lacks a device or camera that the previous one had. */
+    static HomeSnapshot visibleSnapshot(HomeSnapshot fresh, HomeSnapshot previous, boolean complete,
+                                        java.util.Set<String> hidden) {
+        if (fresh==null || complete && hidden.isEmpty()) return fresh;
+        // States alone cannot distinguish actual devices from hidden and auxiliary entities.
+        var known = new java.util.HashSet<String>();
+        if (!complete && previous!=null) {
+            previous.devices().forEach(d -> known.add(d.id()));
+            previous.sensors().forEach(d -> known.add(d.id()));
+            previous.cameras().forEach(d -> known.add(d.id()));
+        }
+        java.util.function.Predicate<String> visible=id -> !hidden.contains(id) && (complete || known.contains(id));
+        return new HomeSnapshot(fresh.devices().stream().filter(d -> visible.test(d.id())).collect(java.util.stream.Collectors.toList()),
+                fresh.sensors().stream().filter(d -> visible.test(d.id())).collect(java.util.stream.Collectors.toList()),
+                fresh.cameras().stream().filter(d -> visible.test(d.id())).collect(java.util.stream.Collectors.toList()), fresh.weather());
+    }
+
     static boolean missesCards(HomeSnapshot fresh, HomeSnapshot previous) {
         if (previous == null) return false;
         var ids = new java.util.HashSet<String>();
@@ -1998,9 +2041,9 @@ final class HomeAssistant {
     /** Every card of a snapshot shown as unavailable, for while the server cannot be reached. */
     static HomeSnapshot allUnavailable(HomeSnapshot snapshot) {
         return new HomeSnapshot(snapshot.devices().stream().map(HomeAssistant::unavailable)
-                .collect(java.util.stream.Collectors.toUnmodifiableList()), snapshot.sensors(),
+                .collect(java.util.stream.Collectors.toList()), snapshot.sensors(),
                 snapshot.cameras().stream().map(camera -> new Camera(camera.id(), camera.label(), false))
-                        .collect(java.util.stream.Collectors.toUnmodifiableList()), snapshot.weather());
+                        .collect(java.util.stream.Collectors.toList()), snapshot.weather());
     }
 
     static final String KETTLE_NOT_READ = "not_read";
@@ -2072,7 +2115,12 @@ final class HomeAssistant {
         return new String(requestBytes(path, body, maxBytes, method), StandardCharsets.UTF_8);
     }
 
-    private static final class HttpStatus extends IOException {
+    static boolean retryNotice(Exception error) {
+        if (error instanceof HttpStatus http) return http.code==408 || http.code==429 || http.code>=500;
+        return error instanceof IOException;
+    }
+
+    static final class HttpStatus extends IOException {
         final int code;
 
         HttpStatus(int code) {

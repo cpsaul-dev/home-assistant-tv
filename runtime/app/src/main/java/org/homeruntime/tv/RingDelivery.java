@@ -30,6 +30,14 @@ final class RingDelivery {
         return age>=0 && age<86400000L && route.equals(p.getString(VERIFIED,""));
     }
 
+    static synchronized void confirmed(SharedPreferences p) {
+        String current=route(p);
+        if (current.isEmpty()) return;
+        probe="";
+        pendingRoute="";
+        p.edit().putString(VERIFIED,current).putLong(CHECKED,System.currentTimeMillis()).apply();
+    }
+
     static synchronized void changed(Context c) {
         verified="";
         probe="";

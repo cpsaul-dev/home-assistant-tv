@@ -39,6 +39,8 @@ final class HomeVisual {
     static final int TOUCH_TARGET = 48;
     static final int TITLE_SP = 25;
     static final int LABEL_SP = 14;
+    static final int TILE_DETAIL_SP = 13;
+    static final int SETTINGS_SP = 15;
     static final Typeface DISPLAY = Typeface.SERIF;
 
     final Context context;

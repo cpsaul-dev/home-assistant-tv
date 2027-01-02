@@ -98,6 +98,9 @@ public final class RingCallActivity extends Activity {
             decline.setBackground(visual.shape(visual.errorText,HomeVisual.TILE_RADIUS,android.graphics.Color.TRANSPARENT));
             decline.setTextColor(visual.onPrimary);
             panel.showFullPage();
+            var bars=androidx.core.view.WindowCompat.getInsetsController(getWindow(),getWindow().getDecorView());
+            bars.setAppearanceLightStatusBars(true);
+            bars.setAppearanceLightNavigationBars(true);
             if (getIntent().getBooleanExtra("answer",false)) answer();
         } else {
             panel.showCompactActivity();

@@ -32,6 +32,13 @@ final class NordicPanel {
     private final Activity activity;
     final LinearLayout content;
     final TextView heading;
+    private boolean settingsLayout;
+
+    NordicPanel settingsLayout() {
+        settingsLayout = true;
+        heading.setTextSize(HomeVisual.TITLE_SP);
+        return this;
+    }
     private final boolean centered;
     private final boolean quickHome;
     private final java.util.List<Button> backButtons = new java.util.ArrayList<>();
@@ -348,7 +355,7 @@ final class NordicPanel {
     TextView status() {
         TextView view = new TextView(activity);
         view.setTextColor(quickHome ? Color.WHITE : INK);
-        view.setTextSize(17);
+        view.setTextSize(settingsLayout ? HomeVisual.SETTINGS_SP : 17);
         if (centered) view.setGravity(Gravity.CENTER);
         view.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         view.setPadding(0, dp(6), 0, dp(6));
@@ -399,6 +406,18 @@ final class NordicPanel {
         LinearLayout.LayoutParams placement = new LinearLayout.LayoutParams(-1, -2);
         placement.topMargin = dp(2);
         content.addView(text, placement);
+    }
+
+    Button setting(int label, View.OnClickListener listener) {
+        return settingsLayout ? action(label, listener) : compactSetting(action(label, listener));
+    }
+
+    Button compactSetting(Button button) {
+        button.setMinimumHeight(0);
+        button.setMinHeight(dp(HomeVisual.TOUCH_TARGET));
+        button.setTextSize(HomeVisual.SETTINGS_SP);
+        button.setPaddingRelative(dp(HomeVisual.PAGE_INSET),dp(4),dp(HomeVisual.PAGE_INSET),dp(4));
+        return button;
     }
 
     Button action(int label, View.OnClickListener listener) {
@@ -837,10 +856,10 @@ final class NordicPanel {
             var descriptionPlacement = new LinearLayout.LayoutParams(0, -2, 1);
             descriptionPlacement.setMarginStart(dp(8));
             tile.addView(description, descriptionPlacement);
-            var title = deviceTileText("", 14, 2);
+            var title = deviceTileText("", HomeVisual.LABEL_SP, 2);
             title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
             description.addView(title);
-            var subtitle = deviceTileText("", 13, 1);
+            var subtitle = deviceTileText("", HomeVisual.TILE_DETAIL_SP, 1);
             description.addView(subtitle);
             int textHeight = title.getLineHeight() * title.getMaxLines() + subtitle.getLineHeight();
             tile.setMinimumHeight(Math.max(dp(HomeVisual.TOUCH_TARGET),
@@ -1084,12 +1103,26 @@ final class NordicPanel {
         var window = activity.getWindow();
         window.setBackgroundDrawableResource(android.R.color.transparent);
         window.setDimAmount(0f);
-        window.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        var attributes = window.getAttributes();
-        attributes.x = dp(24);
-        window.setAttributes(attributes);
         int width = activity.getResources().getConfiguration().screenWidthDp;
-        window.setLayout(dp(Math.min(520, width - 48)), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        int panelWidth = dp(Math.min(520, width - 48));
+        var attributes = window.getAttributes();
+        // A launcher button that opens this passes its own bounds (Intent.setSourceBounds): drop down right under it.
+        android.graphics.Rect anchor = activity.getIntent() != null ? activity.getIntent().getSourceBounds() : null;
+        if (anchor != null && !anchor.isEmpty()) {
+            int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
+            window.setGravity(Gravity.TOP | Gravity.START);
+            boolean rtl = content.getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            int center = rtl ? screenWidth - anchor.centerX() : anchor.centerX();
+            attributes.x = Math.max(dp(24), Math.min(center + dp(48) - panelWidth,
+                    screenWidth - panelWidth - dp(24)));
+            attributes.y = anchor.bottom + dp(12);
+        } else {
+            window.setGravity(Gravity.TOP | Gravity.END);
+            attributes.x = dp(48);
+            attributes.y = dp(76);
+        }
+        window.setAttributes(attributes);
+        window.setLayout(panelWidth, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
     }
 
     /** Long, dark gradients show visible steps on TVs unless they are dithered. */
@@ -1360,7 +1393,7 @@ final class NordicPanel {
         button.setBackground(buttonBackground());
         button.setTextColor(new ColorStateList(states, quickHome ? new int[]{0xffa4a4ab, INK, Color.WHITE} : new int[]{0xff625a56, Color.WHITE, INK}));
         button.setOnClickListener(listener);
-        return button;
+        return settingsLayout ? compactSetting(button) : button;
     }
 
     static Button backButton(Activity activity, boolean darkSurface, View.OnClickListener listener) {
@@ -1704,7 +1737,7 @@ final class NordicPanel {
         text.setFocusable(true);
         text.setOnClickListener(v -> edit.run());
         // Every card reserves two title lines so all automation cards share one size.
-        var title = deviceTileText(item.label(), 16, 2);
+        var title = deviceTileText(item.label(), HomeVisual.LABEL_SP, 2);
         title.setMinLines(2);
         title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         title.setTextColor(visual.ink);
@@ -1713,7 +1746,7 @@ final class NordicPanel {
             case "on" -> R.string.automation_enabled;
             case "off" -> R.string.automation_disabled;
             default -> R.string.automation_unavailable;
-        }), 13, 1);
+        }), HomeVisual.TILE_DETAIL_SP, 1);
         state.setTextColor(visual.muted);
         text.addView(state);
         text.setContentDescription(item.label() + " · " + state.getText());
@@ -1790,7 +1823,8 @@ final class NordicPanel {
         int width = dp(Math.min(maximumWidth, screenWidth - (roomRail == null ? gutter : Math.max(gutter, 86))));
         if (centered && !fullPage) {
             int panelInset = dp(screenWidth >= 720 ? 32 : 24);
-            content.setPadding(panelInset, dp(32), panelInset, dp(32));
+            int verticalInset = dp(settingsLayout ? HomeVisual.PAGE_INSET : 32);
+            content.setPadding(panelInset, verticalInset, panelInset, verticalInset);
             content.setBackground(shape(PAPER));
             frame.setPadding(0, dp(28), 0, dp(28));
         }
@@ -1856,7 +1890,7 @@ final class NordicPanel {
             showBackdrop(scroll, landscape);
             return;
         }
-        if (!centered) {
+        if (!centered || fullPage && activity instanceof RingCallActivity) {
             activity.setContentView(scroll);
             return;
         }
@@ -2027,12 +2061,12 @@ final class NordicPanel {
         var visual = HomeVisual.cream(activity);
         var row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(56));
+        row.setMinimumHeight(dp(settingsLayout ? HomeVisual.TOUCH_TARGET : 56));
         var text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
         var title = new TextView(activity);
         title.setText(label);
-        title.setTextSize(16);
+        title.setTextSize(settingsLayout ? HomeVisual.SETTINGS_SP : 16);
         title.setTextColor(visual.ink);
         text.addView(title);
         var detail = new TextView(activity);
@@ -2076,13 +2110,13 @@ final class NordicPanel {
         var visual = HomeVisual.cream(activity);
         var row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(56));
+        row.setMinimumHeight(dp(settingsLayout ? HomeVisual.TOUCH_TARGET : 56));
         row.setPadding(0, dp(6), 0, dp(6));
         var text = new LinearLayout(activity);
         text.setOrientation(LinearLayout.VERTICAL);
         var title = new TextView(activity);
         title.setText(label);
-        title.setTextSize(16);
+        title.setTextSize(settingsLayout ? HomeVisual.SETTINGS_SP : 16);
         title.setTextColor(visual.ink);
         text.addView(title);
         if (detailText != null && detailText.length() > 0) {

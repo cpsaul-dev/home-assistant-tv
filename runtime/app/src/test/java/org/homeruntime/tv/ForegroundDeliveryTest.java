@@ -30,4 +30,24 @@ public class ForegroundDeliveryTest {
         assertNull(client.watchLights(visible::get,()->fail(),()->fail(),()->fail()));
         assertFalse(visible.get());
     }
+
+    @Test public void retriesOnlyTemporaryFailuresAndStopsAtExpiry() {
+        assertTrue(HomeAssistant.retryNotice(new java.net.SocketTimeoutException()));
+        assertTrue(HomeAssistant.retryNotice(new HomeAssistant.HttpStatus(503)));
+        assertFalse(HomeAssistant.retryNotice(new HomeAssistant.HttpStatus(404)));
+        assertFalse(HomeAssistant.retryNotice(new HomeAssistant.HttpStatus(403)));
+        assertTrue(PushRetry.allowed(2,4500));
+        assertFalse(PushRetry.allowed(3,5000));
+        assertFalse(PushRetry.allowed(1,90000));
+    }
+
+    @Test public void verificationRequiresCurrentChallengeDeviceAndBell() throws Exception {
+        var check=new FirebaseAlerts.Check("scope","sender","phone","event.bell","run",new java.util.concurrent.CountDownLatch(1));
+        var probe=new org.json.JSONObject().put("device","phone").put("bell","event.bell");
+        assertFalse(check.matches(probe));
+        assertTrue(check.matches(probe.put("probe","run")));
+        for (String field:new String[]{"device","probe","bell"}) {
+            assertFalse(check.matches(new org.json.JSONObject(probe.toString()).put(field,"other")));
+        }
+    }
 }

@@ -110,7 +110,7 @@ final class UpdatesPanel {
 
     void show(Runnable back) {
         this.back = back;
-        panel = new NordicPanel(activity, R.string.updates_title, true);
+        panel = new NordicPanel(activity, R.string.updates_title, true).settingsLayout();
         var status = panel.status();
         status.setText(R.string.updates_checking);
         panel.action(R.string.setup_guide_back, view -> close()).requestFocus();
@@ -145,7 +145,7 @@ final class UpdatesPanel {
     }
 
     private void render(Updates.Summary summary) {
-        panel = new NordicPanel(activity, R.string.updates_title, true);
+        panel = new NordicPanel(activity, R.string.updates_title, true).settingsLayout();
         var current = panel;
         if (summary == null) {
             panel.status().setText(R.string.updates_failed);
@@ -357,7 +357,7 @@ final class UpdatesPanel {
     }
 
     private void restart() {
-        panel = new NordicPanel(activity, R.string.updates_title, true);
+        panel = new NordicPanel(activity, R.string.updates_title, true).settingsLayout();
         var current = panel;
         var status = current.status();
         status.setText(R.string.updates_restarting);

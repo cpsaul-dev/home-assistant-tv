@@ -82,7 +82,8 @@ public final class LabActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         TechnicalReports.init(this);
-        TechnicalReports.setAttachments((failure, files) -> ServerDiagnostics.attach(this, failure, files));
+        var reportContext = getApplicationContext();
+        TechnicalReports.setAttachments((failure, files) -> ServerDiagnostics.attach(reportContext, failure, files));
         showControls();
         // Only Hogar, signed with the same key, may open the Home Assistant panel directly.
         String camera = trustedHome() ? getIntent().getStringExtra("open_camera") : null;
